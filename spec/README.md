@@ -168,9 +168,10 @@ Ratified spec and decision records for this block.
   2026-12-29 the Liberty `min_pulse_width` tables carry one pair per corner
   recorded passing with both phases applied, not the per-phase minima at
   those 9 corners; that every wider clock passes is not shown. The
-  `wl_en` pulse at the stated pairs is at least 2 ns at every corner; the
-  width at the row driver and wordline, where the write margin's 2 ns
-  applies, is not measured. The cause of the nine failures is not established. States that the Liberty `setup_rising` / `hold_rising` arcs
+  `wl_en` pulse at the stated pairs is at least 2 ns at every corner. At the
+  two offered clocks per corner the far cell is written with at least 1.188 V
+  of headroom for nominal devices (`sim/write-pulse`); device mismatch is
+  OPEN. The cause of the nine failures is not established. States that the Liberty `setup_rising` / `hold_rising` arcs
   are the input timing bound, with the unconstrained polarities and
   measurement limits listed. The timing views are not signoff-usable for the
   four unconstrained polarities. For #1027 it states a demonstrated 20 ns

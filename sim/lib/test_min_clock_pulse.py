@@ -771,7 +771,9 @@ class DuplicateCornerRowTest(unittest.TestCase):
 
 class CommittedSweepReplayTest(unittest.TestCase):
     """The committed sweep still grades to its record (#839): rejecting a
-    repeated corner_id must not reject, or move, the recorded evidence."""
+    repeated corner_id must not reject, or move, the recorded evidence. The
+    same grade-set run reads each of the nine report files exactly once
+    (#1049)."""
 
     RECORD_ID = "20261115-010427-185a422"
     REPORT_NAME = "klt-sim-report.json"  # the two-phase collection's merged per-variant report
@@ -779,8 +781,13 @@ class CommittedSweepReplayTest(unittest.TestCase):
     def test_committed_reports_replay_the_recorded_minimum_rows(self):
         reports = sorted((REPO / "sim/min-clock-pulse/corners" / self.RECORD_ID).glob(f"*/{self.REPORT_NAME}"))
         self.assertEqual(len(reports), 9)
-        code, out, err = captured(pulse.grade_set, reports)
+        with patch.object(Path, "read_text", autospec=True, side_effect=Path.read_text) as read:
+            code, out, err = captured(pulse.grade_set, reports)
         self.assertEqual((code, err), (0, ""))
+        # nine `Path.read_text` calls, one per report, and nothing else read
+        # (#1049); the spy ends with the grading, so the record read below is
+        # outside the count
+        self.assertEqual(sorted(call.args[0] for call in read.call_args_list), reports)
         replayed = {}
         for line in out.splitlines():
             if m := re.fullmatch(r"MIN: (\S+) high=(.+?) low=(.+?)\s+\[high (.+?) \| low (.+?)\]", line):
@@ -800,14 +807,6 @@ class CommittedSweepReplayTest(unittest.TestCase):
         self.assertEqual(len(recorded), 27)
         self.assertEqual(replayed, recorded)
         self.assertIn("RESULT: grade-set over 27 corners x 9 variants", out)
-
-    def test_each_committed_report_is_read_once(self):
-        """grade-set reads each of the nine report files exactly once (#1049):
-        nine `Path.read_text` calls, one per report, and nothing else read."""
-        reports = sorted((REPO / "sim/min-clock-pulse/corners" / self.RECORD_ID).glob(f"*/{self.REPORT_NAME}"))
-        with patch.object(Path, "read_text", autospec=True, side_effect=Path.read_text) as read:
-            captured(pulse.grade_set, reports)
-        self.assertEqual(sorted(call.args[0] for call in read.call_args_list), reports)
 
 
 class CommittedRefreshReplayTest(CommittedSweepReplayTest):

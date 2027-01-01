@@ -278,13 +278,15 @@ def main():
             verdicts = {}
             if samples["measurements"]:
                 from mint_records import run_klt_yield
-                payload = json.dumps(samples, indent=2) + "\n"
-                (ready / "samples").mkdir()
-                (ready / "samples/samples.json").write_text(payload)
                 klt = shutil.which(args.klt)
                 if klt is None:
                     raise ValueError(f"cannot find klt yield executable {args.klt}")
-                json_report, text_report = run_klt_yield(str(Path(klt).resolve()), "samples.json", payload)
+                staged = Path(tmp) / "samples/samples.json"
+                staged.parent.mkdir()
+                staged.write_text(json.dumps(samples, indent=2) + "\n", encoding="utf-8")
+                json_report, text_report = run_klt_yield(str(Path(klt).resolve()), staged)
+                (ready / "samples").mkdir()
+                staged.rename(ready / "samples" / staged.name)
                 (ready / "yield-reports").mkdir()
                 (ready / "yield-reports/yield.json").write_text(json_report)
                 (ready / "yield-reports/yield.txt").write_text(text_report)

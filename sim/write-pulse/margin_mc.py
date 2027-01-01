@@ -134,15 +134,12 @@ def make_request(label, clock, pair, kind, count, seed, bench_dir, *, cards=None
     if kind not in KINDS or type(count) is not int or count <= 0:
         raise ValueError("expected mm, ctrl or nc and a positive sample count")
     tag = wp.variant_tag(*pair)
-    req = wm.request(tag, pair, [label])
+    req = wm.request(tag, pair, [label], observer_prefix="mcs")
     req["netlist"] = str(Path(bench_dir) / deck_name(tag))
     req["batch"] = {"job_ceiling_check": "split", "max_concurrent_jobs": 2}
     # klt applies the declared parameter before the transient. The deck defaults
     # to a disabled write, and the report measures the applied gate setting.
     req["corners"]["units"][0]["params"] = {"wmwrite": int(kind != "nc")}
-    for measure in req["measurements"]:
-        if measure["name"].startswith(("pre", "end")):
-            measure["spice"] = measure["spice"].replace("FIND v(s", "FIND v(mcs")
     req["measurements"].append({"name": "write_enabled", "unit": "1",
                                 "spice": ".meas tran write_enabled FIND v(mc_enabled) AT=1n"})
     injected = injections(devices() if cards is None else cards)

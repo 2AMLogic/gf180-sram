@@ -1535,6 +1535,47 @@ class TableTest(unittest.TestCase):
         self.assertIn("stored 0: on_time=5 late=0 never=0 wrong=0; stored 1: on_time=5 late=0 never=0 wrong=0 | ", row)
         self.assertTrue(row.endswith("stored 0: data=5 other=0 neither=0 both=0; stored 1: data=5 other=0 neither=0 both=0 |"), row)
 
+    def test_path_table_keeps_each_polarity_extremes_and_first_smallest_sample(self):
+        """Per stored polarity the row carries the lowest and highest
+        stored-bit side at `q_clk` over every bit-read, wherever in the corner
+        they fall, and the smallest signed differential at `s_en`: a later
+        bit-read takes its place only when strictly smaller."""
+        c = corner("tt", 3.3, 25)
+        # Stored 0: the first bit-read (op3 bit 4) is neither end of the range.
+        set_meas(c, "low0_qclk_op4", 0.210)
+        set_meas(c, "low4_qclk_op9", 0.470)
+        # Stored 1: the first bit-read (op3 bit 0) is the highest, the last the lowest.
+        set_meas(c, "low0_qclk_op3", 0.520)
+        set_meas(c, "low31_qclk_op9", 0.105)
+        # Stored 0: the last latch sample is the smallest. Stored 1: two later
+        # reads tie below the first, and the earlier of the two is named.
+        set_meas(c, "mbl4_sen_op9", 3.3 - 0.10)
+        set_meas(c, "mblb4_sen_op4", 3.3 - 0.15)
+        set_meas(c, "mblb4_sen_op7", 3.3 - 0.15)
+        row, = [r for r in self.render_path({"corners": [c]}) if r.startswith(f"| `{c['corner_id']}` |")]
+        self.assertIn(
+            " | 0.210..0.470 | 0.105..0.520 | 0 of 52, 0 of 108"
+            " | stored 0 50.0 (op9 bit 4) / stored 1 100.0 (op4 bit 4) | ",
+            row,
+        )
+
+    def test_path_cells_skip_a_missing_voltage_and_say_when_a_polarity_has_none(self):
+        """A bit-read without a voltage at `q_clk` extends no range, and a
+        stored polarity left with no voltage or no latch sample is written as
+        such."""
+        c = corner("tt", 3.3, 25)
+        set_meas(c, "low31_qclk_op9", 0.5)
+        r, = [r for r in bl.grade_report({"corners": [c]}, include_diff=False) if r["path"] is not None]
+        for read in r["path"]["reads"].values():
+            for row in read["bits"].values():
+                if row["data"] == 0:
+                    row["low_at_qclk"] = row["sen"] = None
+        r["path"]["reads"][3]["bits"][0]["low_at_qclk"] = None  # the first stored 1
+        cells = bl.path_cells(r)
+        self.assertEqual(len(cells), len(bl.PATH_TABLE_HEAD) - 2)
+        self.assertEqual(cells[3:5], ["uncollected", "0.330..0.500"])
+        self.assertEqual(cells[6], "stored 0 - / stored 1 200.0 (op3 bit 0)")
+
     def test_a_report_of_the_earlier_request_has_no_read_path(self):
         """The committed reports of record 20261221-175221-518770e answer the
         request before the read-path probes: nothing on that path is printed,
