@@ -47,8 +47,8 @@ off:**
   signoff-usable for these four: a timing tool checks nothing there, so a
   clean report says nothing about them (section 6).
 - **No minimum period.** No view states `min_period`: the records do not
-  support one. A 20 ns clock is demonstrated at all 27 corners, which is not
-  a minimum ("Clock period").
+  support one. The shortest clock shown at all 27 corners is 10 ns high and
+  6 ns low (16 ns), which is not a minimum ("Clock period").
 - **Only the stated `CLK` pair is shown, not every wider clock.** Each view's
   two `min_pulse_width` values are one pair recorded passing with both phases
   applied ("Amendment 2026-12-29"). The attribute implies that every wider
@@ -479,29 +479,44 @@ covers"):
 ## Clock period
 
 *Added 2026-12-29 (issue #1027). It reads existing records and adds no
-simulation.*
+simulation. Revised 2027-01-01 (issue #2588) to name the 16 ns clock. It named
+10 / 10 ns (20 ns) before.*
 
-**Demonstrated: 10 ns high and 10 ns low (a 20 ns period), passing at all 27
-corners** at the layout-derived bit-line load
-(`sim/macro-smoke/records/20261222-033529-7051582.md`). This is a period that
-was run, **not the minimum period**. The record reports the seven expected
-words and states no clock; the clock is the stimulus: `V1CLK` in
-`sim/macro-smoke/testbench/tb_macro_write_read_blload.klt.spice`, and
-`PERIOD = 20.0`, `CLK_HIGH = 10.0` in `sim/macro-smoke/smoke.py`. The record
-itself claims no pulse width, cycle time or access time.
+**Shortest clock shown at all 27 corners: 10 ns high and 6 ns low (a 16 ns
+period)**, at the layout-derived bit-line load. It is the `h10_l06` run of
+`sim/min-clock-pulse/records/20261226-022307-4771ff4c.md`. This is a clock
+that was run, **not the minimum period**.
 
-Conditions of that run:
+| `CLK` high / low, run at all 27 corners | Period | Corners that pass |
+|---|---|---|
+| 4 / 10 ns | 14 ns | 2: `ff/3.300V/-40C`, `ff/3.630V/-40C` (section 1) |
+| 8 / 6 ns | 14 ns | 26; fails at `ss/2.970V/125C` (section 2) |
+| 10 / 4 ns | 14 ns | 26; fails at `ss/2.970V/125C` |
+| 6 / 10 ns | 16 ns | 22; fails at the five corners whose high minimum is 8 ns (section 1) |
+| **10 / 6 ns** | **16 ns** | **27** |
+| 8 / 10 ns, 10 / 8 ns | 18 ns | 27 each |
+| 10 / 10 ns | 20 ns | 27; also `sim/macro-smoke/records/20261222-033529-7051582.md` |
 
-- schematic netlist, at all 27 corners, with nominal devices;
+The period alone does not decide whether a clock works: 10 / 6 ns and 6 / 10 ns
+have the same period, and only the first passes everywhere.
+
+Conditions of the 10 / 6 ns run:
+
+- schematic netlist with nominal devices;
 - reduced array (rows 0, 15 and 41 populated), with the layout-derived lumped
   load on each bit line and **no bit-line series resistance**;
 - one data pattern sequence, written to and read from two addresses (`0xA7`,
   `0x3C`);
-- `Q` sampled 9 ns after the edge (`SAMPLE`), inputs changing 6 ns before the
-  edge (`SETUP`), 0.1 ns ramps.
+- `Q` sampled 9 ns after the edge, inputs changing 5 ns before the edge, 0.1 ns
+  ramps.
 
-**Shortest passing period among the clocks run.** Each row is one uniform
-clock that passed with both phases applied, at the same load:
+Two things are shown at other clocks only. The Liberty delays and setup/hold
+were simulated at 10 / 10 ns (section 6). Far-cell write headroom was measured
+at each corner's own two clocks (section 3), which include 10 / 6 ns only at
+`ss/2.970V/125C` and 10 / 10 ns nowhere.
+
+**Shortest passing period at each corner, among the clocks run.** Each row is
+one uniform clock that passed with both phases applied, at the same load:
 
 | `CLK` high / low | Period | Corners | Where it passed |
 |---|---|---|---|

@@ -696,19 +696,13 @@ generator refuses a record whose stated bit spread exceeds 1 %.
 `check_liberty.py` fails a view whose input pin lacks a value or differs from
 the record.
 
-**Clock period** (issue #1027). **Demonstrated: 10 ns high and 10 ns low (a
-20 ns period), passing at all 27 corners** at the layout-derived bit-line load
-(`sim/macro-smoke/records/20261222-033529-7051582.md`; the clock is `V1CLK`
-in `sim/macro-smoke/testbench/tb_macro_write_read_blload.klt.spice` and
-`PERIOD` / `CLK_HIGH` in `sim/macro-smoke/smoke.py`). It is **not the minimum
-period**. Conditions: schematic netlist, reduced array (rows 0, 15 and 41
-populated), one data pattern sequence at two addresses, nominal devices, no
-bit-line series resistance, `Q` sampled 9 ns after the edge, inputs changing
-6 ns before the edge, 0.1 ns ramps. **No view states `min_period`**: the
-records support no minimum at any corner, because shorter combinations of the
-two phases were not all run
-([`../spec/clock-pulse-bound-decision.md`](../spec/clock-pulse-bound-decision.md#clock-period),
-which also lists the shorter clocks that passed per corner).
+**Clock period** (issue #1027). **No view states `min_period`**: the records
+support no minimum at any corner, because shorter combinations of the two
+phases were not all run. The shortest clock shown at all 27 corners is 10 ns
+high and 6 ns low (16 ns); it is **not the minimum period**. The
+[decision record](../spec/clock-pulse-bound-decision.md#clock-period) gives the
+conditions of that run and the shorter clocks that passed per corner. The view
+headers name 10 / 10 ns (20 ns), which also passes at all 27.
 
 **What a view does not state.** Nothing that was not measured or not
 supported: `max_capacitance`; `min_period`
