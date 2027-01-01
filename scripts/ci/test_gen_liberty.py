@@ -1212,7 +1212,15 @@ class GeneratorTest(Scratch):
     def test_transition_override_is_cited_in_both_artifacts(self):
         """A changed measured value must trace to the selected record, even
         when the checker receives only the output directory."""
-        mutated = self.rewritten(SLEW, [("0.377..0.377", "0.377..0.400")])
+        cells = deck_cells(SLEW, "clkq_slew_c20", TT)
+        row = "| " + " | ".join(cells) + " |"
+        lo, hi = cells[RISE].split("..")
+        cells[RISE] = f"{lo}..{Decimal(hi) + Decimal('0.023')}"
+        mutated = self.rewritten(
+            SLEW,
+            [(row, "| " + " | ".join(cells) + " |")],
+            ("#### `clkq_slew_c20`", "#### `clkq_slew_c100`"),
+        )
         with tempfile.TemporaryDirectory(dir=ROOT) as directory:
             local = Path(directory) / "transition-record.md"
             shutil.copyfile(mutated, local)
@@ -1228,10 +1236,11 @@ class GeneratorTest(Scratch):
                         header = decoded_header((out / entry["file"]).read_text(encoding="ascii"))
                         self.assertIn(citation, header)
                         self.assertNotIn(gl.SLEW_RECORD, header)
-                    tt = next(e for e in report["shipped"] if e["corner_id"] == "tt_25c_3.30v")
+                    tt = next(e for e in report["shipped"] if e["corner_id"] == TT)
                     rise = next(t for t in tt["tables"] if t["table"] == "rise_transition")
-                    self.assertEqual(rise["values"], ["0.400", "1.581"])
-                    self.assertIn('values ("0.400, 1.581");', (out / tt["file"]).read_text())
+                    expected = q_values(record, gl.SLEW_DECKS, TT, RISE)
+                    self.assertEqual(rise["values"], expected)
+                    self.assertIn(values(expected) + ";", (out / tt["file"]).read_text())
                     self.assertEqual(cli(cl, "--out-dir", out), (0, PASS_LINE.format(27, 0)))
                     self.assertEqual(
                         cli(cl, "--out-dir", out, "--fresh"),
@@ -2773,11 +2782,19 @@ class CheckerTest(Scratch):
         changes its number fails the read: the transition is a required table
         of the read-mode `Q` arc, held to the coverage report like any other."""
         q = self.block("    bus (Q)", "    pg_pin (VDD)")
-        group = '        rise_transition (clk_to_q) {\n          index_1 ("0.080");\n          index_2 ("0.020, 0.100");\n          values ("0.377, 1.581");\n        }\n'
+        rise = q_values(SLEW, gl.SLEW_DECKS, TT, RISE)
+        edited = [str(Decimal(rise[0]) + Decimal("0.001")), rise[1]]
+        group = (
+            '        rise_transition (clk_to_q) {\n'
+            '          index_1 ("0.080");\n'
+            '          index_2 ("0.020, 0.100");\n'
+            f"          {values(rise)};\n"
+            '        }\n'
+        )
         self.assertEqual(q.count(group), 1)
         missing = self.text.replace(group, "", 1)
-        scalar = self.text.replace("rise_transition (clk_to_q) {", "rise_transition (scalar) {", 1)
-        changed = self.text.replace('values ("0.377, 1.581");', 'values ("0.378, 1.581");', 1)
+        scalar = self.text.replace(group, group.replace("(clk_to_q)", "(scalar)"), 1)
+        changed = self.text.replace(group, group.replace(values(rise), values(edited)), 1)
         for name, text in (("missing", missing), ("scalar", scalar), ("changed", changed)):
             with self.subTest(name):
                 errors = self.errors_for(text)
@@ -2791,7 +2808,8 @@ class CheckerTest(Scratch):
         self.assertTrue(any("rise_transition (scalar) carries" in e for e in self.errors_for(scalar)))
         self.assertTrue(
             any(
-                "rise_transition of Q rising_edge ('!CEN & GWEN') reads [0.378, 1.581], the coverage report says [0.377, 1.581]" in e
+                f"rise_transition of Q rising_edge ('!CEN & GWEN') reads [{', '.join(edited)}], "
+                f"the coverage report says [{', '.join(rise)}]" in e
                 for e in self.errors_for(changed)
             )
         )
