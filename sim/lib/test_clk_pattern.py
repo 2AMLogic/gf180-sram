@@ -14,7 +14,8 @@ fixture result is a measurement. Pinned:
   describes, every sampled op has a probe inside its own high phase, and no
   input transition leaves the low phase before its edge;
 - gen-klt regenerates the committed bodies and requests byte for byte;
-- every body's banner names the file its `.include` card includes (#1098);
+- every body's banner names the file its `.include` card includes, by the
+  card's whole operand, at either load (#1098, #2355);
 - the grader: PASS / FAIL / OPEN, a repeated corner_id refused (#839) by
   the guard it shares with pulse.py (#1043), and `fold-pairs` reporting a
   corner whose stated pair was not run as MISSING;
@@ -384,43 +385,70 @@ class LayoutLoadTest(unittest.TestCase):
             self.assertNotIn("20 fF", "\n".join(banner))
             self.assertTrue(pattern.body(tag).startswith("\n".join(pattern.BANNER) + "\n"), tag)
 
+    def check_banner(self, tag: str, load: str) -> None:
+        """The banner's DUT sentence (the comment lines after "The DUT
+        include is", up to "Functional only;") names the deck's own
+        `.include` operand, the whole of it, and what the file is of
+        `design/netlist/sram_256x32.spice`."""
+        banner, cards = pattern.body(tag, load).split("\n.include ", 1)
+        operand = cards.splitlines()[0].strip("'")
+        lines = banner.splitlines()
+        at = next(i for i, l in enumerate(lines) if l.endswith(" The DUT include is"))
+        sentence = " ".join(l[2:] for l in lines[at + 1 :]).split(" Functional only;")[0]
+        self.assertEqual(
+            sentence,
+            f"{operand}, the array-stripped copy of design/netlist/sram_256x32.spice.",
+            (tag, load),
+        )
+
     def test_every_banner_names_the_file_its_include_card_includes(self):
-        """The banner's DUT sentence names the file of the deck's own
-        `.include` card and what it is of `design/netlist/sram_256x32.spice`
-        (issue #1098: the layout-load banner named the design netlist itself
-        as the include). The layout-load sentence spells the card's whole
-        operand, so it cannot name only a basename that no longer sits beside
-        the deck; the 20 fF sentence carries the basename wording frozen with
-        those decks' pinned bytes."""
-        named_by = {"20ff": lambda operand: Path(operand).name, "layout": lambda operand: operand}
-        expected_dut = {"20ff": pattern.BANNER_DUT, "layout": pattern.BANNER_DUT_LAYOUT}
+        """At both loads, the banner's DUT sentence is `BANNER_DUT`: it names
+        the file of the deck's own `.include` card by the card's whole operand
+        and what it is of `design/netlist/sram_256x32.spice` (#1098, #2355:
+        the layout-load banner named the design netlist itself as the include,
+        and every load's banner then named only a basename, which also
+        identifies the pre-#1058 bench-local copy and no longer sits beside
+        the deck). The six 20 fF decks carried that basename until #2355."""
+        self.assertEqual(pattern.BANNER_DUT[0], f"* {pattern.DUT_PATH},")
         for load in pattern.LOADS:
             for tag in pattern.tags(load):
-                banner, cards = pattern.body(tag, load).split("\n.include ", 1)
-                operand = cards.splitlines()[0].strip("'")
-                dut = expected_dut[load]
-                lines = banner.splitlines()
-                self.assertIn(dut[0], lines, (tag, load))
-                at = lines.index(dut[0])
-                self.assertEqual(lines[at : at + len(dut)], dut, (tag, load))
-                self.assertTrue(lines[at - 1].endswith(" The DUT include is"), (tag, load))
-                self.assertEqual(
-                    " ".join(line[2:] for line in dut).split(" Functional only;")[0],
-                    f"{named_by[load](operand)}, the array-stripped copy of design/netlist/sram_256x32.spice.",
-                    (tag, load),
-                )
+                with self.subTest(load=load, tag=tag):
+                    self.check_banner(tag, load)
+                    lines = pattern.body(tag, load).split("\n.include ", 1)[0].splitlines()
+                    at = lines.index(pattern.BANNER_DUT[0])
+                    self.assertEqual(lines[at : at + len(pattern.BANNER_DUT)], pattern.BANNER_DUT)
 
-    def test_layout_banner_names_the_include_directory_not_just_the_basename(self):
+    def test_a_basename_only_banner_fails_at_either_load(self):
+        """The wording before #2355, the basename alone, is refused by the
+        check at either load."""
+        basename_only = [
+            f"* {Path(pattern.DUT_PATH).name}, the array-stripped copy of",
+            "* design/netlist/sram_256x32.spice. Functional only; see the records' Limits.",
+        ]
+        self.assertEqual(basename_only[0], "* sram_256x32.noarray.spice, the array-stripped copy of")
+        with (
+            patch.object(pattern, "BANNER", pattern.BANNER[:5] + basename_only),
+            patch.object(pattern, "BANNER_DUT", basename_only),
+        ):
+            for load in pattern.LOADS:
+                for tag in pattern.tags(load):
+                    with self.subTest(load=load, tag=tag), self.assertRaises(AssertionError):
+                        self.check_banner(tag, load)
+
+    def test_every_banner_names_the_include_directory_not_just_the_basename(self):
         """The defect #1098's review found: the layout-load banner named
         `sram_256x32.noarray.spice`, which also identifies the bench-local
         copy the deck included before #1058 and no longer resolves beside the
-        deck. The banner must carry the card's directory too."""
+        deck. Every banner, at either load, must carry the card's directory."""
         directory = str(Path(pattern.DUT_PATH).parent)
         self.assertNotEqual(directory, ".", pattern.DUT_PATH)
-        for tag in pattern.tags("layout"):
-            banner = pattern.body(tag, "layout").split("\n.include", 1)[0]
-            self.assertIn(pattern.DUT_PATH, banner, tag)
-            self.assertIn(directory, banner, tag)
+        self.assertEqual(directory, "../../macro-smoke/testbench")
+        self.assertIn(pattern.DUT_PATH, pattern.DUT_INCLUDE)
+        for load in pattern.LOADS:
+            for tag in pattern.tags(load):
+                banner = pattern.body(tag, load).split("\n.include", 1)[0]
+                self.assertIn(pattern.DUT_PATH, banner, (tag, load))
+                self.assertIn(directory, banner, (tag, load))
 
     def test_fixed_load_does_not_open_the_layout_file(self):
         with patch.object(Path, "open", autospec=True, side_effect=Path.open) as opened:

@@ -106,13 +106,45 @@ any is OPEN, MISSING or UNSTATED, 1 on any FAIL or a structural error.
 
 ## Records
 
-Issue #1098 requires all six 20 fF decks to stay byte-identical in this
-change, including the DUT basename in their banners.
 [`sim/testbenches.signoff.json`](../testbenches.signoff.json) pins the shipped decks.
-The four historical 20 fF probes (`h06_l04`, `h08_l06`, `idle`, and `phase`)
-each ran at tt / 3.30 V / 25 °C. To replay them, use the decks and bench-local
-DUT from `f0e4c5e5` with the single-corner requests in the
-[probe manifest](../../manifests/artifacts/clk-pattern-20261224-145228-f0e4c5e5-probe.manifest.json).
+
+At the 20 fF stand-in the 27-corner collection was never stored (see "Wordline
+pulse"). What is stored is four single-corner probes, each at tt / 3.30 V /
+25 °C, in the
+[probe manifest](../../manifests/artifacts/clk-pattern-20261224-145228-f0e4c5e5-probe.manifest.json):
+
+| Variant | Stored 20 fF run |
+|---|---|
+| `h06_l04`, `h08_l06`, `idle`, `phase` | one nominal single-corner report each, graded PASS by `check-klt` |
+| `h04_l04`, `h08_l04` | none: no run of either deck at this load is stored |
+
+The four probes ran on the deck bytes of `f0e4c5e5`, not the committed ones.
+Those decks included a bench-local `./sram_256x32.noarray.spice` and their
+banners named the DUT by that basename alone. Each stored report's
+`environment.netlist_closure` pins its deck at the sha256 below and that
+bench-local DUT copy at
+`62b5fa1d9a3e0b9cda7b2d41952a10e78a7b3645b853692fd7bdb2fc3ff18e22`, the sha256
+of the shared DUT they include now.
+
+| Deck as run (`f0e4c5e5`) | sha256 in the stored report |
+|---|---|
+| `tb_clkpat_h06_l04.klt.spice` | `08840907aa9c2fd769da3e102724dd4b13e5938e6abb61ce2a56e6db085d0d6a` |
+| `tb_clkpat_h08_l06.klt.spice` | `0f15dcaae7a123c4793de342ef2240410587253db4280ea11b6937b70dbfcfc6` |
+| `tb_clkpat_idle.klt.spice` | `d3cc9dc354125b9ef88110e6d6890f3a36f6a44a3614bac9b604d363dd0bbfac` |
+| `tb_clkpat_phase.klt.spice` | `6d2a76940b282488398fb5392897b1f389a859bf3d18fae30c777aef90aa6d3d` |
+
+To replay them, use the decks and bench-local DUT from `f0e4c5e5` with the
+single-corner requests in the probe manifest. The committed 20 fF decks have
+changed since in two places, and no run was re-collected for either change:
+
+| Change | What moved in each 20 fF deck |
+|---|---|
+| #1058 (PR #1683) | The `.include` card: `./sram_256x32.noarray.spice` became `../../macro-smoke/testbench/sram_256x32.noarray.spice`. The shared DUT has the same sha256 as the bench-local copy. |
+| #2355 | The banner's DUT sentence (three comment lines, replacing two) now names the card's own operand, `../../macro-smoke/testbench/sram_256x32.noarray.spice`, the wording the `_blload` decks took in #1098. It used to carry the bare basename, which also identifies the pre-#1058 bench-local copy. No executable card changed. |
+
+The committed decks' hashes are pinned in `sim/testbenches.signoff.json`. The
+stored probes attest the `f0e4c5e5` bytes above, not the committed decks, and
+no record, artifact manifest or netlist snapshot changed for #2355.
 
 For the layout-load collection, the manifest names the run's base commit
 `4771ff4c`. The four decks and requests as run were first committed with

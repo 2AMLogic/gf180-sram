@@ -3,8 +3,9 @@
 *
 * The sim/macro-smoke bench (same reduced two-row array and 20 fF bit-line
 * stand-in) under the clock shape named below. The DUT include is
-* sram_256x32.noarray.spice, the array-stripped copy of
-* design/netlist/sram_256x32.spice. Functional only; see the records' Limits.
+* ../../macro-smoke/testbench/sram_256x32.noarray.spice,
+* the array-stripped copy of design/netlist/sram_256x32.spice.
+* Functional only; see the records' Limits.
 *
 * Variant idle: per-cycle CLK (high, low after the fall) in ns: op0=10.0/10, op1=10.0/10, op2=10.0/10, op3=10.0/10, op4=10.0/10, op5=10.0/10, op6=10.0/10, op7=10.0/10, op8=0.5/10, op9=1.0/1, op10=10.0/10, op11=none/10, op12=3.0/10, op13=10.0/10, op14=10.0/10.
 * Derived stimulus constants per cycle (pulse.py's rule):

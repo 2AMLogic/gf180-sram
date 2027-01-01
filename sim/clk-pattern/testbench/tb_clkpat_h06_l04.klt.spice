@@ -3,8 +3,9 @@
 *
 * The sim/macro-smoke bench (same reduced two-row array and 20 fF bit-line
 * stand-in) under the clock shape named below. The DUT include is
-* sram_256x32.noarray.spice, the array-stripped copy of
-* design/netlist/sram_256x32.spice. Functional only; see the records' Limits.
+* ../../macro-smoke/testbench/sram_256x32.noarray.spice,
+* the array-stripped copy of design/netlist/sram_256x32.spice.
+* Functional only; see the records' Limits.
 *
 * Variant h06_l04: uniform CLK high 6 ns / low 4 ns.
 * Derived stimulus constants per cycle (pulse.py's rule):
