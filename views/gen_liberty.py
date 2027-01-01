@@ -143,9 +143,16 @@ PAIR_HEAD = [
     "shortest `wl_en` (ns)",
     "`CLK` rise to `wl_en` rise (ns)",
 ]
-# The one pair that record ran at every corner, and its per-variant row.
+# A row's `variant` cell names the run its verdict is from: the tag of the
+# deck and request of that (high, low) clock at the layout-derived load, as
+# `sim/min-clock-pulse/pulse.py` spells it (`variant_tag`, `LOADS`). Every
+# row is held to the tag of its own widths (#2681).
+PAIR_VARIANT = "`h{:02}_l{:02}_blload`"
+# The one pair that record ran at every corner. Its per-variant totals row
+# and the header's name for that run both follow from the pair.
 COMMON_PAIR = (8, 6)
-COMMON_VARIANT = "`h08_l06_blload`"
+COMMON_VARIANT = PAIR_VARIANT.format(*COMMON_PAIR)
+COMMON_RUN = "{} ns / {} ns".format(*COMMON_PAIR)
 HELD_NS = 10  # the other phase of each of the sweep's two 1-D sweeps
 # Input pin capacitance (issue #1014): its own record and role.
 CAP_RECORD = "sim/pin-cap/records/20261228-034142-6c814211.md"
@@ -630,7 +637,11 @@ def parse_pairs(path: Path) -> dict[str, dict]:
     bool}}`` of the applied-together record: its per-corner table, plus the
     verdict of :data:`COMMON_PAIR` at every corner, which follows from the
     per-variant table only when that variant ran all corners and every one of
-    its failures is a row of the per-corner table. Anything else fails."""
+    its failures is a row of the per-corner table. A row's verdict is read
+    only from the run its own widths name (:data:`PAIR_VARIANT`), whichever
+    pair it states and whether it passed or failed (#2681): a verdict of
+    another clock, or of the other bit-line load's deck, is no verdict of
+    this pair. Anything else fails."""
     label = citation(path)
     sections = read_sections(path.read_text(), path.name)
     if PULSE_SECTION not in sections:
@@ -651,10 +662,9 @@ def parse_pairs(path: Path) -> dict[str, dict]:
             raise RecordError(f"{where}: cannot read the row {row}")
         pair = (int(stated.group(1)), int(stated.group(2)))
         passed = row[3] == "**PASS**"
-        if pair == COMMON_PAIR and row[2] != COMMON_VARIANT:
-            raise RecordError(
-                f"{where}: a {COMMON_PAIR} row is not from {COMMON_VARIANT}: {row}"
-            )
+        variant = PAIR_VARIANT.format(*pair)
+        if row[2] != variant:
+            raise RecordError(f"{where}: a row stating {row[1]} is not from {variant}: {row}")
         common_passed = pair != COMMON_PAIR or passed
         out[cid] = {"stated": pair, "passed": passed, "common_passed": common_passed}
         if not common_passed:
@@ -1213,7 +1223,7 @@ def header_paragraphs(
             f"{citations['pair_record']} does not grade them PASS applied together. "
         )
         if pair["basis"] == "common_pair":
-            basis += "It is that record's 8 ns / 6 ns run, which passes at this corner."
+            basis += f"It is that record's {COMMON_RUN} run, which passes at this corner."
         else:
             if cross_checked:
                 sweep = "the layout-load sweep record named above"
@@ -1222,7 +1232,7 @@ def header_paragraphs(
             else:
                 sweep = layout_record
             basis += (
-                "That record's 8 ns / 6 ns run is not usable here either, so it is a point of the sweep at the "
+                f"That record's {COMMON_RUN} run is not usable here either, so it is a point of the sweep at the "
                 f"layout-derived load, one phase held at {HELD_NS} ns, graded PASS in {sweep}."
             )
     pair_paragraph = (
