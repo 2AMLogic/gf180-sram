@@ -242,7 +242,7 @@ positive at every corner and sets no larger minimum.
    failures at the independent minima applied together (section 2) are
    different clocks, and they stand.
 2. **Device mismatch: partly measured, with no failed write.**
-   [`20270101-103346-8504e8a7`](../sim/write-pulse/records/20270101-103346-8504e8a7.md)
+   [`20270101-135340-601d59b4`](../sim/write-pulse/records/20270101-135340-601d59b4.md)
    reduces the whole campaign so far. The campaign samples per-instance
    mismatch on the six transistors of the far test cell under those delivered
    waveforms. One draw is used for all six write cases and all 21 floors. The
@@ -254,10 +254,10 @@ positive at every corner and sets no larger minimum.
    |---|---|---|---|---|---|---|---|---|
    | `ss/2.970V/25C` | 8 / 4 ns (Liberty) | 200 of 200 | 0 | 1.114 V | 1.188 V | 0.9817 | 4 of 4 | 100 of 100 |
    | `ss/2.970V/25C` | 8 / 10 ns | 200 of 200 | 0 | 1.262 V | 1.337 V | 0.9817 | 4 of 4 | 100 of 100 |
-   | `ss/2.970V/125C` | 10 / 6 ns (Liberty) | 56 of 200 | 0 | 1.262 V | 1.337 V | 0.9362 | 4 of 4 | 32 of 32 measured, 100 planned |
-   | `ss/2.970V/125C` | 8 / 10 ns | 104 of 200 | 0 | 1.262 V | 1.337 V | 0.9652 | 4 of 4 | 16 of 16 measured, 100 planned |
-   | `tt/3.300V/25C` | 6 / 4 ns (Liberty) | 0 of 200 | - | - | 1.568 V | - | none measured, 4 planned | none measured, 100 planned |
-   | `tt/3.300V/25C` | 6 / 10 ns | 0 of 200 | - | - | 1.568 V | - | none measured, 4 planned | none measured, 100 planned |
+   | `ss/2.970V/125C` | 10 / 6 ns (Liberty) | 168 of 200 | 0 | 1.262 V | 1.337 V | 0.9783 | 4 of 4 | 48 of 48 measured, 100 planned |
+   | `ss/2.970V/125C` | 8 / 10 ns | 184 of 200 | 0 | 1.262 V | 1.337 V | 0.9802 | 4 of 4 | 100 of 100 |
+   | `tt/3.300V/25C` | 6 / 4 ns (Liberty) | 40 of 200 | 0 | 1.485 V | 1.568 V | 0.9119 | 4 of 4 | 16 of 16 measured, 100 planned |
+   | `tt/3.300V/25C` | 6 / 10 ns | 24 of 200 | 0 | 1.485 V | 1.568 V | 0.8575 | 4 of 4 | 16 of 16 measured, 100 planned |
 
    Every draw not yet measured is OPEN. The lower bound is Clopper-Pearson over
    the measured draws. Wherever draws are measured, `klt yield` detects the
@@ -268,7 +268,8 @@ positive at every corner and sets no larger minimum.
    README), and adds a dated amendment that says what was collected.
 
    These are statements about one sampled cell, at the corners and clocks
-   sampled, in the tested model. The headroom is a lower bound quantised in steps of 74 mV,
+   sampled, in the tested model. The headroom is a lower bound quantised in steps of 74 mV
+   at 2.970 V and 82.5 mV at 3.300 V,
    so the record's fitted mean, standard deviation and Cpk describe a
    staircase. Read the empirical interval. Two hundred draws cannot resolve
    a failure rate below about 2 %, and a partial sample resolves less, so
@@ -604,6 +605,20 @@ would need runs that sweep both phases together until each corner fails.
 - Any committed `sim/` record. Nothing measured before is re-read, relaxed or
   removed.
 
+## Amendment 2027-01-01, device mismatch, third collection (issue #1006)
+
+`sim/write-pulse/records/20270101-135340-601d59b4.md` reduces the whole mismatch campaign. It
+keeps every draw of the two earlier collections unchanged. At `ss/2.970V/125C`
+the partial sample grows to 168 of the 200 requested draws at the 10 / 6 ns
+Liberty pair and 184 of 200 at 8 / 10 ns. At `tt/3.300V/25C` a partial sample
+is added: 40 of 200 at the 6 / 4 ns Liberty pair and 24 of 200 at
+6 / 10 ns, with mismatch-off controls that reproduce the nominal rows. Every
+measured draw is written, with at least 1.262 V at `ss/2.970V/125C` and
+1.485 V at `tt/3.300V/25C`. The draws not yet measured at those two corners
+stay OPEN, so criterion 3 is not closed. The fleet's shared vCPU budget again
+admitted few launches; the record lists what did not run. No ratified row,
+Liberty value or earlier record changes.
+
 ## Amendment 2027-01-01, device mismatch, second collection (issue #1006)
 
 `sim/write-pulse/records/20270101-103346-8504e8a7.md` reduces the whole mismatch campaign. It
@@ -729,7 +744,7 @@ itself.
   `sim/write-pulse/records/20270101-060539-30e244e5.md`,
   `sim/write-pulse/README.md` — the delivered write pulse, and far-cell write
   headroom under it for nominal devices (#1006).
-- `sim/write-pulse/records/20270101-103346-8504e8a7.md` — far-cell write
+- `sim/write-pulse/records/20270101-135340-601d59b4.md` — far-cell write
   headroom under device mismatch, over the draws measured so far (#1006).
 - `sim/macro-timing/records/20261222-123250-f385d44c.md`,
   `sim/macro-timing/records/20261222-123920-f385d44c.md`,

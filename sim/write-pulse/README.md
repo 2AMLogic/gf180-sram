@@ -178,9 +178,10 @@ and [worker evidence verification](https://github.com/2AMLogic/2am/issues/10621)
 
 **Collection status: partial. No measured write fails, and planned draws are
 not yet measured.**
-[`records/20270101-103346-8504e8a7.md`](records/20270101-103346-8504e8a7.md) reduces
-the whole campaign so far. It includes the first collection,
-[`records/20270101-075146-157f4f2f.md`](records/20270101-075146-157f4f2f.md).
+[`records/20270101-135340-601d59b4.md`](records/20270101-135340-601d59b4.md) reduces
+the whole campaign so far. It includes the two earlier collections,
+[`records/20270101-075146-157f4f2f.md`](records/20270101-075146-157f4f2f.md) and
+[`records/20270101-103346-8504e8a7.md`](records/20270101-103346-8504e8a7.md).
 The counts for each corner and clock are kept in one place: the table in
 [section 3 of the clock-bound decision](../../spec/clock-pulse-bound-decision.md#3-the-wordline-pulse-at-the-minimum-high-width).
 Wherever controls are measured, the mismatch-off controls reproduce the
