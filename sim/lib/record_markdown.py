@@ -43,6 +43,16 @@ reads each corner's stated pair from at that load; the Liberty generators
 still read :data:`PULSE_RECORD`, and cite :data:`PULSE_RECORD_LAYOUT` in each
 header as the cross-check on those rows, never as their source (#1095).
 
+:data:`PULSE_MIN` is the syntax of a width cell of that table that states a
+minimum: the whole cell is the width in whole ns, then optionally the record's
+``(grid floor)`` marker, each its own group (#2455). Its three readers are
+the Liberty generator, ``sim/clk-pattern/pattern.py`` and
+``sim/write-pulse/writepulse.py``. The write bench used to match only the
+start of the cell, so ``6 ns (OPEN)`` gave it a 6 ns clock from a record the
+other two refused. Only the syntax is shared: the write bench needs the high
+minimum alone, the clock-pattern bench takes a sentinel on either axis as no
+pair, and the Liberty generator holds each width to its map and floor marker.
+
 :data:`CLKQ_HEAD`, :data:`SLEW_HEAD`, :data:`PULSE_REUSE_HEAD` and the section
 titles :data:`PULSE_REUSE_SECTION` and :data:`EXERCISED_SECTION` are the
 timing record's own headings, defined here once for the same two files
@@ -127,6 +137,10 @@ PULSE_HEAD = [
     "min CLK low (ns)",
     "low-axis map",
 ]
+# A whole width cell of that table stating a minimum: the width, and the
+# record's floor marker. The sweep's sentinels (`OPEN`, `>= <max grid> ns`)
+# state none.
+PULSE_MIN = re.compile(r"^(\d+) ns( \(grid floor\))?$")
 CLKQ_HEAD = [
     "Corner",
     "words",
