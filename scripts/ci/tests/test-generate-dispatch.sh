@@ -12,8 +12,7 @@
 # have overwritten the entire committed report set; caught by review,
 # not by a test, and fixed in 0d20c24. A mis-dispatch here overwrites
 # committed signoff reports in place (layout/reports/README.md
-# "Freshness"), so this table is pinned by a test, in the same
-# fault-injection style as test-check-repo-hygiene.sh.
+# "Freshness"), so this table is pinned by a test.
 #
 # klt, uv, uvx and python3 are replaced by stubs on PATH that append
 # "<tool> <argv>" to a call log and then exit $STUB_EXIT -- except a call
