@@ -288,11 +288,11 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "sim/read-snm/mc/yield-reports/20260921-124232-cf5e975.relpath.json",
+        "file": "sim/read-snm/mc/yield-reports/20261117-124156-3aa0490.json",
         "command": null,
         "kind": "yield",
         "check_status": "reported",
-        "content_hash": "sha256:d4b9192d41c569cb6283886ede1a26285c4b554b785ecf299868ac7ba98f255a",
+        "content_hash": "sha256:cb1dfe441e2ac7143a9f8600b1feba77fdf21508b57eeac1d084cb747f25aefe",
         "input_verified": true,
         "exit_status": 0,
         "yield_campaign": {
