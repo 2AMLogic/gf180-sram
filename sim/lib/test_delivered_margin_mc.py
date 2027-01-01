@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from copy import deepcopy
+from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
 from unittest.mock import patch
@@ -687,6 +688,213 @@ class NominalEvidence(unittest.TestCase):
             self.assertEqual(wm.fold([path], batch_only=True)[LABEL, CLOCK]["status"], wm.OPEN)
 
 
+def in_job(report):
+    """The same rows as a `local-parallel` report: no batch job is named."""
+    env = report["environment"]
+    env["backend"] = {"resolved": "local-parallel"}
+    del env["remote"]
+    for corner in report["corners"]:
+        corner.pop("job_id", None)
+    return report
+
+
+def collect(shard, job, reports, *, status="new", state="done"):
+    """A `repo-script` job as `repo-script-submit.py` collects it, with `run.json`'s digest of the output.
+
+    A report of None is the empty file an interrupted solve leaves behind."""
+    for stem, report in reports.items():
+        path = shard / "files/fleet-out" / stem / "report.json"
+        path.parent.mkdir(parents=True)
+        path.write_text("" if report is None else json.dumps(report))
+    entry = {"status": status, "input_sha256": None, "sha256": wm.tree_digest(shard / "files/fleet-out")}
+    (shard / "run.json").write_text(json.dumps({
+        "kind": "repo-script", "commit": "0" * 40, "image_id": "ami-0", "shard": shard.name,
+        "outputs": {"found": ["fleet-out"], "missing": [], "provenance": {"fleet-out": entry}}}))
+    tool = "repo-script" if state == "done" else ""
+    (shard / "status.json").write_text(json.dumps({"job_id": job, "tool": tool, "state": state}))
+    return {stem: shard / "files/fleet-out" / stem / "report.json" for stem in reports}
+
+
+def replayed(request):
+    """The complete record of every draw of one block, as klt would publish it."""
+    return [{"sample_index": i, "seed": request["monte_carlo"]["seed"] + i, "process_seed": 1, "mismatch_seed": i,
+             "injected": [{"instance": "xdrawpl", "parameter": "k", "draw": i, "relative_delta": 0.0}]}
+            for i in range(request["monte_carlo"]["n"])]
+
+
+class FleetJobs(unittest.TestCase):
+    def test_blocks_partition_a_population_and_every_block_has_its_own_seed(self):
+        self.assertEqual(mc.blocks(4), [4])
+        self.assertEqual(mc.blocks(200, 16), [16] * 12 + [8])
+        self.assertEqual(mc.blocks(32, 16), [16, 16])
+        with self.assertRaisesRegex(ValueError, "positive block"):
+            mc.blocks(4, 0)
+        staged = mc.population_requests(LABEL, CLOCK, (10, 6), "mm", 5, SEED, "../testbench", 2)
+        self.assertEqual(list(staged), [f"ss_2.970V_125C_liberty_mm_b{i:02d}" for i in range(3)])
+        self.assertEqual([r["monte_carlo"]["n"] for r in staged.values()], [2, 2, 1])
+        self.assertEqual(len({r["monte_carlo"]["seed"] for r in staged.values()}), 3)
+        # An unsplit population keeps the request and seed it had before blocks existed.
+        _, whole = mc.make_request(LABEL, CLOCK, (10, 6), "mm", 2, SEED, "../testbench")
+        self.assertEqual(staged["ss_2.970V_125C_liberty_mm_b00"], whole)
+        unsplit = mc.population_requests(LABEL, CLOCK, (10, 6), "mm", 2, SEED, "../testbench", None)
+        self.assertEqual(unsplit, {"ss_2.970V_125C_liberty_mm": whole})
+
+    def test_every_block_is_in_exactly_one_job_within_the_job_limits(self):
+        plan = {"points": [[LABEL, CLOCK], [LABEL, "high"]], "seed": SEED, "block": 16,
+                "counts": {"mm": 200, "ctrl": 4, "nc": 100}}
+        jobs = [job.split() for job in mc.shards(plan)]
+        self.assertEqual(len(jobs), 40)
+        sizes = {kind: mc.blocks(count, 16) for kind, count in plan["counts"].items()}
+        seen = []
+        for job in jobs:
+            self.assertEqual(job[:5], [str(SEED), "200", "4", "100", "16"])
+            parts = [part.split(":") for part in job[7:]]
+            self.assertLessEqual(len(parts), mc.JOB_BLOCKS)
+            self.assertLessEqual(sum(sizes[kind][int(index)] for kind, index in parts), 16)
+            seen += [(job[5], job[6], kind, int(index)) for kind, index in parts]
+        expected = [(label, clock, kind, index) for label, clock in plan["points"]
+                    for kind in mc.KINDS for index in range(len(sizes[kind]))]
+        self.assertEqual(sorted(seen), sorted(expected))
+        with self.assertRaisesRegex(ValueError, "--block"):
+            mc.shards(plan | {"block": None})
+
+    def test_tree_digest_is_the_fleet_runners(self):
+        # find . -mindepth 1 -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum -- | sha256sum
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name, text in (("b/x", "1\n"), ("a.txt", "2\n"), ("A/z", "3\n")):
+                (root / name).parent.mkdir(exist_ok=True)
+                (root / name).write_text(text)
+            self.assertEqual(wm.tree_digest(root), "2f326b6db6bde98d5a97b70b2e1ec9801328ef190f49c817adf503a14a771f4d")
+            (root / "link").symlink_to("a.txt")
+            with self.assertRaisesRegex(ValueError, "symbolic link"):
+                wm.tree_digest(root)
+
+    def test_a_local_parallel_report_is_fleet_evidence_only_inside_its_jobs_recorded_output(self):
+        report = in_job(nominal_report((10, 6)))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            loose = root / "report.json"
+            loose.write_text(json.dumps(report))
+            self.assertIsNone(wm.repo_script_job(loose))
+            with self.assertRaisesRegex(ValueError, "batch fleet"):
+                wm.fold([loose], batch_only=True)
+            self.assertEqual(wm.fold([loose])[LABEL, CLOCK]["status"], wm.PASS)
+
+            path, = collect(root / "g/s00", "rs-g-s00", {"wrmargin_h10_l06": report}).values()
+            self.assertEqual(wm.repo_script_job(path), "rs-g-s00")
+            self.assertEqual(wm.fold([path], batch_only=True)[LABEL, CLOCK]["status"], wm.PASS)
+            # A batch report keeps naming its own job, wherever it is stored.
+            batch = json.loads(json.dumps(nominal_report((10, 6))), parse_float=Decimal)
+            deck = wm.deck_name("h10_l06")
+            self.assertEqual(wm.verify_request(batch, deck, wm.committed_request(deck), batch_only=True,
+                                               producer="rs-g-s00"), {LABEL: "producer"})
+
+            run = root / "g/s00/run.json"
+            recorded = json.loads(run.read_text())
+            for change, reason in (
+                ({"kind": "fpga"}, "one repo-script job"),
+                ({"shard": "s01"}, "one repo-script job"),
+                ({"commit": None}, "commit or image"),
+                ({"outputs": {"provenance": {"fleet-out": {"status": "unchanged", "sha256": "0" * 64}}}}, "written by the job"),
+                ({"outputs": {"provenance": {"other": {"status": "new", "sha256": "0" * 64}}}}, "written by the job"),
+            ):
+                run.write_text(json.dumps(recorded | change))
+                with self.subTest(change=change), self.assertRaisesRegex(ValueError, reason):
+                    wm.repo_script_job(path)
+            run.write_text(json.dumps(recorded))
+            # Another file in the output, or other report bytes, is not what the job wrote.
+            extra = path.parent / "extra.txt"
+            extra.write_text("")
+            with self.assertRaisesRegex(ValueError, "differs from the output the job recorded"):
+                wm.repo_script_job(path)
+            extra.unlink()
+            path.write_bytes(path.read_bytes() + b"\n")
+            with self.assertRaisesRegex(ValueError, "differs from the output the job recorded"):
+                wm.fold([path], batch_only=True)
+
+    def test_blocked_reduction_joins_the_blocks_of_collected_jobs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stage = root / "stage"
+            mc.stage(stage, [(LABEL, CLOCK)], (3, 2, 2), SEED, block=2)
+            plan = json.loads((stage / "campaign.json").read_text())
+            self.assertEqual(plan["block"], 2)
+            stem = "ss_2.970V_125C_liberty"
+            self.assertEqual(sorted(p.stem for p in (stage / "requests").glob("*.json")),
+                             [f"{stem}_ctrl_b00", f"{stem}_mm_b00", f"{stem}_mm_b01", f"{stem}_nc_b00"])
+            nominal, = collect(root / "nominal/s00", "rs-n-s00",
+                               {"wrmargin_h10_l06": in_job(nominal_report((10, 6)))}).values()
+
+            def answer(name, **kwargs):
+                request = json.loads((stage / "requests" / f"{name}.json").read_text())
+                return in_job(response((10, 6), request, replayed(request), **kwargs))
+
+            reports = root / "out"
+            collect(reports / "g1/s00", "rs-g1-s00", {f"{stem}_mm_b00": answer(f"{stem}_mm_b00", failures=(1,)),
+                                                    f"{stem}_ctrl_b00": answer(f"{stem}_ctrl_b00")})
+            collect(reports / "g1/s01", "rs-g1-s01", {f"{stem}_nc_b00": answer(f"{stem}_nc_b00", failures=(0, 1))})
+            def replay(request, overlay_text=None):
+                return seed_replay(replayed(request))(request, overlay_text)
+
+            with patch.object(check, "seed_replay", side_effect=replay):
+                draws, samples = check.reduce_campaign(stage, reports, [nominal])
+                point, = draws["points"]
+                mm = point["populations"]["mm"]
+                self.assertEqual([(d["block"], d["sample_index"], d["status"], d.get("job_id")) for d in mm["draws"]],
+                                 [(0, 0, wm.PASS, "rs-g1-s00"), (0, 1, wm.FAIL, "rs-g1-s00"), (1, 0, wm.OPEN, None)])
+                self.assertEqual(mm["draws"][2]["why"], "not collected")
+                self.assertEqual(mm["counts"], {wm.PASS: 1, wm.FAIL: 1, wm.OPEN: 1})
+                self.assertEqual(list(mm["report_sha256"]), [f"{stem}_mm_b00", f"{stem}_mm_b01"])
+                self.assertIsNone(mm["report_sha256"][f"{stem}_mm_b01"])
+                self.assertEqual(len({d["seed"] for d in mm["draws"]}), 3)
+                self.assertTrue(point["controls_match_nominal"] and point["disabled_write_failed"])
+                self.assertEqual({d["job_id"] for d in point["populations"]["nc"]["draws"]}, {"rs-g1-s01"})
+                self.assertEqual(len(samples["measurements"]), 1)
+
+                # A Spot-interrupted job leaves an empty report. Its block stays uncollected.
+                cut, = collect(reports / "g0/s00", "rs-g0-s00", {f"{stem}_mm_b01": None}, state="interrupted").values()
+                self.assertFalse(wm.job_finished(cut))
+                with self.assertRaisesRegex(ValueError, "ended 'interrupted'"):
+                    wm.repo_script_job(cut)
+                again, _ = check.reduce_campaign(stage, reports, [nominal])
+                self.assertEqual(again, draws)
+
+                point["negative_control_detected"] = True
+                lines = check.summary(draws)
+                headroom = mm["draws"][0]["headroom_mv"] / 1000
+                self.assertIn(f"| `{LABEL}` | liberty | 10 / 6 | mismatch | 3 | 1 | 1 | 1 | "
+                              f"{headroom:.3f} / {headroom:.4f} / {headroom:.3f} |", lines)
+                self.assertIn(f"| `{LABEL}` | liberty | 10 / 6 | write disabled | 2 | 0 | 2 | 0 | - |", lines)
+                self.assertIn(f"| `{LABEL}` | liberty | yes | yes | `far_cell_positive_headroom@{LABEL}/liberty` | yes |", lines)
+                rows = [line.split(" | ") for line in lines if line.endswith("-s00` |") or line.endswith("-s01` |")]
+                # One row per collected draw: the uncollected block has none.
+                self.assertEqual([(row[2], row[3], row[4], row[7]) for row in rows],
+                                 [("mismatch", "0", "0", wm.PASS), ("mismatch", "0", "1", wm.FAIL),
+                                  ("mismatch off", "0", "0", wm.PASS), ("mismatch off", "0", "1", wm.PASS),
+                                  ("write disabled", "0", "0", wm.FAIL), ("write disabled", "0", "1", wm.FAIL)])
+                self.assertEqual(rows[1][8:10], ["-", "1d0"])
+                self.assertEqual(rows[0][8], f"{headroom:.3f}")
+
+                # The last block returns from a later group. A second copy of a block is refused.
+                collect(reports / "g2/s00", "rs-g2-s00", {f"{stem}_mm_b01": answer(f"{stem}_mm_b01")})
+                draws, _ = check.reduce_campaign(stage, reports, [nominal])
+                mm = draws["points"][0]["populations"]["mm"]
+                self.assertEqual((mm["draws"][2]["status"], mm["draws"][2]["job_id"]), (wm.PASS, "rs-g2-s00"))
+                self.assertEqual(mm["counts"][wm.OPEN], 0)
+                collect(reports / "g3/s00", "rs-g3-s00", {f"{stem}_mm_b01": answer(f"{stem}_mm_b01")})
+                with self.assertRaisesRegex(ValueError, "collected more than once"):
+                    check.reduce_campaign(stage, reports, [nominal])
+                shutil.rmtree(reports / "g3")
+
+                # A report moved out of its job's output is no longer fleet evidence.
+                moved = reports / f"{stem}_mm_b01" / "report.json"
+                moved.parent.mkdir()
+                shutil.copy(reports / f"g2/s00/files/fleet-out/{stem}_mm_b01/report.json", moved)
+                with self.assertRaisesRegex(ValueError, "batch fleet"):
+                    check.reduce_campaign(stage, reports, [nominal])
+
+
 class SeedReplay(unittest.TestCase):
     def test_klt_draws_devices_for_one_seed_row_at_a_time(self):
         try:
@@ -737,7 +945,8 @@ class YieldPipeline(unittest.TestCase):
             for fmt, stat in graded:
                 self.assertTrue(os.path.samestat(stat, published), fmt)
             files = {p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()}
-            self.assertEqual(files, {"draws.json", "samples/samples.json",
+            # summary.md is the reduction's own table of draws.json. klt's scratch.log is not published.
+            self.assertEqual(files, {"draws.json", "summary.md", "samples/samples.json",
                                      "yield-reports/yield.json", "yield-reports/yield.txt"})
 
     def test_binary_yield_counts_measured_failures_and_excludes_unresolved_draws(self):

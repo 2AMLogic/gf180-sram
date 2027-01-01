@@ -170,7 +170,9 @@ Ratified spec and decision records for this block.
   those 9 corners; that every wider clock passes is not shown. The
   `wl_en` pulse at the stated pairs is at least 2 ns at every corner. At the
   two offered clocks per corner the far cell is written with at least 1.188 V
-  of headroom for nominal devices (`sim/write-pulse`); device mismatch is
+  of headroom for nominal devices (`sim/write-pulse`). Under device mismatch
+  on the far cell, every measured draw at `ss/2.970V/25C` is written at both
+  clocks (200 of 200 and 200 of 200); four reference populations are
   OPEN. The cause of the nine failures is not established. States that the Liberty `setup_rising` / `hold_rising` arcs
   are the input timing bound, with the unconstrained polarities and
   measurement limits listed. The timing views are not signoff-usable for the
