@@ -345,11 +345,7 @@ def collect(stage, output, evidence):
                     "corner_inc_sha256": unit.corner_inc_sha256,
                     "canonical_corner_inc_sha256": unit.canonical_corner_inc_sha256,
                     "deck_sha256": meta["composed_deck_sha256"],
-                    "results": [
-                        line
-                        for line in unit.log.splitlines()
-                        if da.RESULT_RE.match(line) or da.RESULT_ERROR_RE.match(line)
-                    ],
+                    "results": unit.result_lines,
                 }
             )
         for cid, arm_rows in logs.items():
