@@ -73,9 +73,11 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import math
 import sys
 import unittest
+from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
 
@@ -140,6 +142,51 @@ class MeasurementValuesTest(unittest.TestCase):
         self.assertEqual(never, {"once": True, "timed": False, "bool": False, "absent_value": False})
         self.assertEqual(vals, klt_bench.measurement_values(corner))
         self.assertEqual(vals["timed"], 1e-9)
+
+    def test_decimal_index_reuses_a_decoded_sample(self):
+        # As a binary float this literal becomes 0.9065.
+        literal = "0.9065000000000000000000000000001"
+        text = '{"measurements": [{"name": "vmin", "value": %s}, {"name": "count", "value": 3}]}' % literal
+        corner = json.loads(text, parse_float=Decimal)
+        decoded = corner["measurements"][0]["value"]
+        vals = klt_bench.measurement_values(corner, as_decimal=True)
+        self.assertIs(vals["vmin"], decoded)
+        self.assertEqual(str(vals["vmin"]), literal)
+        # The decoder leaves a JSON integer as an int, which converts through its text.
+        self.assertEqual((type(vals["count"]), vals["count"]), (Decimal, 3))
+        # The float index is built from the same rows and stays a float.
+        self.assertEqual(klt_bench.measurement_values(corner), {"vmin": 0.9065, "count": 3.0})
+
+    def test_decimal_index_converts_a_float_through_its_text(self):
+        corner = {"measurements": [{"name": "sample", "value": 0.1}, {"name": "text", "value": "0.9065"}]}
+        vals = klt_bench.measurement_values(corner, as_decimal=True)
+        self.assertEqual(vals, {"sample": Decimal("0.1"), "text": Decimal("0.9065")})
+        self.assertEqual([type(v) for v in vals.values()], [Decimal, Decimal])
+        # Not the binary expansion 0.1000000000000000055511151231257827...
+        self.assertNotEqual(vals["sample"], Decimal(0.1))
+
+    def test_decimal_index_filters_reused_and_converted_values_alike(self):
+        for text in ("Infinity", "-Infinity", "NaN"):
+            for raw in (Decimal(text), float(text)):
+                with self.subTest(raw=raw):
+                    corner = {"measurements": [{"name": "q_read", "value": raw}]}
+                    self.assertEqual(klt_bench.measurement_values(corner, as_decimal=True), {"q_read": None})
+                    kept = klt_bench.measurement_values(
+                        corner, as_decimal=True, allow_nonfinite=("q_read",))["q_read"]
+                    self.assertIs(type(kept), Decimal)
+                    self.assertEqual(str(kept), text)
+        corner = {"measurements": [
+            {"name": "twice", "value": Decimal("1.5")}, {"name": "twice", "value": Decimal("1.5")},
+            {"name": "flag", "value": True},
+            {"name": "invalid", "value": "invalid"},
+            {"name": "late", "value": None, "status": "not_reached"},
+            {"name": "timed", "value": Decimal("1e-9"), "status": "not_reached"},
+        ]}
+        never = {}
+        vals = klt_bench.measurement_values(corner, as_decimal=True, not_reached=never)
+        self.assertEqual(vals, {"twice": None, "flag": None, "invalid": None, "late": None,
+                                "timed": Decimal("1e-9")})
+        self.assertEqual(never, {"late": True, "timed": False})
 
 
 class ReadWordTest(unittest.TestCase):
