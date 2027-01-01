@@ -770,6 +770,11 @@ def _finalize_edges(out: dict, proven: int) -> dict:
     return out
 
 
+def _widen(span, x: float) -> tuple[float, float]:
+    """The `(min, max)` span with `x` admitted; None is the empty span."""
+    return (x, x) if span is None else (min(span[0], x), max(span[1], x))
+
+
 def grade_clkq(corner, dk) -> dict:
     """Rising-edge CLK-to-Q of one corner, from the crossing series.
 
@@ -777,7 +782,9 @@ def grade_clkq(corner, dk) -> dict:
     bit must cross 50 % of VDD in that word's direction inside the read's own
     cycle, up to the next measured CLK rise or the transient stop in the
     deck request (`_window_hits`, the crossing rule of both edge graders).
-    `first` and `last` are the first and last crossing delays.
+    `rise` / `fall` span the last crossing delays over every timed bit and
+    read and `rise_first` / `fall_first` the first, each `(min, max)` in ns,
+    or None with no timed edge in that direction.
     A returned CLK prefix bounds reads between its recorded edges. A Q
     prefix covers crossings through its last timestamp. Within a bounded
     read, a wrong-way crossing proves a glitch and a fully covered window
@@ -792,10 +799,10 @@ def grade_clkq(corner, dk) -> dict:
     functional = grade_ops_corner(corner, dk.ops)
     out = {
         "functional": functional,
-        "rise": [],
-        "fall": [],
-        "rise_first": [],
-        "fall_first": [],
+        "rise": None,
+        "fall": None,
+        "rise_first": None,
+        "fall_first": None,
         "arcs_expected": (len(dk.ops) - TIMED_FIRST) * 32,
         "arcs": 0,
         "multi": 0,
@@ -817,8 +824,9 @@ def grade_clkq(corner, dk) -> dict:
             else:
                 out["arcs"] += 1
                 out["multi"] += len(hits) > 1
-                out[direction].append((hits[-1][0] - t0) / _NS)
-                out[direction + "_first"].append((hits[0][0] - t0) / _NS)
+                out[direction] = _widen(out[direction], (hits[-1][0] - t0) / _NS)
+                first = direction + "_first"
+                out[first] = _widen(out[first], (hits[0][0] - t0) / _NS)
     out["glitch"] = len(out["glitches"])
     return _finalize_edges(out, out["glitch"])
 
@@ -833,9 +841,10 @@ def grade_slew(corner, dk) -> dict:
     the corner's own VDD), in the read's direction and in strict time order --
     10 %, 50 %, 90 % for a rise, the reverse for a fall. The edge's
     transition is t90 - t10 for a rise and t10 - t90 for a fall. Its delay
-    is the 50 % crossing after the CLK edge, both in ns. `rise` / `fall` hold
-    the paired transitions and `rise_delay` / `fall_delay` their delays, one
-    entry per bit and read. Within a bounded read a wrong-way crossing, a
+    is the 50 % crossing after the CLK edge, both in ns. `rise` / `fall` span
+    the paired transitions over every bit and read and `rise_delay` /
+    `fall_delay` their delays, each `(min, max)`, or None with no paired edge
+    in that direction. Within a bounded read a wrong-way crossing, a
     second crossing of a level or crossings out of order prove an
     `ambiguous` edge (`ambiguities` lists each with its crossings); a
     fully covered window without a crossing of some level proves a
@@ -846,10 +855,10 @@ def grade_slew(corner, dk) -> dict:
     functional = grade_ops_corner(corner, dk.ops)
     out = {
         "functional": functional,
-        "rise": [],
-        "fall": [],
-        "rise_delay": [],
-        "fall_delay": [],
+        "rise": None,
+        "fall": None,
+        "rise_delay": None,
+        "fall_delay": None,
         "arcs_expected": (len(dk.ops) - TIMED_FIRST) * 32,
         "arcs": 0,
         "missing": 0,
@@ -884,8 +893,9 @@ def grade_slew(corner, dk) -> dict:
                 continue
             out["arcs"] += 1
             t10, t50, t90 = times
-            out[direction].append((t90 - t10 if direction == "rise" else t10 - t90) / _NS)
-            out[direction + "_delay"].append((t50 - t0) / _NS)
+            out[direction] = _widen(out[direction], (t90 - t10 if direction == "rise" else t10 - t90) / _NS)
+            delay = direction + "_delay"
+            out[delay] = _widen(out[delay], (t50 - t0) / _NS)
     out["ambiguous"] = len(out["ambiguities"])
     return _finalize_edges(out, out["ambiguous"])
 
@@ -1098,8 +1108,8 @@ def _range_suffix(grade: dict, rise_min_key: str, fall_min_key: str, fallback: s
     if not rise or not fall:
         return " " + grade.get("note", fallback)
     span = (
-        f" rise[min {min(grade[rise_min_key]):.3f} .. max {max(rise):.3f}]"
-        f" fall[min {min(grade[fall_min_key]):.3f} .. max {max(fall):.3f}] ns"
+        f" rise[min {grade[rise_min_key][0]:.3f} .. max {rise[1]:.3f}]"
+        f" fall[min {grade[fall_min_key][0]:.3f} .. max {fall[1]:.3f}] ns"
     )
     return f"{span} {grade['note']}" if grade.get("note") else span
 
@@ -1156,8 +1166,8 @@ def check_klt(reports) -> int:
 
 # --- record --------------------------------------------------------------------
 
-def _mm(xs):
-    return f"{min(xs):.3f}..{max(xs):.3f}" if xs else "n/a"
+def _mm(span):
+    return f"{span[0]:.3f}..{span[1]:.3f}" if span else "n/a"
 
 
 def _cell(first, last) -> str:

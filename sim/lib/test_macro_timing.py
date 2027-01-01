@@ -457,11 +457,30 @@ class GradeTest(unittest.TestCase):
         g = mt.grade_clkq(rep["corners"][0], dk)
         self.assertEqual(g["status"], "PASS")
         self.assertEqual(g["arcs"], g["arcs_expected"])
-        self.assertAlmostEqual(min(g["rise"]), 4.0, places=6)
-        self.assertAlmostEqual(max(g["rise"]), 4.0, places=6)
-        self.assertAlmostEqual(min(g["fall"]), 4.5, places=6)
-        self.assertAlmostEqual(max(g["fall"]), 4.5, places=6)
+        self.assert_span(g["rise"], 4.0, 4.0)
+        self.assert_span(g["fall"], 4.5, 4.5)
         self.assertEqual(mt.check_klt(rep), 0)
+
+    def assert_span(self, span, low, high):
+        self.assertAlmostEqual(span[0], low, places=6)
+        self.assertAlmostEqual(span[1], high, places=6)
+
+    def test_clkq_first_and_last_crossing_spans_are_independent(self):
+        dk, rep = self.clkq_corner()
+        corner = rep["corners"][0]
+        measurements = {m["name"]: m for m in corner["measurements"]}
+        t0 = measurements["clk_x"]["crossings"]["times"][mt.TIMED_FIRST]
+        q5 = measurements["q5_x"]["crossings"]
+        q5["times"][0:0] = [t0 + 1e-9]
+        q5["edges"][0:0] = ["rise"]
+        g = mt.grade_clkq(corner, dk)
+        self.assertEqual((g["status"], g["arcs"], g["multi"]), ("PASS", 160, 1))
+        self.assert_span(g["rise_first"], 1.0, 4.0)
+        self.assert_span(g["rise"], 4.0, 4.0)
+        self.assert_span(g["fall_first"], 4.5, 4.5)
+        with redirect_stdout(io.StringIO()) as stdout:
+            self.assertEqual(mt.check_klt(rep), 0)
+        self.assertIn("rise[min 1.000 .. max 4.000] fall[min 4.500 .. max 4.500] ns", stdout.getvalue())
 
     def test_clkq_complete_series_without_an_expected_crossing_fails(self):
         dk, rep = self.clkq_corner(drop={(4, 0)})
@@ -720,11 +739,10 @@ class GradeTest(unittest.TestCase):
                 g = mt.grade_slew(rep["corners"][0], dk)
                 self.assertEqual(g["status"], "PASS")
                 self.assertEqual((g["arcs"], g["ambiguous"], g["missing"], g["unmeasured"]), (160, 0, 0, 0))
-                self.assertEqual((len(g["rise"]), len(g["fall"])), (96, 64))
-                self.assertAlmostEqual(min(g["rise"]), 0.5, places=6)
-                self.assertAlmostEqual(max(g["rise"]), 0.9, places=6)
-                self.assertAlmostEqual(max(g["fall"]), 0.8, places=6)
-                self.assertAlmostEqual(min(g["rise_delay"]), 4.0, places=6)
+                self.assert_span(g["rise"], 0.5, 0.9)
+                self.assert_span(g["fall"], 0.8, 0.8)
+                self.assert_span(g["rise_delay"], 4.0, 4.0)
+                self.assert_span(g["fall_delay"], 4.5, 4.5)
                 with redirect_stdout(io.StringIO()) as stdout:
                     self.assertEqual(mt.check_klt(rep), 0)
                 self.assertIn(
@@ -843,8 +861,7 @@ class GradeTest(unittest.TestCase):
                 self.assertEqual(g["status"], "FAIL")
                 self.assertEqual((g["arcs"], g["ambiguous"], g["missing"], g["unmeasured"]), (159, 1, 0, 0))
                 self.assertEqual(g["ambiguities"][0][:2], (mt.TIMED_FIRST, 3))
-                self.assertEqual(len(g["rise"]), 95)
-                self.assertAlmostEqual(max(g["rise"]), 0.5, places=6)
+                self.assert_span(g["rise"], 0.5, 0.5)
                 with redirect_stdout(io.StringIO()) as stdout:
                     self.assertEqual(mt.check_klt(rep), 1)
                 self.assertIn(f"{dk.name} ambiguous cycle={mt.TIMED_FIRST} Q[3] crossings=", stdout.getvalue())
