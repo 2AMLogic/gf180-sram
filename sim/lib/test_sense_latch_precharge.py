@@ -684,6 +684,7 @@ class TestGraderFailsClosed(unittest.TestCase):
             m for m in base["corners"][0]["measurements"] if m["name"] != "blb_b4_sen_rd3C"]
         self.check(base, leg_report("inverted"), 2,
                    "RESULT: baseline tt/3.300V/25C OPEN (unmeasured: blb_b4_sen_rd3C)",
+                   "b4_rd3C=unmeasured (bl=1.9000 blb=unmeasured data=1 sign_ok=unmeasured)",
                    "RESULT: sense_latch_precharge = OPEN over 2 legs (1 open, 0 fail)")
 
     def test_null_measurement_is_open(self):
@@ -701,9 +702,9 @@ class TestGraderFailsClosed(unittest.TestCase):
         result = pol.grade_leg("baseline", base)
         self.assertEqual(result["status"], "OPEN")
         self.assertEqual(result["open"], ["unmeasured: bl_b0_sen_rdA7, eqn_idle_40n, t_sen_rd3C"])
-        self.assertIsNone(result["diff"]["b0_rdA7"])
+        self.assertEqual(result["sen"]["b0_rdA7"], (None, 1.7, None))
         self.assertNotIn("sen_rd3C", result["time"])
-        self.assertIsNone(result["diff"]["b4_rd3C"])
+        self.assertEqual(result["sen"]["b4_rd3C"], (None, None, None))
 
     def test_unavailable_q_bit_is_open(self):
         for value in ("inf", True, "invalid"):
