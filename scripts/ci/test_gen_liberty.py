@@ -687,6 +687,24 @@ def row_text(cells: list[str]) -> str:
     return "| " + " | ".join(cells) + " |"
 
 
+def d_zero_section_as(heading: str) -> str:
+    """The committed `arc_d_zero` section -- heading, note and per-corner
+    table, up to its raw maps -- under `heading`, with `TT`'s sweep and
+    brackets replaced by `SLOW`'s: a second table that conflicts with the
+    deck's own at one corner, whatever the records measure (#2589)."""
+    text = D_ZERO.read_text()
+    section = text[text.index(ARC_D_ZERO[0]) : text.index(ARC_D_ZERO[1])]
+    slow = deck_cells(D_ZERO, "arc_d_zero", SLOW)
+    if slow[SETUP] == TT_D_ZERO[SETUP]:
+        raise AssertionError(f"{TT} and {SLOW} have one arc_d_zero setup bracket")
+    row = d_zero_row(TT)
+    if section.count(row) != 1 or section.count(ARC_D_ZERO[0]) != 1:
+        raise AssertionError(f"{D_ZERO.name}: the arc_d_zero section is not the one relied on")
+    return section.replace(ARC_D_ZERO[0], heading).replace(
+        row, row_text([f"`{TT}`", *slow[1:]])
+    )
+
+
 def wen_cells(cid: str, record: Path = TIMING) -> list[str]:
     """The cells of `cid`'s row in the `arc_wen` table of a timing record --
     the committed one when none is given -- for a fixture that puts one fault
@@ -2245,8 +2263,8 @@ class GeneratorTest(Scratch):
         record: one measured on another DUT revision or reduced array, one
         that no longer states the transitions its tables are written for, a
         summary that miscounts its table, a missing or duplicated corner, a
-        renamed column and a missing table each fail the run, writing nothing
-        (issue #840)."""
+        renamed column, a missing table and a table whose heading is not the
+        bare deck name each fail the run, writing nothing (issue #840)."""
         cid, row = "tt_25c_3.30v", d_zero_row("tt_25c_3.30v")
         cases = {
             "another DUT revision": (
@@ -2283,6 +2301,13 @@ class GeneratorTest(Scratch):
             ),
             "table missing": (
                 [("#### `arc_d_zero`", "#### `arc_d_none`")],
+                None,
+                ("no `arc_d_zero` section",),
+            ),
+            # The shared reader would take this heading for the deck's; the
+            # record must still carry the bare one the writer emits (#2589).
+            "table under a load-qualified heading alone": (
+                [("#### `arc_d_zero`\n", "#### `arc_d_zero` -- Q load 20 fF per bit\n")],
                 None,
                 ("no `arc_d_zero` section",),
             ),
@@ -2507,6 +2532,25 @@ class GeneratorTest(Scratch):
             [(SLEW.name, gl.SLEW_DECKS), (TIMING.name, gl.TIMING_DECKS)],
         )
 
+    def test_the_d_zero_deck_is_read_by_the_same_reader(self):
+        """`collect_d_zero()` reads its deck through the reader `collect()`
+        uses (#2589): once, under the record's own name, for `arc_d_zero`
+        alone -- so a section of another deck in that record, here a
+        conflicting copy of the table under `arc_d`'s heading, is not read
+        and changes nothing collected."""
+        provenance = gl.collect(TIMING, PULSE, SLEW, PULSE.read_text())[0]
+        with mock.patch.object(gl, "deck_tables", wraps=gl.deck_tables) as read:
+            collected = gl.collect_d_zero(D_ZERO, provenance)
+        self.assertEqual(
+            [(c.args[1], c.args[2]) for c in read.call_args_list],
+            [(D_ZERO.name, (gl.D_ZERO_DECK,))],
+        )
+        self.assertEqual(sorted(collected[0]), sorted(gl.corner_ids()))
+        for at in ARC_D_ZERO:
+            with self.subTest(before=at):
+                other = self.rewritten(D_ZERO, [(at, d_zero_section_as(ARC_D) + at)])
+                self.assertEqual(gl.collect_d_zero(other, provenance), collected)
+
     def test_a_noted_bracket_is_not_a_clean_pass(self):
         cid = "ff_25c_3.63v"
         setup = deck_cells(TIMING, "arc_d", cid)[SETUP]
@@ -2693,8 +2737,16 @@ class GeneratorTest(Scratch):
     def test_two_sections_naming_one_selected_deck_fail_as_a_duplicate(self):
         """Two distinct headings naming one selected deck -- not the repeated
         heading `read_sections` refuses ("deck section twice" above) -- fail
-        with the duplicate-deck diagnostic in either record, even where the
-        second heading also states another load (#913)."""
+        with the duplicate-deck diagnostic in each record, even where the
+        second heading also states another load (#913).
+
+        The `arc_d_zero` record is the third such record (#2589), and fails
+        whether the second section stands before or after the deck's own.
+        The generator used to read the bare heading and ignore the other,
+        while the independent check keeps the last table under the deck's
+        name: the two orders give that check different rows for one corner,
+        so the same two tables passed `--fresh` in one order and failed it
+        in the other."""
         c100 = "#### `clkq_c100` -- Q load 100 fF per bit"
         s100 = "#### `clkq_slew_c100` -- Q load 100 fF per bit"
         timing = self.rewritten(
@@ -2707,6 +2759,25 @@ class GeneratorTest(Scratch):
         self.assert_fails(
             TIMING, PULSE, f"{SLEW.name}: deck clkq_slew_c20 has two sections", slew=slew
         )
+        second = d_zero_section_as(ARC_D_ZERO[0] + " -- Q load 20 fF per bit")
+        own, other = TT_D_ZERO, deck_cells(D_ZERO, "arc_d_zero", SLOW)
+        for name, at, checked in (
+            ("second section last", ARC_D_ZERO[1], other),
+            ("second section first", ARC_D_ZERO[0], own),
+        ):
+            with self.subTest(name):
+                record = self.rewritten(D_ZERO, [(at, second + at)])
+                self.assertEqual(
+                    cl.record_tables(record.read_text())["arc_d_zero"]["rows"][TT][1:],
+                    checked[1:],
+                )
+                self.assert_fails(
+                    TIMING,
+                    PULSE,
+                    "FAIL",
+                    f"{D_ZERO.name}: deck arc_d_zero has two sections",
+                    d_zero=record,
+                )
 
     def test_a_transition_deck_heading_must_state_its_own_load(self):
         """The load a CLK-to-Q heading states is read from the final `_c` of
