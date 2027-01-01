@@ -21,9 +21,8 @@ One consumer deliberately does not read `klt-version`: the macro LVS
 in `layout/macro/klt-version` (`0.10.1`), because its request needs the native
 net anchors and pin declarations of klayout-tools#9145/#9146/#9179/#9194, which
 the T1 pin's `0.8.0` does not carry. That pin moved on its own, in issue #835,
-and leaves the T1 pin alone; `layout/macro/klt-revision` keeps the commit it
-ran on before that release, to reproduce the earlier evidence.
-`layout/reports/README.md` "The macro LVS pair" has the details.
+and leaves the T1 pin alone. `layout/reports/README.md` "The macro LVS pair"
+has the details.
 
 A second one is the one-macro routing run (`views/route/run.sh`, issue #855):
 it reads the release in `views/route/klt-release`, because the pinned 0.8.0

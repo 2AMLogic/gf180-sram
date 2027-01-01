@@ -30,8 +30,7 @@
 #     not do again (issue #665): a standalone `klt extract` of the macro, or
 #     a compare run twice -- and the format of layout/macro/klt-version
 #     (issue #780): a bare release version, since the trace is checked against
-#     whatever that file says; klt-revision stays a full commit sha for the
-#     development-build evidence it reproduces (issue #835).
+#     whatever that file says.
 #
 # The stubs live under an exec-capable fixture directory that
 # scripts/ci/fixture_dir.py selects: on a noexec tmp dir a PATH lookup
@@ -210,16 +209,6 @@ if [[ "$KLT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     pass "layout/macro/klt-version is a bare release version"
 else
     fail "layout/macro/klt-version is '$KLT_VERSION', want MAJOR.MINOR.PATCH"
-fi
-# The development commit the entry point ran before that release is kept for
-# reproducing that evidence only (layout/reports/README.md, "The report before
-# issue #835"); the retained command splices it into a git+ URL, so it must
-# stay a full commit sha -- and must not be what lvs.sh selects.
-KLT_REVISION="$(cat "$REPO_ROOT/layout/macro/klt-revision")"
-if [[ "$KLT_REVISION" =~ ^[0-9a-f]{40}$ ]]; then
-    pass "layout/macro/klt-revision is a full lowercase commit sha"
-else
-    fail "layout/macro/klt-revision is '$KLT_REVISION', want 40 lowercase hex characters"
 fi
 MACRO_LVS_PIN="uvx --from klayout-tools==$KLT_VERSION "
 MACRO_COMPARES="$(grep -cE '^uvx .*klt lvs WORK/lvs-macro(-cut)?-request\.json' "$FX/trace" || true)"
