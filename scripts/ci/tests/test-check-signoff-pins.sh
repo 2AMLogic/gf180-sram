@@ -2,10 +2,13 @@
 # Self-test for scripts/ci/check-signoff-pins.sh: it passes on a tree whose pins
 # match and fails, naming the file and its wrapper, on each kind of drift.
 set -euo pipefail
+unset CDPATH
 GATE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/check-signoff-pins.sh"
-FX="$(mktemp -d)"
-trap 'rm -rf "$FX"' EXIT
-mkdir "$FX/design" "$FX/sim"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+FX="$WORK/project"
+ROOT="$FX" # the root the check is given
+mkdir -p "$FX/design" "$FX/sim" "$WORK/clean"
 WRAPPERS=(repo-hygiene.signoff.json design/design.signoff.json sim/testbenches.signoff.json)
 
 # Each wrapper pins two files named after it, such as design.1 and design.2.
@@ -25,7 +28,7 @@ fixture() {
 expect_fail() {
     local label="$1" out text
     shift
-    if out="$("$GATE" "$FX" 2>&1)"; then echo "FAIL: $label passed" >&2; exit 1; fi
+    if out="$("$GATE" "$ROOT" 2>&1)"; then echo "FAIL: $label passed" >&2; exit 1; fi
     for text in "$@" ./signoff/regenerate.sh; do
         [[ "$out" == *"$text"* ]] || { echo "FAIL: $label: no '$text' in: $out" >&2; exit 1; }
     done
@@ -50,3 +53,9 @@ echo '{"provenance": {"input": {"paths": []}}}' >"$FX/sim/testbenches.signoff.js
 expect_fail "wrapper with no pins" sim/testbenches.signoff.json
 rm "$FX/design/design.signoff.json"
 expect_fail "missing wrapper" design/design.signoff.json
+# From $WORK, `project` is the drifted tree; CDPATH offers clean/project instead.
+cp -R "$FX" "$WORK/clean/"
+echo drift >>"$FX/design.2"
+cd "$WORK"
+CDPATH=clean ROOT=project expect_fail "relative root with a clean namesake on CDPATH" \
+    "design.2: FAILED" design/design.signoff.json

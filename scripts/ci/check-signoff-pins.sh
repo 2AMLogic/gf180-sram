@@ -5,6 +5,7 @@
 # single source file and are left to that job.
 # Usage: scripts/ci/check-signoff-pins.sh [<root>]
 set -euo pipefail
+unset CDPATH # or a relative root could resolve to another checkout
 cd -- "${1:-$(dirname -- "${BASH_SOURCE[0]}")/../..}"
 
 status=0
