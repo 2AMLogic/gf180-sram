@@ -242,8 +242,10 @@ every corner and sets no larger minimum.
    record gives the headroom of each row. The smallest is at least **1.188 V**,
    at `ss/2.970V/25C` on its 8 / 4 ns Liberty pair. That corner has at least
    1.337 V at 8 / 10 ns. These 54 corner/clock combinations are the supported
-   ones. No write failed at any of them. The nine failures at the independent
-   minima applied together (section 2) are different clocks, and they stand.
+   ones, in the tested model: the **Limits** below name two simplifications
+   that can make the write easier. No write failed at any of them. The nine
+   failures at the independent minima applied together (section 2) are
+   different clocks, and they stand.
 2. **Device mismatch: OPEN, no draws collected.** Characterize far-cell
    headroom under those delivered waveforms with per-instance mismatch. For a
    sampled cell, use the same device draw throughout its floor ladder. The
