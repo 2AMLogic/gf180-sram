@@ -18,7 +18,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import contextmanager, redirect_stderr
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from hashlib import sha256
 from pathlib import Path
 from unittest import mock
@@ -74,15 +74,21 @@ def klt_report(tag, corners):
     }
 
 
-def check_reports(*reports):
+@contextmanager
+def check_args(*reports):
+    """The `check-klt` arguments for one temporary JSON file per report."""
     with tempfile.TemporaryDirectory() as d:
-        paths = []
+        args = ["check-klt"]
         for i, report in enumerate(reports):
             path = Path(d) / f"{i}.json"
             path.write_text(json.dumps(report))
-            paths.append(path)
-        return subprocess.run([sys.executable, wp.__file__, "check-klt", *paths],
-                              capture_output=True, text=True)
+            args.append(str(path))
+        yield args
+
+
+def check_reports(*reports):
+    with check_args(*reports) as args:
+        return subprocess.run([sys.executable, wp.__file__, *args], capture_output=True, text=True)
 
 
 class Clocks(unittest.TestCase):
@@ -448,10 +454,13 @@ class Grade(unittest.TestCase):
         self.assertIsNone(inconclusive["drv50"])
 
     def assert_refused(self, reports, message):
-        run = check_reports(*reports.values())
-        self.assertEqual(run.returncode, 1, run.stdout)
-        self.assertIn(message, run.stderr)
-        self.assertEqual(run.stdout, "")
+        """`main` reads the report files in this process and refuses them."""
+        out, err = io.StringIO(), io.StringIO()
+        with check_args(*reports.values()) as args, redirect_stdout(out), redirect_stderr(err):
+            code = wp.main(args)
+        self.assertEqual(code, 1, out.getvalue())
+        self.assertIn(message, err.getvalue())
+        self.assertEqual(out.getvalue(), "")
 
     def test_cli_refuses_replaced_circuit_with_matching_source_hashes(self):
         for key, value in (
@@ -491,13 +500,10 @@ class Grade(unittest.TestCase):
         self.assert_refused(reports, "tt/3.300V/85C is not a corner of this variant")
 
     def test_inconclusive_corner_in_full_cli_report_set(self):
-        reports = []
-        for tag, ((high, low), labels) in wp.variants(wp.offered()).items():
-            corners = [corner(high, low, label=label) for label in labels]
-            if (high, low) == (10, 6):
-                next(row for row in corners if row["corner_id"] == "ss/2.970V/125C")["status"] = "inconclusive"
-            reports.append(klt_report(tag, corners))
-        run = check_reports(*reports)
+        reports = self.full_report_set()
+        slow = next(row for row in reports["h10_l06"]["corners"] if row["corner_id"] == "ss/2.970V/125C")
+        slow["status"] = "inconclusive"
+        run = check_reports(*reports.values())
         self.assertEqual(run.returncode, 2, run.stderr)
         self.assertRegex(run.stdout, r"ss/2\.970V/125C liberty clk=10/6 OPEN .*klt_status=inconclusive")
         self.assertEqual(run.stdout.splitlines()[-1], "RESULT: PASS=53 FAIL=0 OPEN=1 MISSING=0")
