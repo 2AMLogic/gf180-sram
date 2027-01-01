@@ -731,8 +731,9 @@ which this guide links to rather than repeats.
 
 1. `views/check_liberty.py` (CI, `npm run test:liberty`) does not import the
    generator (the two share only `views/liberty_corner.py`, the corner naming
-   rule and the corner-table reader, and `views/record_flags.py`, the
-   spelling of the six record flags). It regenerates the views twice,
+   rule and the corner-table reader, `views/record_flags.py`, the spelling
+   of the six record flags, and `views/check_liberty_sta.py`, the tables each
+   view must carry). It regenerates the views twice,
    requires both runs and the committed files to be byte-identical, then
    reads each file with its own parser of the Liberty grammar -- the same
    parser reads the foundry's 60 `gf180mcu_fd_ip_sram` files, with their tabs,
@@ -741,8 +742,13 @@ which this guide links to rather than repeats.
    wrong library name, corner or operating conditions, departs from the 109-pin
    interface or the model's directions, has a `when` or `related_pin` naming no
    pin, an unknown timing type or attribute, a repeated table, a table whose
-   values do not fit its template, or lacks a timing check the acceptance
-   criteria list. It then holds every table to the coverage report, every
+   values do not fit its template, or lacks a required table. The required
+   tables are the OpenSTA checker's own (`REQUIRED_TABLES`, the Liberty key
+   of each of its 41 checks that reads a table, less the two `arc_d_zero`
+   tables a corner may list as unmeasured: 26 keys), each held by pin,
+   timing type, `when` and table name, so a view and a coverage report that
+   omit write-mode `CEN` setup together are refused and the read-mode table
+   cannot stand in for it (#2677). It then holds every table to the coverage report, every
    coverage entry to the corner's own row of the record it cites, and the
    number in the file to the conservative end of that cell, re-read
    independently. A setup table is held to the row's `T_su` cell and a hold

@@ -30,6 +30,12 @@ it starts one OpenROAD session that
   lists it as ``unmeasured`` OpenSTA must report no check -- a table that is
   neither written nor listed fails. Neither check may appear in read mode.
 
+``REQUIRED_TABLES`` is what ``views/check_liberty.py`` holds each view to
+without OpenSTA (issue #2677): the Liberty key of every check above that
+reads a table, less the two a corner may list as ``unmeasured``, so the two
+readers require the same tables by pin, timing type, ``when`` and table name
+and parse the file independently.
+
 The sessions share one Tcl script, written to scratch once. Each is handed
 its Liberty view's absolute path in the ``OPENROAD_LIBSTA_LIBERTY`` environment
 variable, which the script reads with ``$env()``; so a relative ``--lib-dir``
@@ -303,6 +309,15 @@ SCENES = [
     cen_scene(read=True),
     cen_scene(read=False),
 ]
+# The tables `check_liberty.py` holds each view to without OpenSTA (issue
+# #2677): the Liberty key of each check above that reads one, less the two a
+# corner may list as `unmeasured` instead.
+REQUIRED_TABLES = frozenset(
+    check.key
+    for _, _, checks in SCENES
+    for check in checks
+    if check.key is not None and not check.optional
+)
 PATTERNS = {
     ARRIVAL: re.compile(r"^\s+([-\d.]+)\s+data arrival time", re.M),
     **{
