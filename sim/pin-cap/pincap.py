@@ -229,22 +229,24 @@ def grade_corner(corner: dict, pins=None) -> dict:
     return out
 
 
-def grade_matrix(report: dict) -> dict[str, dict]:
-    """``{corner id: {(pin, window): fF}}`` over the whole ratified matrix,
-    with the positive control held to TOLERANCE at every corner."""
+def grade_matrix(report: dict) -> tuple[dict[str, dict], float]:
+    """``({corner id: {(pin, window): fF}}, worst)`` over the whole ratified
+    matrix, with the positive control held to TOLERANCE at every corner;
+    `worst` is its largest absolute relative error."""
     index = index_corners(report.get("corners"))
     key_ids = matrix_key_ids()
     if set(index) != set(key_ids) or any(len(v) != 1 for v in index.values()):
         raise ValueError("the report's corners are not the ratified matrix, each once")
-    out = {}
+    out, worst = {}, 0.0
     for key, cid in key_ids.items():
         got = grade_corner(index[key][0])
         for win in DATA_WINDOWS:
             err = got["ref", win] / REF_FF - 1
             if abs(err) > TOLERANCE:
                 raise ValueError(f"{key}: the {REF_FF:g} fF reference reads {got['ref', win]:.4f} fF in {win}")
+            worst = max(worst, abs(err))
         out[cid] = got
-    return out
+    return out, worst
 
 
 def wire_caps(path: Path) -> dict[str, float]:
@@ -268,7 +270,7 @@ def table(head: list[str], rows: list[list[str]]) -> list[str]:
     return ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)] + ["| " + " | ".join(r) + " |" for r in rows]
 
 
-def record_text(record_id: str, graded: dict, wire: dict, empty: dict, solo: dict, notes: list[str]) -> str:
+def record_text(record_id: str, graded: dict, worst: float, wire: dict, empty: dict, solo: dict, notes: list[str]) -> str:
     tt = graded[corner_id("tt", "25", "3.30")]
     out = [
         f"# Record {record_id}",
@@ -348,7 +350,6 @@ def record_text(record_id: str, graded: dict, wire: dict, empty: dict, solo: dic
     out += ["", "### Positive control: a 10 fF capacitor, same source, ammeter and integrator (fF)", ""]
     rows = [[f"`{cid}`"] + [f"{got['ref', w]:.4f}" for w in DATA_WINDOWS] for cid, got in graded.items()]
     out += table(["Corner"] + list(DATA_WINDOWS), rows)
-    worst = max(abs(got["ref", w] / REF_FF - 1) for got in graded.values() for w in DATA_WINDOWS)
     out += ["", f"Worst error {worst:.3%}; stated tolerance {TOLERANCE:.1%}. {'Met' if worst <= TOLERANCE else 'NOT met'} at all 27 corners."]
 
     solo_names = ", ".join(f"`{pin}`" for pin in SOLO_PINS)
@@ -412,7 +413,7 @@ def main(argv=None) -> int:
         if a.cmd == "gen-klt":
             gen_klt()
             return 0
-        graded = grade_matrix(json.loads(a.report.read_text()))
+        graded, worst = grade_matrix(json.loads(a.report.read_text()))
         if a.cmd == "check-klt":
             print(f"PASS: {len(graded)} corners, reference within {TOLERANCE:.1%}")
             return 0
@@ -421,7 +422,7 @@ def main(argv=None) -> int:
             raise ValueError(f"{path} exists: records are append-only")
         path.parent.mkdir(exist_ok=True)
         path.write_text(
-            record_text(a.record_id, graded, wire_caps(a.wire), single(a.empty_array), single(a.solo, SOLO_PINS), a.note)
+            record_text(a.record_id, graded, worst, wire_caps(a.wire), single(a.empty_array), single(a.solo, SOLO_PINS), a.note)
         )
         print(path)
         return 0
