@@ -1,7 +1,9 @@
 # Decision record: periphery architecture, macro floorplan, and pin placement
 
-**Status**: Proposed for ratification via PR approval (2AMLogic/2am#357 standing
-policy — the operator's PR approval is the ratification act)
+**Status**: In force. PR #210 merged it on 2026-10-18 UTC on the Judge role's approval.
+That PR records no operator review. The left-edge row decoder is superseded:
+[`wordline-rc-decision.md`](wordline-rc-decision.md), which the operator ratified on
+2026-10-20 Pacific, drives each wordline from the centre.
 **Resolves**: #202 (child of #201)
 **Amends**: nothing. `spec/sram.md` (256 words × 32 bits, 1RW, 27-corner set,
 signoff thresholds) and `spec/macro-interface-decision.md` (#198: pin widths,
@@ -9,13 +11,12 @@ polarity, per-bit `WEN`, 1-cycle read latency) are inputs and are unchanged.
 **Consumed by**: #203 (periphery schematics), #204/#205 (periphery layout),
 #206 (macro assembly), #199 (LEF), #200 (Liberty).
 
-## Why this is decided here
+## Scope
 
-`layout/README.md` § "Scope" states that decode, column mux, sense amps, write
-drivers and control are not drawn, and `design/` has no periphery netlist.
-Every downstream piece needs one agreed floorplan and pin placement first.
-This record fixes the architecture and the geometry budgets; it does **not**
-size any transistor (that is #203) and ratifies **no** timing number.
+This record fixes the periphery architecture, the floorplan and the pin placement. It
+sizes no transistor and ratifies no timing number. It was written before any periphery
+was drawn. The decision rows stand as written except rows 1 and 4, which say what
+changed. "Floorplan" and "Pin placement and layers" now describe the macro as built.
 
 ## How the references were read
 
@@ -67,10 +68,10 @@ cells.
 
 | # | Item | Choice | Reference | Adopted / differs, and why |
 |---|---|---|---|---|
-| 1 | Column-mux ratio | **4:1.** Physical array **64 rows × 128 columns** (same 8,192 bitcells, same bitcell) | Foundry `saout_m2` takes `b[7:0]`/`bb[7:0]`: **8:1** per I/O | Differs. At 8:1 our 32 I/Os give 32 rows × 256 columns = 1141 × 173 µm (about 6.6:1, wide); at 1:1 the array stays 1:9.7 and a sense amp plus write driver must fit one 4.46 µm column pitch. 4:1 gives 570.9 × 345.6 µm (about 1.65:1) and a 17.84 µm slice per I/O. Judgment from geometry, not measurement. See "Consequences of 4:1" |
+| 1 | Column-mux ratio | **4:1.** Physical array **64 rows × 128 columns** (same 8,192 bitcells, same bitcell), built as two 64-column halves (`wordline-rc-decision.md`) | Foundry `saout_m2` takes `b[7:0]`/`bb[7:0]`: **8:1** per I/O | Differs. At 8:1 our 32 I/Os give 32 rows × 256 columns = 1141 × 173 µm (about 6.6:1, wide); at 1:1 the array stays 1:9.7 and a sense amp plus write driver must fit one 4.46 µm column pitch. 4:1 gives 570.9 × 345.6 µm (about 1.65:1) and a 17.84 µm slice per I/O. Judgment from geometry, not measurement. See "Consequences of 4:1" |
 | 2 | Address split | Row = `A[7:2]` (64 rows); column select = `A[1:0]` | Foundry splits `A[1:0]`/`A[2:0]` into x-predecoders and uses a separate y-predecoder for column select | Internal choice; pins stay `A[7:0]` per #198. Which bits select the column is not visible at the interface |
 | 3 | Physical column order | Column `p = 4·i + s` for I/O bit `i`, select `s` (the four columns of a bit are adjacent) | Foundry `saout` groups the 8 `b/bb` pairs of one I/O | Follows. Puts each bit's sense amp, write driver and `D`/`WEN`/`Q` pins in one 17.84 µm slice |
-| 4 | Row decoder | 6→64: two 3→8 predecoders (`A[7:5]`, `A[4:2]`), then a 2-input AND per row, then a wordline driver, **pitch-matched to the 5.40 µm row pitch**, placed on the **left** edge and landing on the existing per-row `Metal1` wordline pads | Foundry: predecoders (`xpredec0/1`) plus `xdec32`/`xdec8`, decoder between left and right wordline halves. OpenRAM: "Address Decoder(s)" plus "Wordline Driver(s)" (hierarchical structure not confirmed from the pages read) | Predecode plus final stage follows both. **Differs** on sidedness: foundry drives from the middle (`LWL`/`RWL`); this record drives from one side because the committed array's landing-pad strip is at the left edge (#121). See "Wordline RC gate" |
+| 4 | Row decoder | 6→64: two 3→8 predecoders (`A[7:5]`, `A[4:2]`), then a 2-input AND per row, then a wordline driver, pitch-matched to the 5.40 µm row pitch and landing on the per-row `Metal1` wordline pads. **Superseded: the left-edge placement.** The strip sits between the two array halves (`wordline-rc-decision.md`). **Not met as drawn: the pitch match.** A driver is 13.65 µm tall, so the drivers are interleaved in three columns and each wordline leaves the strip at its own row's height (`layout/periphery/row/generate.py`) | Foundry: predecoders (`xpredec0/1`) plus `xdec32`/`xdec8`, decoder between left and right wordline halves. OpenRAM: "Address Decoder(s)" plus "Wordline Driver(s)" (hierarchical structure not confirmed from the pages read) | Predecode plus final stage follows both. As first written this row drove from the left edge, where the array's landing-pad strip was (#121). It now drives from the middle, as the foundry does (`LWL`/`RWL`). See "Wordline RC gate" |
 | 5 | Column mux | Pass gates on each `BL`/`BLB` pair, 4 per I/O, controlled by the decoded `A[1:0]`; one shared pair per I/O feeds the sense amp and the write driver. Device type and sizing are #203's. Constraint: the read path must pass a bit line near `VDD`, the write path must pull one line to `VSS` | Foundry `ypass_gate`; OpenRAM "Column Multiplexer(s)" | Follows in structure. Device type left open on purpose: no evidence in hand chooses between NMOS, PMOS and transmission gates |
 | 6 | Sense amp | One latch-type (cross-coupled) differential sense amp per I/O, enabled by a self-timed `s_en`, at the 17.84 µm slice pitch | Foundry `sa` + `sacntl_2` per I/O; OpenRAM "Sense Amplifier(s)" with replica-timed `s_en` | Follows. Topology detail and offset tolerance are #203's, evaluated with Monte Carlo as `spec/statistical-treatment-decision.md` requires for a mismatch-driven quantity |
 | 7 | Output hold | The sense-amp result is captured into a 32-bit `Q` register loaded **only** on a read (`CEN` = 0, `GWEN` = 1). Writes and idle cycles do not touch it | Foundry model: registered `Q`, unchanged by a write (`spec/macro-interface-decision.md`) | Follows #198 items 3 and 8 ("`Q` holds across writes") |
@@ -85,19 +86,18 @@ cells.
 
 - **Bit lines get 4× shorter, wordlines get 4× longer.** Bit line: 64 rows ×
   5.40 µm = 345.6 µm (was 1382.4). Wordline: 128 cells × 4.46 µm = 570.9 µm
-  (was 142.7). The `sim/access-time/` testbench uses a 20 fF bit-line
-  stand-in and says the real column capacitance is layout-derived; it is
-  unaffected in kind, and a 256-row column is the case it was conservative
-  about.
-- **The committed array is not the 4:1 array.** `layout/sram_256x32/` is
-  256 × 32 physical and `design/netlist/sram_256x32_array.spice` declares
-  `WL0..WL255`, `BL0..BL31`, `BLB0..BLB31`. Under this record the array
-  becomes `WL0..WL63`, `BL0..BL127`, `BLB0..BLB127`. The generator takes
-  `--rows/--cols` and the bitcell does not change, but regenerating the array,
-  its netlist and its LVS/DRC reports is **not done here** (out of scope: no
-  layout). It belongs to #203/#204's first step, and `sim/` array-level
-  claims tied to the 256 × 32 physical array (`sim/pex/`) stay valid for what
-  they measured and are not extended to the new array.
+  (was 142.7). As built it is two 64-cell halves of 285 µm, each driven from
+  the centre (`wordline-rc-decision.md`). The `sim/access-time/` testbench
+  uses a 20 fF bit-line stand-in and says the real column capacitance is
+  layout-derived; it is unaffected in kind, and a 256-row column is the case
+  it was conservative about.
+- **The 256 × 32 physical array is not the macro's array.**
+  `layout/sram_256x32/` is 256 × 32 physical, with `WL0..WL255`, `BL0..BL31`
+  and `BLB0..BLB31`. The macro has `WL0..WL63`, `BL0..BL127` and
+  `BLB0..BLB127`, drawn as two 64-column halves by the same generator with the
+  same bitcell. `sim/` array-level claims tied to the 256 × 32 physical array
+  (`sim/pex/`) stay valid for what they measured and are not extended to the
+  macro's array.
 - **No ratified item changes.** `spec/sram.md` fixes 256 words × 32 bits as
   the *logical* organization and calls the word/bit split a free choice; the
   interface is `A[7:0]`, `D[31:0]`, `Q[31:0]`. Nothing at the pins changes.
@@ -108,86 +108,72 @@ cells.
   precharged bit-line pair. The measured read SNM (`sim/read-snm/`) is the
   relevant evidence and is per-cell, so it applies unchanged.
 
-### Wordline RC gate (what would make this record wrong)
+### Wordline RC gate
 
-The wordline is `Poly2` across the full cell width (`layout/README.md`), now
-571 µm driven from one end. No `Poly2` resistance or extracted wordline RC is
-in the repo, so far-end wordline delay is **unmeasured**. This record therefore
-adopts 4:1 conditionally. #204 (decoder layout) must extract the far-end
-wordline delay at the worst corner (`ss_125c_2.97v`) and compare it with the
-write pulse in row 12 and the read path. If it does not fit, the fallbacks are,
-in order:
+This record adopted 4:1 on condition that the far end of a 571 µm `Poly2` wordline
+driven from the left edge kept up with the write pulse in row 12 and with the read path.
+#204 was to extract the far-end delay at `ss_125c_2.97v`. The fallbacks named here were,
+in order, 4:1 with a centre decoder and 2:1.
 
-1. **4:1 with a centre decoder**, as the foundry macro does (`LWL`/`RWL`):
-   two 64-column halves of 285 µm each. Costs a second landing-pad strip in
-   the array.
-2. **2:1** (128 rows × 64 columns, 285.4 × 691.2 µm), keeping the left-edge
-   strip, at the cost of a pitch of 8.92 µm per I/O slice for the sense amp
-   and write driver.
-
-Either is a new decision record superseding rows 1 and 4, not an edit here.
+The left-fed row did not keep up with the 2 ns pulse, and the first fallback was taken.
+[`wordline-rc-decision.md`](wordline-rc-decision.md) has the measurement, the centre-fed
+row that superseded the left-edge decoder, and the checks still open.
 
 ## Floorplan
 
-Macro orientation as drawn, origin at lower left. All numbers are budgets from
-the array and cell pitches, not area claims.
+As built by `layout/macro/generate.py`, whose header has the details. It replaces the
+left-edge floorplan this record first drew (`wordline-rc-decision.md`). The macro is
+676.53 × 611.625 µm (`views/sram_256x32.lef`).
 
 ```
- top      VDD / VSS straps (Metal3)        bit-line precharge row (above array)
-          +---------+-----------------------------------------+
-          | row     |                                         |
-          | decode  |      bitcell array                      |
-          | + WL    |      64 rows x 128 columns              |
-          | drivers |      570.9 x 345.6 um + 0.43 um strip   |
-          | (5.40   |                                         |
-          |  pitch) |                                         |
-          +---------+-----------------------------------------+
-          | control | column mux | SA | write driver | Q reg    |  32 slices
-          | + input |      each slice 17.84 um wide           |  x 17.84 um
-          | flops   |                                         |
- bottom   +---------+-----------------------------------------+
-          signal pins: A, CEN, GWEN, CLK, D, WEN, Q  (Metal2, bottom edge)
+ top      VDD / VSS straps (Metal3, full width)
+          +----------------+---------+----------------+
+          | precharge x16  |         | precharge x16  |
+          | array half     |  row    | array half     |   64 rows x 64 columns each
+          | (mirrored)     | decoder |                |
+          | I/O slice x16  | + WL    | I/O slice x16  |   17.84 um per slice
+          | bits 0-15      | drivers | bits 16-31     |
+          +----------------+---------+----------------+
+                           | control, column decoder |
+ bottom   Q WEN D [0..15]    A CEN GWEN CLK    D WEN Q [16..31]   (Metal2)
 ```
 
-- **Array**: unchanged cell, re-tiled 64 × 128. Left edge keeps the 0.43 µm
-  `Metal1` wordline landing-pad strip, one pad per row, so the decoder lands
-  on `WL0..WL63` exactly as #121 provides. `BL<c>`/`BLB<c>` keep their
-  full-height `Metal1`, so the mux (bottom) and the precharge (top) both reach
-  them.
-- **Left**: row predecode, row decode and wordline drivers at 5.40 µm pitch.
-- **Bottom**: column mux, sense amp, write driver and `Q` register in 32
-  slices of 17.84 µm; control logic, the replica path and the input flops sit
-  in the bottom-left corner under the decoder.
-- **Top**: precharge row and the supply straps.
-- Periphery dimensions (decoder width, bottom-band height) are **not decided
-  here**; they follow from #203's sizing and are fixed by #204/#205.
-- Reference for scale only: the foundry 256 × 8 macro is 431.86 × 340.88 µm
-  (0.147 mm²) for 2,048 bits. This record makes no area comparison; the
-  periphery has no sizing yet.
+- **Array**: two 64 × 64 halves of the unchanged bitcell. The left half is mirrored, so
+  each half's `Metal1` wordline landing-pad strip faces the decoder. `BL<c>`/`BLB<c>`
+  are full-height `Metal1`, so the mux (bottom) and the precharge (top) both reach them.
+- **Centre**: row predecode, row decode and wordline drivers, with a routing channel on
+  each side.
+- **Below each half**: 16 I/O slices of 17.84 µm. A slice holds the column mux, sense
+  amp, write driver, `D`/`WEN` input flops and `Q` register of one bit.
+- **Below the decoder**: the control block and the column decoder.
+- **Top**: a precharge row over each half, and the supply straps.
 
 ## Pin placement and layers
 
 All 107 signal pins follow the foundry convention: **Metal2, bottom edge,
-vertical stubs about 5 µm deep** (foundry LEF: `y` = 0 to 5.000, 1.12 µm
-wide). This lets a consumer route to this macro as it would to
-`gf180mcu_fd_ip_sram`. Names, widths and polarity are exactly #198's.
+vertical stubs**. As built (`views/sram_256x32.lef`) each stub is 0.35 µm wide,
+against 1.12 µm on the foundry macro. The control pins' stubs are 16.3 µm deep
+and the slice pins' are 195.025 µm, against the foundry's 5 µm, because the
+control block sits below the array bands. Names, widths and polarity are
+exactly #198's.
 
 | Pin | Dir | Width | Polarity | Placement |
 |---|---|---|---|---|
-| `A[7:0]` | in | 8 | — | Bottom edge, left group (nearest the decoder and control) |
-| `CEN` | in | 1 | active low | Bottom edge, left group |
-| `GWEN` | in | 1 | active low (write) | Bottom edge, left group |
-| `CLK` | in | 1 | rising edge | Bottom edge, left group |
+| `A[7:0]` | in | 8 | — | Bottom edge, centre group under the control block, `x` = 307 to 327 µm. Left to right: `A[0]` to `A[7]`, `CEN`, `GWEN`, `CLK` |
+| `CEN` | in | 1 | active low | Bottom edge, centre group |
+| `GWEN` | in | 1 | active low (write) | Bottom edge, centre group |
+| `CLK` | in | 1 | rising edge | Bottom edge, centre group |
 | `D[31:0]` | in | 32 | — | Bottom edge, in the slice of its own bit, `D[i]` in slice `i` |
 | `WEN[31:0]` | in | 32 | active low, per bit | Bottom edge, slice `i` |
 | `Q[31:0]` | out | 32 | — | Bottom edge, slice `i` |
-| `VDD`, `VSS` | inout | 1 each | — | Top edge, `Metal3` straps, as the foundry macro does; ties into the periphery are #206's |
+| `VDD`, `VSS` | inout | 1 each | — | Top edge, one full-width `Metal3` strap each, as the foundry macro does |
 
-Slice `i` is 17.84 µm wide and carries three pins (`D[i]`, `WEN[i]`, `Q[i]`),
-about 5.9 µm each, against a 1.12 µm pin width. Bit order is `[31:0]`
-descending with `i` increasing along `x`, so `Q[i]` sits over its own sense
-amp. The pin count is 8 + 1 + 1 + 1 + 32 + 32 + 32 = 107 signals plus two
-supplies.
+Slice `i` is 17.84 µm wide and carries three pins (`D[i]`, `WEN[i]`, `Q[i]`).
+`i` increases along `x`: bits 0 to 15 run left to right under the left half
+and bits 16 to 31 under the right half. Within a slice the order from the left
+is `Q`, `WEN`, `D` under the left half, whose slices are mirrored with it, and
+`D`, `WEN`, `Q` under the right half. The pin count is
+8 + 1 + 1 + 1 + 32 + 32 + 32 = 107 signals plus two supplies.
 
 Internal nets `WL0..WL63` and `BL0..BL127`/`BLB0..BLB127` stay array-internal
 at macro level. The array abstract still exposes them for array-level checks,
@@ -195,24 +181,22 @@ so the existing `WL*` landing pads and `BL*/BLB*` pins remain usable.
 
 ## What this record does not do
 
-- Size any transistor, draw any schematic or layout, or generate LEF/Liberty
-  (#203–#206, #199, #200).
+- Size any transistor.
 - Change `spec/sram.md` or `spec/macro-interface-decision.md`.
 - Ratify a cycle time, clock-to-`Q`, setup/hold, or minimum clock width.
-- Claim 4:1 is right: it is a geometry-driven judgment held conditional on the
-  wordline RC gate above.
+- Claim 4:1 is the best ratio: it is a judgment from geometry (row 1).
 - Reimplement OpenRAM. Where OpenRAM's scheme is adopted (replica-timed sense
   enable, half-select precharge, per-I/O sense and write through a column
-  mux) the record says so; where it differs (single-sided decode, self-timed
-  pulse end) it says why. For gf180mcu there is no OpenRAM periphery to
-  compare against.
+  mux) the record says so; where it differs (self-timed pulse end) it says
+  why. For gf180mcu there is no OpenRAM periphery to compare against.
 
 ## References
 
 - `spec/sram.md`, `spec/macro-interface-decision.md`,
   `spec/write-pulse-width-decision.md`, `spec/bitcell-decision.md`,
-  `spec/statistical-treatment-decision.md`.
-- `layout/README.md` § "The array", "Scope".
+  `spec/statistical-treatment-decision.md`, `spec/wordline-rc-decision.md`.
+- `layout/macro/generate.py` and `views/sram_256x32.lef` (the floorplan and
+  pins as built), `layout/periphery/row/generate.py` (the decoder strip).
 - `sim/access-time/testbench/tb_read_access_time.spice` (20 fF stand-in),
   `sim/read-snm/`, `sim/write-margin/`.
 - `gf180mcu_fd_ip_sram__sram256x8m8wm1` LEF and CDL under
