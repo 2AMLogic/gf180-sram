@@ -205,7 +205,7 @@ def test_mint():
         klt = _stub_klt(td)
         os.environ["KLT_CALLS"] = str(Path(td) / "calls.txt")
         Path(os.environ["KLT_CALLS"]).write_text("")
-        exp = Path(td) / "sim" / "sa-offset"
+        exp = Path(td).resolve() / "sim" / "sa-offset"
         rid, _summary = _mint(
             exp,
             reduced,

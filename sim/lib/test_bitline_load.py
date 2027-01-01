@@ -235,7 +235,7 @@ class CommittedDecksTest(unittest.TestCase):
 
     def test_staged_layout_and_control_requests_select_their_own_decks(self):
         with tempfile.TemporaryDirectory() as d:
-            root = Path(d)
+            root = Path(d).resolve()
             layout, request = root / bl.BODY, root / bl.REQUEST
             layout.parent.mkdir()
             request.parent.mkdir()

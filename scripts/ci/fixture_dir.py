@@ -66,8 +66,11 @@ class StubToolCase(unittest.TestCase):
 
     def set_up_tree(self, suite, prefix, guarded, runner):
         """A scratch tree holding an executable copy of ``runner``, a path
-        relative to the repository root, at the same relative path."""
-        tmp = exec_capable_dir(suite, prefix, guarded)
+        relative to the repository root, at the same relative path. The tree
+        is named by its physical path, the one ``realpath`` and ``getcwd()``
+        report from the runners and stubs, so the suites compare paths
+        exactly when TMPDIR is a symlink."""
+        tmp = exec_capable_dir(suite, prefix, guarded).resolve()
         self.addCleanup(shutil.rmtree, tmp, True)
         self.tree = tmp / "tree"
         self.runner = self.tree / runner
