@@ -150,27 +150,25 @@ def build_sample_doc(family: str, meta: dict, measurements: list, rid: str,
     return {"measurements": measurements, "provenance": provenance}
 
 
-def run_klt_yield(klt: str, samples_name: str, samples_text: str) -> tuple[str, str]:
+def run_klt_yield(klt: str, samples: Path) -> tuple[str, str]:
     """Return the (JSON, text) report strings, or exit if either format fails.
 
-    Both formats run in scratch with the published report-relative sample path.
+    The caller stages samples/<name>.json in private scratch. Run both formats
+    from its sibling yield-reports/ to preserve the published relative path.
     """
-    with TemporaryDirectory() as tmp:
-        samples = Path(tmp) / "samples" / samples_name
-        reports = Path(tmp) / "yield-reports"
-        samples.parent.mkdir()
-        reports.mkdir()
-        samples.write_text(samples_text, encoding="utf-8")
-        outputs = []
-        for fmt in ("json", "text"):
-            proc = subprocess.run(
-                [klt, "yield", os.path.relpath(samples, reports), "--format", fmt],
-                cwd=reports, capture_output=True, text=True, check=False,
-            )
-            if proc.returncode != 0:
-                raise SystemExit(f"klt yield --format {fmt} exited {proc.returncode}: "
-                                 f"{proc.stderr.strip() or proc.stdout.strip()}")
-            outputs.append(proc.stdout)
+    reports = samples.parent.parent / "yield-reports"
+    reports.mkdir()
+    relative = os.path.relpath(samples, reports)
+    outputs = []
+    for fmt in ("json", "text"):
+        proc = subprocess.run(
+            [klt, "yield", relative, "--format", fmt],
+            cwd=reports, capture_output=True, text=True, check=False,
+        )
+        if proc.returncode != 0:
+            raise SystemExit(f"klt yield --format {fmt} exited {proc.returncode}: "
+                             f"{proc.stderr.strip() or proc.stdout.strip()}")
+        outputs.append(proc.stdout)
     return outputs[0], outputs[1]
 
 
@@ -467,7 +465,11 @@ def mint_mc(family: str, request_path: Path, reduced_path: Path, supersedes: str
     sample_doc = build_sample_doc(family, meta, reduced["measurements"], rid,
                                   nc_description, klt_ver, sha, pdk, key=key)
     samples_text = json.dumps(sample_doc, indent=2) + "\n"
-    json_report, text_report = run_klt_yield(klt_bin_resolved, samples_path.name, samples_text)
+    with TemporaryDirectory() as tmp:
+        staged = Path(tmp) / "samples" / samples_path.name
+        staged.parent.mkdir()
+        staged.write_text(samples_text, encoding="utf-8")
+        json_report, text_report = run_klt_yield(klt_bin_resolved, staged)
 
     # Per-draw raw logs: sample index, the seed(s) that produced it, and its
     # value -- or the reason it produced none (the pool's collect() format).
