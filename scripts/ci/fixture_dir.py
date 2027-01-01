@@ -14,9 +14,8 @@ directory that passed the probe; the caller removes it. ``prefix`` is its
 mkdtemp prefix, and the RuntimeError raised when no candidate is executable
 names ``suite`` and ``guarded``, the script that was NOT run.
 
-The shell dispatch-contract suites (scripts/ci/tests/test-generate-dispatch.sh
-and test-verify-dispatch.sh) use the same search through the command line
-(issue #2462):
+The shell dispatch-contract suite scripts/ci/tests/test-generate-dispatch.sh
+uses the same search through the command line (issue #2462):
 
     python3 scripts/ci/fixture_dir.py <suite> <prefix> <guarded>
 

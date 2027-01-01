@@ -2,11 +2,11 @@
 """Tests for the exec-capable directory search and its command line (issue #2462).
 
 scripts/ci/fixture_dir.py is the one search every tool-stub suite uses. The
-two shell dispatch suites read its command line and build their stubs in the
-directory it prints, so that contract is pinned here: one new directory on
-stdout with exit 0, or the error on stderr with nothing on stdout and exit 1.
-The search must also try every base its error names, /tmp included when
-TMPDIR is set. Needs no klt, no network.
+shell suite test-generate-dispatch.sh reads its command line and builds its
+stubs in the directory it prints, so that contract is pinned here: one new
+directory on stdout with exit 0, or the error on stderr with nothing on stdout
+and exit 1. The search must also try every base its error names, /tmp included
+when TMPDIR is set. Needs no klt, no network.
 
 Run: python3 scripts/ci/test_fixture_dir.py   (or via `npm run test`)
 """
