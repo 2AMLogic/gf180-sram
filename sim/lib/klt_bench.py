@@ -215,7 +215,11 @@ def base_request(
 
 
 def write_deck_and_request(out_tb: Path, out_req: Path, request: dict, body: str) -> tuple[Path, Path]:
-    """Write a clock-sweep deck and its JSON request using the request's netlist basename."""
+    """Write a bench deck and its JSON request, both named from the request's netlist.
+
+    A deck `tb_<stem>.klt.spice` goes to `out_tb` and its request to
+    `out_req/<stem>.json`. Used by the clock-sweep, write and pin-cap benches.
+    """
     deck_path = out_tb / Path(request["netlist"]).name
     stem = deck_path.name.removeprefix("tb_").removesuffix(".klt.spice")
     request_path = out_req / f"{stem}.json"
