@@ -8,17 +8,17 @@ records under sim/*/records/ (per corner: raw measured values), with the
 derived sim/signoff-summary.md rendering the per-corner PASS/FAIL rollup --
 but none of it was ever minted as a `klt sim` JSON envelope, the only
 evidence kind `klt signoff`'s tier-verdict mode accepts for this item.
-The sweep cannot simply be *re-run* under `klt sim`: the verb's measurement
-contract is ngspice `.meas` cards over a bare circuit body
-(docs/cli/sim.md, "Request"), and this block's three binding methodologies
-are not expressible as `.meas` cards -- read/hold SNM is a
+The sweep did run under `klt sim` (deck mode, which transports each
+testbench as a whole deck; each record's `Run` field names the job), but
+no `klt sim` report carries its measurements: deck mode reports only
+whether each deck ran (`sim/lib/deck_adapter.py`, "reduce"), and that
+caller-owned reducer takes them -- read/hold SNM is a
 butterfly-square fit over two independently swept VTC curves
 (`sim/lib/snm_extract.py --pair`, Issue #26's two-half-cell derivation)
 and write margin is a write-trip bisection search inside the testbench's
 own `.control` block (`sim/write-margin/testbench/tb_write_margin.spice`).
-Re-running those measurements under `klt sim` would mean abandoning the
-ratified methodology, not "minting from records". Per issue #128 this
-script therefore *mints* the envelope from the committed records instead:
+Per issue #128 this script therefore *mints* the envelope from the
+committed records instead:
 it transcribes every per-corner value verbatim from the five records (the
 same parsing `sim/lib/render_signoff_table.py` already does), applies the
 same verdict rule, and stamps the result with the shape `klt signoff`'s
@@ -31,7 +31,7 @@ Honesty contract, load-bearing, all in the output's `mint` block:
   appears in its provenance (a live `klt sim` report would carry one), and
   the mint block names this renderer, the exact five records each value
   was transcribed from (by committed path + sha256), the verdict rule, and
-  why the sweep was not hosted by `klt sim` itself.
+  why no `klt sim` report carries these measurements.
 - It is a **pure derivation** (like sim/signoff-summary.md and
   measurements/characterization-report.md): reading only committed records,
   running no simulation, embedding no timestamp, and emitting byte-identical
@@ -251,18 +251,14 @@ def main() -> int:
             "minted_by": "sim/lib/mint_sim_envelope.py",
             "disclosure": (
                 "Minted from the committed append-only corner records below, "
-                "NOT produced by a live `klt sim` ngspice sweep. This block's "
-                "three binding methodologies are not expressible as ngspice "
-                ".meas cards over a bare circuit body (read/hold SNM is a "
-                "butterfly-square fit over two independently swept VTC "
-                "curves, sim/lib/snm_extract.py --pair; write margin is a "
-                "write-trip bisection inside the testbench's own .control "
-                "block), so no `klt sim` request can host them; the "
-                "committed records were swept by the since-retired "
-                "sim/lib/run_corner_sweep.sh launcher (#230 deck-mode "
-                "cutover). Every value below is transcribed verbatim from "
-                "the named records; re-run those methodologies under a "
-                "future `klt sim` able to host them and retire this mint."
+                "NOT written by `klt sim`. Each record's Run field says how "
+                "its corners were simulated. `klt sim` runs these testbenches "
+                "as whole decks and reports only whether each one ran; "
+                "sim/lib/deck_adapter.py takes the measurements, so no "
+                "`klt sim` report carries them. Every value below is "
+                "transcribed verbatim from the named records; retire this "
+                "mint once a `klt sim` report itself carries these "
+                "measurements."
             ),
             "verdict_rule": (
                 "spec/sram.md '### Signoff definition' -- the same rule "
