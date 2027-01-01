@@ -300,11 +300,10 @@ run_macro_erc() {
 # timing.total_seconds is 3,629 s for that stage alone on the generating host).
 #
 # Minted under the pinned released klt with the engine pinned on both sides
-# (`PINNED_KLT`), the same two-sided pin layout/README.md
-# "Reproduce this locally" documents for drc-macro.json -- never the bare host
-# `klt` the older blocks still call (signoff/README.md; converting them is out
-# of scope for #327). Committed through the same one guarded path as every
-# other report in this script (#340): the $ROOT/$WORK rewrite covers the
+# (`PINNED_KLT`), never the bare host `klt` the older blocks still call
+# (signoff/README.md; converting them is out of scope for #327). Committed
+# through the same one guarded path as every other report in this script
+# (#340): the $ROOT/$WORK rewrite covers the
 # object-or-string `file` form, extract's `netlist_path` and lvs's echoed
 # `reference` with no field named anywhere, and `lint-envelope` vetoes each
 # write itself -- issue #327's "no host path may reach a committed 64 x 128
