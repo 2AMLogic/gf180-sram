@@ -16,6 +16,7 @@ rule that must catch it:
   CLK-to-Q crossing and the smallest passing pulse width;
 * each shipped corner's tables are built once, in matrix order, and its
   Liberty file and the coverage report are both written from that one list;
+* each distinct header paragraph is wrapped once per generation (#2518);
 * the Liberty files are written at the coverage report's own paths: the output
   loop has no filename template of its own, so the report never names a file
   the run did not write, and a corner that stops shipping leaves no stale
@@ -997,6 +998,20 @@ class GeneratorTest(Scratch):
                 "lef": gl.LEF,
             },
         )
+
+    def test_each_distinct_header_paragraph_is_wrapped_once_per_run(self):
+        def wrapped() -> list[str]:
+            wrapper = gl.textwrap.TextWrapper
+            with mock.patch.object(
+                wrapper, "wrap", autospec=True, side_effect=wrapper.wrap
+            ) as wrap:
+                self.gen()
+            return [call.args[1] for call in wrap.call_args_list]
+
+        first = wrapped()
+        self.assertTrue(first)
+        self.assertEqual(len(first), len(set(first)))
+        self.assertCountEqual(wrapped(), first)
 
     def test_every_header_states_the_load_of_the_pulse_widths(self):
         """Each header says which bit-line load the ``min_pulse_width`` values
