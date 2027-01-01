@@ -32,7 +32,7 @@ its present form is in Git history and, for the timing, in
 `./views/verify.sh` re-runs every check named above ("Reproducing and
 re-checking" below). It checks the committed route without re-routing;
 `views/route/run.sh` re-routes. What the views do not prove is in "What this
-does and does not prove".
+does not prove".
 
 ## What's in this directory
 
@@ -151,9 +151,9 @@ file in place of its `sram_256x32` black-box declaration (issue #197).
 
 A **functional-only** model of the 1RW macro: one 256 x 32 memory array,
 one registered read port, per-bit active-low write mask. It carries **no
-timing**: no `specify` block, no delays, no setup/hold checks -- none of
-those exist until the Liberty view of #200 has real data to state them
-from. It is **not** transcribed from the foundry `gf180mcu_fd_ip_sram`
+timing**: no `specify` block, no delays, no setup/hold checks. The macro's
+timing is in the Liberty views ("The Liberty timing views" below). It is
+**not** transcribed from the foundry `gf180mcu_fd_ip_sram`
 Verilog model (this repo's comparison-not-copy stance): it is written from
 `spec/macro-interface-decision.md`'s decision table and "Behavior the
 record fixes" section, and the file header cites the row each behaviour
@@ -374,7 +374,7 @@ its `nom_gate` for the gate area and its `darea` for the diffusion area --
 and a GDS that draws a layer changing those classes (Dualgate, the resistor
 marker, deep N-well, the natural-Vt marker) is refused rather than
 approximated. `klt lef-abstract` writes none of this
-(klayout-tools#11330), so `verify.sh` step 3 compares the committed LEF
+(klayout-tools#11330), so `verify.sh` step 4 compares the committed LEF
 with klt's output plus these lines, and `views/check_lef.py` holds every
 value to the GDS. The metal each net draws inside the macro is **not**
 stated in the LEF: the statement for it, `ANTENNAPARTIALMETALSIDEAREA`, is
@@ -462,28 +462,15 @@ change with it. The size is under the 8 MiB tracked-blob cap of
   on the merged GDS is the integrator's check for the nets that reach `CLK`
   and `Q[*]` (`spec/antenna-decision.md`, `route/README.md` "Antenna").
 
-**Tool friction filed** while generating it, each reproduced on the then
-pinned 0.8.0; the first three are closed upstream (2026-12-07):
-[klayout-tools#9153](https://github.com/2AMLogic/klayout-tools/issues/9153) -- the `FOREIGN` origin above: the
-release the LEF step now runs writes the GDS lower-left itself, so the
-local rewrite is gone (issue #887);
-[klayout-tools#9154](https://github.com/2AMLogic/klayout-tools/issues/9154) -- `klt socket-check`'s `power_ports` facts
-look only at a pin's declared label datatype, so a supply labelled on a
-label-purpose datatype reads `geometry_source: none` although
-`klt lef-abstract` finds its conductor (the descriptor here names
-`metal_layer` for `VDD`/`VSS`, which is what makes the supply verdict
-true; `socket-check` still runs the 0.8.0 repo pin, so nothing here
-depends on the fix);
-[klayout-tools#9155](https://github.com/2AMLogic/klayout-tools/issues/9155) -- the `lef-abstract` report's
-`tech_lef` is a home-absolute path, which klt's own
-`klt env-provenance lint-envelope` rejects: the 0.10.1 report writes a
-`$PDK_ROOT`-relative path there instead, so the `sed` the reproduce
-commands used to carry is gone.
-[klayout-tools#11330](https://github.com/2AMLogic/klayout-tools/issues/11330) -- `klt lef-abstract` writes no
-`ANTENNA` statement and has no option for one (0.10.1 and 0.10.13.dev
-checked), so a router cannot see a macro's gates through its abstract;
-open at this writing, and until it lands `views/antenna.py` adds the two
-statements the GDS backs (issue #1059, "Antenna areas" above).
+**Tool friction filed** while generating it. All four issues are closed
+upstream:
+
+| Gap | What it means here today |
+|---|---|
+| [klayout-tools#9153](https://github.com/2AMLogic/klayout-tools/issues/9153): `FOREIGN` was always `0 0` | Fixed in the release the LEF step runs |
+| [klayout-tools#9155](https://github.com/2AMLogic/klayout-tools/issues/9155): the report's `tech_lef` was an absolute host path | Fixed in the same release, which writes a `$PDK_ROOT`-relative path |
+| [klayout-tools#9154](https://github.com/2AMLogic/klayout-tools/issues/9154): `klt socket-check` looked for a supply only on its label datatype | `socket-check` still runs the 0.8.0 repo pin, so the descriptor names `metal_layer` for `VDD` and `VSS` |
+| [klayout-tools#11330](https://github.com/2AMLogic/klayout-tools/issues/11330): `klt lef-abstract` wrote no `ANTENNA` statement | klt 0.10.14 added `--antenna`. The pinned 0.10.1 does not have it, so `views/antenna.py` adds the areas. Whether to switch is [#2430](https://github.com/2AMLogic/gf180-sram/issues/2430) |
 
 ## The Liberty timing views (`liberty/`, issue #200)
 
@@ -819,45 +806,19 @@ Liberty files and the macro LEF. [klayout-tools#9384](https://github.com/2AMLogi
 `"drawn"` (real metal found at the declared position), `"synthesized"` (a
 placeholder box), or `"none"` (no `PORT` at all, echoed in
 `unroutable_pins[]`). Under the release the LEF step pins
-(`klt-lef-version`, 0.10.1) **all 322
-pins are `"drawn"`**, `unroutable_pins[]` is empty and `warnings[]` is empty.
-History, since the answer changed twice:
+(`klt-lef-version`, 0.10.1) **all 322 pins of the array core and all 109 of
+the macro are `"drawn"`**, and `unroutable_pins[]` and `warnings[]` are empty.
 
-* **Issue #120 (klt 0.4.0): 66 `synthesized`, 256 `none`.** The 256
-  `WL<row>` pins were labelled on Poly2, which is not a `TYPE ROUTING` layer
-  in gf180mcu's tech LEF, so there was no metal to find. A **design gap**.
-* **Issue #121: 322 `synthesized`, 0 `none`.** `layout/sram_256x32/
-  generate.py` reserves a 0.43 um strip at the array's left edge (where a row
-  decoder would sit) and draws, per row, a Poly2 landing pad, a
-  Poly2-to-Metal1 contact and a Metal1 pad flush with the macro boundary,
-  then labels `WL<row>` on the Metal1 pad. Every pin still came back
-  `synthesized`, because `klt lef-abstract` reused the socket's `layer`
-  field (the label datatype, `Metal1_Label` (34, 10) / `Metal3_Label`
-  (42, 10), which is what `klt socket-check` needs) to search for drawn
-  polygons and so never looked at the drawing datatype. A **tool gap**,
-  filed as klayout-tools#1614.
-* **Issue #182 (klt 0.6.0): 322 `drawn`.** klayout-tools#1614 is closed and
-  released; no change to the socket descriptor or the layout was needed.
-
-What moved in the committed LEF between the synthesized and drawn
-generations (`diff` of the `PIN` blocks): each `PORT` is now the real
-conductor the label sits on instead of a small box around the label point.
-For example `WL0` `RECT 0.0700 0.8950 0.3000 1.1250` -> `RECT 0.0000 0.8000
-0.3700 1.2200` (exactly the Metal1 landing pad), `BL0` `RECT 0.6650 2.5850
-0.8950 2.8150` -> `RECT 0.6300 0.0000 0.9300 5.4000` (the full bitline strap
-across the bottom cell), `VDD`/`VSS` placeholders at the middle of the strap
--> the full-width Metal3 strap (e.g. `VDD` `RECT 0.4300 1377.8800 143.1500
-1378.2600`). `OBS` follows: the Metal3 `OBS` shapes (2) are gone because
-the supply straps are now entirely `PORT`, and Metal1 `OBS` drops from 33,088
-to 32,832, exactly 256 fewer (the wordline landing-pad remainders:
-each whole pad is now its pin's `PORT`, so nothing is left over for `OBS`). `SIZE` is unchanged.
+Two things had to change before the array core got that answer. The wordlines
+were bare Poly2, which is not a routing layer, so issue #121 added a Metal1
+landing pad per row. `klt lef-abstract` also searched for metal on a pin's
+label datatype, which
+[klayout-tools#1614](https://github.com/2AMLogic/klayout-tools/issues/1614)
+fixed in klt 0.6.0 (issue #182). That release also fixed a crash met on the
+first run, [klayout-tools#1613](https://github.com/2AMLogic/klayout-tools/issues/1613).
 
 The `PORT` geometry comes from drawn metal in the array core. Routability
-of this LEF remains untested with `klt place-and-route`.
-
-The full macro's abstract gets the same answer for the same reason: its
-pins are labelled on `Metal2_Label`/`Metal3_Label` and drawn on the sibling
-datatypes, so all 109 come back `drawn`.
+of the array-core LEF remains untested with `klt place-and-route`.
 
 ## Comparison against the foundry's own abstract
 
@@ -934,62 +895,7 @@ change, not this directory's.
   `views/verify.sh` step 5 fails if anything in them but that provenance
   differs from a fresh run.
 
-## What this does and does not prove
-
-**Proves** (all reproducible via `./views/verify.sh`):
-
-* A real socket descriptor exists for the array's full 322-port interface,
-  generated (not hand-typed) from the array generator's own drawn label
-  geometry, and validated clean by `klt socket-check` against the committed
-  GDS -- outline and all 322 pins.
-* A real LEF abstract exists: `MACRO sram_256x32_array`, `SIZE` matching
-  the GDS bbox exactly, one `PIN` per declared port, `OBS` covering every
-  routing-layer shape not claimed by a pin.
-* A real LEF abstract of the full 1RW macro exists: `MACRO sram_256x32`,
-  `SIZE` matching the macro GDS bounding box, exactly the 109 ratified pins
-  with the behavioural model's directions, every pin backed by drawn metal
-  (`unroutable_pins[]` empty), and `PIN` + `OBS` covering exactly the drawn
-  routing metal once the GDS origin is subtracted (`views/check_lef.py`).
-  Its antenna statements equal the gate and diffusion areas measured on the
-  GDS on each signal pin's net, and the check that says so fails on a
-  wrong, a missing and a misplaced statement (`views/antenna.py`,
-  `views/check_lef.py --controls`; issue #1059).
-* Every declared port has routing-layer metal on its net: `unroutable_pins[]`
-  is empty and no pin reports `geometry_source: "none"`. The 256 wordlines
-  reach Metal1 through a real Poly2-to-Metal1 contact per row, and that
-  geometry carries its own DRC/LVS evidence (`layout/README.md`: `klt drc`
-  clean on the curated *and* the PDK's own 547-rule native deck, `klt lvs`
-  `status: match`, 322/322 pins).
-* Two real gaps in the current tool/design surface, found by pointing `klt`
-  at this design for the first time (exactly `CLAUDE.md`'s stated purpose
-  for this repo) and reported honestly: a crash bug (klayout-tools#1613,
-  worked around by a runtime-patch wrapper until fixed) and a pin-layer gap
-  (klayout-tools#1614, disclosed as 322 `synthesized` pins until fixed).
-  Both are closed upstream and released in klt 0.6.0; issue #182 removed the
-  wrapper and regenerated the LEF, and **all 322 pins now carry real, drawn
-  `PORT` geometry**.
-* A behavioural model of the 1RW macro interface exists, its port list
-  checked identical (names, widths, order) to the committed netlist's by
-  the same guard CI runs on the netlist, and its function pinned by a
-  self-checking Icarus bench. The bench checks first-edge access after
-  reset, per-bit masking, output hold and the seven expected words in the
-  reduced-array SPICE smoke trace.
-* Liberty timing views of the 1RW macro exist at all 27 ratified corners,
-  generated from the `sim/` records by `gen_liberty.py`, byte-deterministic,
-  and read back three ways: by this repo's own Liberty parser against the
-  ratified interface, the decision record's corner table and every value's
-  record row (`views/check_liberty.py`, in CI), by klt against the macro
-  LEF pin set and the timing table dimensions, and by OpenSTA beside the
-  macro LEF, every arc used at its stated number and every absent arc
-  absent (`views/check_liberty_sta.py`).
-* One instance of the full macro places and routes against its abstract in
-  a stock OpenROAD flow with its row end caps on: all 107 signal pins
-  reached, both supply straps landed, 0 routing violations, and `klt drc`
-  clean on the merged GDS (`route/README.md`; issue #867). `./views/verify.sh`
-  re-checks the committed DEF and reports (step 8) but does not re-route;
-  `views/route/run.sh` does.
-
-**Does not prove**:
+## What this does not prove
 
 * **A routable array core, or a wiring cross-check.** The full macro's
   abstract has been placed and routed once (`route/README.md`: 107 of 107
@@ -1009,55 +915,3 @@ change, not this directory's.
 * **Model-vs-SPICE equivalence.** The `OPS` replay is agreement on one
   recorded vector set, not a proof the two descriptions agree everywhere --
   see "What the bench checks" above.
-
-## References
-
-- `spec/sram.md` -- ratified deliverables list this abstract is the first
-  entry of.
-- `spec/macro-interface-decision.md` -- the record `sram_256x32.v` is
-  written from (decision rows 1-9 and "Behavior the record fixes").
-- `sim/macro-smoke/smoke.py` -- the `OPS` vector table the bench replays.
-- `layout/README.md` -- the array GDS, its DRC/LVS evidence, and the "A
-  routed macro" bullet this issue updates.
-- `layout/sram_256x32/generate.py` -- the array generator `gen_socket.py`
-  reads its geometry from directly (not by re-deriving formulas by hand).
-- [2AMLogic/klayout-tools#1613](https://github.com/2AMLogic/klayout-tools/issues/1613) --
-  the `klt lef-abstract` crash bug the removed wrapper worked around (closed).
-- [2AMLogic/klayout-tools#1614](https://github.com/2AMLogic/klayout-tools/issues/1614) --
-  the pin-layer gap that made every metal-backed pin report `synthesized`
-  (closed).
-- `layout/macro/sram_256x32.gds` and `layout/macro/check_pins.py` -- the
-  macro the full abstract is generated from, and the GDS-side pin check
-  (`layout/verify.sh` step 5f) whose rules `views/check_lef.py` mirrors on
-  the LEF.
-- [klayout-tools#9153](https://github.com/2AMLogic/klayout-tools/issues/9153),
-  [klayout-tools#9154](https://github.com/2AMLogic/klayout-tools/issues/9154),
-  [klayout-tools#9155](https://github.com/2AMLogic/klayout-tools/issues/9155) -- the three gaps met while abstracting
-  the full macro (`FOREIGN` origin, `power_ports` label datatype,
-  `tech_lef` home path).
-- [gf180-sram#199](https://github.com/2AMLogic/gf180-sram/issues/199) --
-  the full-macro LEF abstract; [gf180-sram#201](https://github.com/2AMLogic/gf180-sram/issues/201)
-  the macro GDS it abstracts.
-- [gf180-sram#121](https://github.com/2AMLogic/gf180-sram/issues/121) --
-  added the Metal1 wordline landing pads that closed the
-  `unroutable_pins[]` gap (all 256 `WL<row>` pins).
-- `sim/macro-timing/records/20261222-123250-f385d44c.md`,
-  `sim/min-clock-pulse/records/20261222-123251-f385d44c.md` and
-  `sim/macro-timing/records/20261222-123920-f385d44c.md` -- the records
-  every Liberty number is read from (issues #939, re-collecting #559, #838,
-  #328 and #840 on the committed netlist);
-  `reports/sram_256x32.liberty-coverage.json` names the row behind each.
-- [gf180-sram#200](https://github.com/2AMLogic/gf180-sram/issues/200) --
-  the Liberty timing views; [gf180-sram#585](https://github.com/2AMLogic/gf180-sram/issues/585) --
-  the rounded-label pulse-table import this directory's generator checks
-  instead of trusting; [gf180-sram#247](https://github.com/2AMLogic/gf180-sram/issues/247) --
-  macro LVS, still open, which the Liberty views do not wait for and do not
-  claim.
-- [klayout-tools#9384](https://github.com/2AMLogic/klayout-tools/issues/9384) --
-  delivered the standalone Liberty and LEF pin check now run alongside
-  this repo's parser and OpenSTA in `views/verify.sh` step 7.
-- [gf180-sram#468](https://github.com/2AMLogic/gf180-sram/issues/468) --
-  published the behavioural model, its bench and its pin guard (this
-  directory's `sram_256x32.v` / `tb_sram_256x32.v` / `fv_sram_256x32.json`
-  / `check_model.sh`). `klt functional-verification`'s `verilog_top` bench
-  form ran it unmodified -- no klt gap was met, none filed.
