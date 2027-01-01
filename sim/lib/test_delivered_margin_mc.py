@@ -96,11 +96,11 @@ def response(pair, request, seeds, *, missing=(), failures=()):
 def seed_replay(samples, replayed=None):
     """A `check.seed_replay` for these samples: new seed rows on each call and one row's complete record.
 
-    `replayed` collects the sample index of every row whose device draw is requested."""
+    `replayed` collects the mismatch seed of every row whose device draw is requested."""
     def replay(request, overlay_text=None):
         def sample(row):
             if replayed is not None:
-                replayed.append(row["sample_index"])
+                replayed.append(row["mismatch_seed"])
             return samples[row["sample_index"]]
         return [{k: v for k, v in seeds.items() if k != "injected"} for seeds in samples], sample
     return replay
@@ -322,7 +322,7 @@ class Evidence(unittest.TestCase):
         # The same diagnostic on a row that kept its measurements is a failed run, not an unrun one.
         failed.update(status="error", engine_exit_code=None, diagnostics=unrun["diagnostics"])
         draws = self.read()["draws"]
-        self.assertEqual(self.replayed, [0, 3])
+        self.assertEqual(self.replayed, [seeds[0]["mismatch_seed"], seeds[3]["mismatch_seed"]])
         self.assertEqual([{k: draw[k] for k in seeds[0]} for draw in draws], seeds)
         self.assertEqual([(draw["status"], draw["why"], draw.get("job_id")) for draw in draws],
                          [(wm.PASS, "", "producer"), (wm.OPEN, "not collected", None),
@@ -330,16 +330,17 @@ class Evidence(unittest.TestCase):
                           (wm.OPEN, "klt status error", "producer")])
 
         # Rows are consumed in report order, and the first differing replay rejects the report.
+        # The replay uses the requested draw's seed, never the one the report carries.
         self.report["corners"].reverse()
         self.replayed.clear()
         self.assertEqual(self.read()["draws"], draws)
-        self.assertEqual(self.replayed, [3, 0])
+        self.assertEqual(self.replayed, [seeds[3]["mismatch_seed"], seeds[0]["mismatch_seed"]])
         for corner in (ran, unrun, failed):
-            corner["monte_carlo"] = corner["monte_carlo"] | {"seed": 0}
+            corner["monte_carlo"] = corner["monte_carlo"] | {"mismatch_seed": 0}
         self.replayed.clear()
         with self.assertRaisesRegex(ValueError, f"device draw differs for {re.escape(failed['corner_id'])}$"):
             self.read()
-        self.assertEqual(self.replayed, [3])
+        self.assertEqual(self.replayed, [seeds[3]["mismatch_seed"]])
 
     def test_wrong_enable_is_open_and_measured_write_failure_is_preserved(self):
         corner = self.report["corners"][0]
