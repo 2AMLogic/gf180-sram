@@ -1303,8 +1303,8 @@ class GradeTest(unittest.TestCase):
     REFRESH_SLEW = "20261222-143706-d6f81402"
     REFRESH_D_ZERO = "20261222-123920-f385d44c"
 
-    def refresh_report(self, deck: str, rid: str) -> tuple[dict, str]:
-        """The committed fleet report of `deck` in campaign `self.REFRESH`,
+    def refresh_report(self, deck: str, rid: str) -> Path:
+        """Path to the committed fleet report of `deck` in campaign `self.REFRESH`,
         checked to have run the body frozen as record `rid`'s netlist snapshot
         over the committed DUT copy, and to grade PASS at all 27 corners."""
         camp = REPO / f"sim/macro-timing/corners/{self.REFRESH}"
@@ -1317,8 +1317,8 @@ class GradeTest(unittest.TestCase):
         dut = (REPO / "sim/macro-smoke/testbench/sram_256x32.noarray.spice").read_bytes()
         self.assertEqual(closure["sram_256x32.noarray.spice"], hashlib.sha256(dut).hexdigest())
         self.assertEqual(closure[f"tb_macro_timing_{deck}.klt.spice"], rep["environment"]["netlist_sha256"])
-        self.assertEqual(mt.check_klt([str(report)]), 0, deck)
-        return rep, str(report)
+        self.assertEqual(mt.check_klt(rep), 0, deck)
+        return report
 
     def test_committed_refresh_records_are_their_reports_own_rendering(self):
         """The #939 re-collection on the committed netlist (#869's `wl_en`-gated
@@ -1330,19 +1330,19 @@ class GradeTest(unittest.TestCase):
         frozen as its netlist snapshot over the committed DUT copy; and every
         corner of every deck grades PASS."""
         decks = [d for d in mt.DECKS if not (d.startswith("clkq_slew") or d == "arc_d_zero")]
-        reports = [self.refresh_report(d, self.REFRESH)[1] for d in decks]
+        reports = [self.refresh_report(d, self.REFRESH) for d in decks]
         rendered = mt.record_markdown(reports).replace(f"{REPO}/", "")
         self.assertNotIn(str(REPO), rendered)
         committed = (REPO / f"sim/macro-timing/records/{self.REFRESH}.md").read_text()
         self.assertIn("\n### Result\n\n" + rendered.rstrip("\n") + "\n\n### Collection note\n", committed)
         self.assertTrue(all(line in committed for line in mt.pulse_width_table()))
         self.assertNotIn("| not collected |", rendered)
-        slews = [self.refresh_report(d, self.REFRESH_SLEW)[1] for d in ("clkq_slew_c20", "clkq_slew_c100")]
+        slews = [self.refresh_report(d, self.REFRESH_SLEW) for d in ("clkq_slew_c20", "clkq_slew_c100")]
         rendered_slew = mt.record_markdown(slews).replace(f"{REPO}/", "")
         self.assertNotIn("External `CLK`", rendered_slew)
         committed = (REPO / f"sim/macro-timing/records/{self.REFRESH_SLEW}.md").read_text()
         self.assertIn("\n### Result\n\n" + rendered_slew.rstrip("\n") + "\n\n### Collection note\n", committed)
-        _, report = self.refresh_report("arc_d_zero", self.REFRESH_D_ZERO)
+        report = self.refresh_report("arc_d_zero", self.REFRESH_D_ZERO)
         bare = mt.record_markdown([report], pulse_widths=False).replace(f"{REPO}/", "")
         self.assertNotIn(str(REPO), bare)
         self.assertNotIn("External `CLK`", bare)
