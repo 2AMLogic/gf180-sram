@@ -758,27 +758,32 @@ class OneScriptForEveryCorner(unittest.TestCase):
             for entry in COVERAGE["shipped"]
         ]
 
-    def test_each_session_is_handed_its_views_absolute_path(self):
-        rc, said = self.run_main()
-        self.assertEqual(rc, 0, said)
-        self.assertIn("used the views' numbers in 1107 timing checks, the propagated Q slew included", said)
-        sessions = self.sessions()
-        self.assertEqual([(s["lib"], s["view"]) for s in sessions], self.views())
-
-    def test_one_script_serves_every_corner_and_no_view_is_copied(self):
+    def test_one_successful_run_serves_every_corner_with_one_script(self):
         with patch.object(
             Path, "write_text", autospec=True, side_effect=Path.write_text
         ) as write_text:
             rc, said = self.run_main()
         self.assertEqual(rc, 0, said)
-        script_writes = sum(
-            call.args[0].name == "sta.tcl" for call in write_text.call_args_list
-        )
-        self.assertEqual(script_writes, 1, "sta.tcl should be written once per run")
         sessions = self.sessions()
-        self.assertEqual(len(sessions), 27)
-        self.assertEqual(len({s["script"] for s in sessions}), 1)
-        self.assertEqual({tuple(s["scratch"]) for s in sessions}, {("sta.tcl", "tb.v")})
+        with self.subTest("each session is handed its view's absolute path"):
+            self.assertIn(
+                "used the views' numbers in 1107 timing checks, "
+                "the propagated Q slew included",
+                said,
+            )
+            self.assertEqual(
+                [(s["lib"], s["view"]) for s in sessions], self.views()
+            )
+        with self.subTest("one script serves every corner and no view is copied"):
+            script_writes = sum(
+                call.args[0].name == "sta.tcl" for call in write_text.call_args_list
+            )
+            self.assertEqual(script_writes, 1, "sta.tcl should be written once per run")
+            self.assertEqual(len(sessions), 27)
+            self.assertEqual(len({s["script"] for s in sessions}), 1)
+            self.assertEqual(
+                {tuple(s["scratch"]) for s in sessions}, {("sta.tcl", "tb.v")}
+            )
 
     def test_a_missing_view_fails_its_corner_and_the_verification(self):
         gone = COVERAGE["shipped"][7]
