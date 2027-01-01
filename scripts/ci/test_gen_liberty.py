@@ -2550,6 +2550,10 @@ class GeneratorTest(Scratch):
                 [(row, row.replace("4 ns (grid floor)", "4 ns"))],
                 "misstates the grid floor",
             ),
+            "width then other text": (
+                [(row, row.replace("| 6 ns |", "| 6 ns (OPEN) |"))],
+                "cannot read the high width: '6 ns (OPEN)'",
+            ),
             "renamed column": (
                 [
                     (

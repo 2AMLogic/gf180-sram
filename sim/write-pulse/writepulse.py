@@ -57,7 +57,7 @@ from klt_bench import (  # noqa: E402
     write_deck_and_request,
 )
 from liberty_corner import liberty_corner  # noqa: E402
-from record_markdown import PULSE_RECORD_LAYOUT, pulse_result_rows  # noqa: E402
+from record_markdown import PULSE_MIN, PULSE_RECORD_LAYOUT, RecordError, pulse_result_rows  # noqa: E402
 from pulse import PreparedLoad, load_banner_and_standin, variant_tag  # noqa: E402
 from smoke import DUT_INCLUDE, FIRST_EDGE, OPS, op_stimulus, render_body  # noqa: E402
 
@@ -116,11 +116,18 @@ def liberty_pair(cid: str) -> tuple[float, float]:
 
 def high_minimums() -> dict[str, float]:
     """label -> the per-corner CLK high minimum (CLK low at 10 ns) of the
-    layout-load sweep record."""
+    layout-load sweep record. The whole high cell must state a minimum
+    (`record_markdown.PULSE_MIN`, the rule the clock-pattern and Liberty
+    generators read it by); any other cell raises `RecordError`, so a width
+    the sweep did not state is never offered as a clock. The low cell is not
+    read."""
     out = {}
     text = (ROOT / PULSE_RECORD_LAYOUT).read_text()
     for label, high, *_ in pulse_result_rows(text, PULSE_RECORD_LAYOUT):
-        out[label.strip("`")] = float(re.match(r"^(\d+) ns", high).group(1))
+        m = PULSE_MIN.fullmatch(high)
+        if not m:
+            raise RecordError(f"{PULSE_RECORD_LAYOUT}: {label}: cannot read the high width: {high!r}")
+        out[label.strip("`")] = float(m.group(1))
     return out
 
 
