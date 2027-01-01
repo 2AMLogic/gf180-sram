@@ -27,124 +27,18 @@ cite: relative to the repository root inside the checkout, absolute for a
 scratch record outside it, so the checker follows the citations to the
 records the generator actually read (issue #940).
 
-## Why this reads the records and not the raw reports
+Every number comes from the append-only evidence records named by the
+``*_RECORD`` constants below and by ``PULSE_RECORD`` and
+``PULSE_RECORD_LAYOUT`` in ``sim/lib/record_markdown.py``. Grading raw
+``klt sim`` reports is the benches' job, not this generator's. A record
+whose shape, corner set or circuit is not the one relied on fails the run,
+and a value that was not measured is listed in the coverage report, never
+back-filled.
 
-Every number comes from the append-only evidence records: the timing record
-``sim/macro-timing/records/20261207-161405-0f6deee1.md`` (issue #559), the
-graded form of the ``klt sim`` reports, for the CLK-to-Q delays and the
-setup / hold brackets; the transition record
-``sim/macro-timing/records/20261221-161745-b8267667.md`` (issue #838) for the
-``Q`` output transition times; and the CLK pulse-width sweep
-``sim/min-clock-pulse/records/20261115-010427-185a422.md`` (issue #328) that
-the timing record reuses, and from the record of the ``arc_d_zero`` deck
-``sim/macro-timing/records/20261221-162319-8bb55827.md`` (issue #840: the
-``D`` polarities the first two collections did not exercise). Re-grading the
-raw reports is ``sim/macro-timing/timing.py``'s job, not a view generator's.
-Each record is parsed defensively: a table whose shape is not the one relied
-on, a corner that appears twice or not at all, a summary line that disagrees
-with its own table, a pulse table that is not exactly the ratified matrix
-(#585), a transition record whose circuit is not the timing record's, all fail
-the run; nothing is dropped silently. The ``arc_d_zero`` record must also
-state the DUT revision and reduced array of the timing record, so a bracket
-measured on another circuit is never written beside the others. The header
-names the bit-line load of the pulse widths (issue #1095) as the selected pulse
-record states it (:func:`pulse_load`). Only when that record is, byte for byte,
-the committed ``record_markdown.PULSE_RECORD`` (the 20 fF lumped stand-in) is
-the same sweep at the layout-derived load --
-``record_markdown.PULSE_RECORD_LAYOUT`` (issue #1010), whose ``Result`` rows
-are that record's -- cited as a cross-check: not as their source, and not as
-covering bit-line series resistance or the two minima applied together.
-
-## The CLK widths are one pair, run together (issue #1104)
-
-A timing tool reads a ``min_pulse_width`` group's two values as usable
-together, and each per-phase minimum was swept with the other phase at 10 ns.
-So the pair written is one recorded PASS with both phases applied
-(:func:`choose_pair`): the corner's two minima where ``sim/clk-pattern``'s
-record grades them PASS, else that record's 8 ns / 6 ns run where it passes,
-else a point of the sweep at the layout-derived load. A pair the record grades
-FAIL is never written. Only the clocks run are measured; that every wider
-clock passes is what the attribute implies, not what was shown.
-
-## Which corners ship
-
-A corner ships only when every deck the #200 acceptance criteria need --
-``clkq_c20`` and ``clkq_c100`` (clock-to-Q at the two measured ``Q`` loads),
-the eight ``arc_*`` setup/hold decks and, since #838, the two transition decks
-``clkq_slew_c20`` and ``clkq_slew_c100`` -- carries a *clean* PASS row for
-it: a complete sweep whose bracket has no note, a CLK-to-Q row with every arc
-timed and no glitch, a transition row with every edge paired and no ambiguous
-or missing edge. Every other ratified corner is written to the coverage
-report as omitted with the record's own text for each deck it lacks, so
-nothing is back-filled.
-
-The ``arc_d_zero`` deck is not one of those: it was measured after the views
-first shipped, and a corner does not stop shipping for lacking it. A shipped
-corner whose ``arc_d_zero`` row is a clean PASS carries that deck's two
-tables beside ``arc_d``'s; any other shipped corner carries neither, and its
-coverage entry lists both under ``unmeasured`` with the cells of its own row,
-so a reader of the coverage report sees which brackets a file lacks and why.
-The ``arc_d`` values are written from the timing record either way.
-
-## Which end of a bracket is written
-
-The record gives ``-0.40 < T_su <= -0.30 ns`` for a setup sweep and
-``+0.30 < T_h <= +0.40 ns`` for a hold sweep. The closed end is the measured
-pass bound and is the conservative choice for both: for setup the latest
-arrival that passed (a larger ``T_su`` asks more of the input), for hold the
-earliest departure that passed (a larger ``T_h`` asks more). The open end is
-the first failing grid point and claims more than was measured. Clock-to-Q
-is the last 50 % crossing delay, the slowest over every ``Q`` bit and timed
-read (the record's own advice: take the last), at each measured load. A
-``Q`` transition is the largest 10-90 % transition time, the slowest edge
-over the same 32 bits and timed reads, at each measured load: the rule the
-delay already uses (take the slowest), applied to the edge's own duration
-rather than to its arrival -- the record pairs the 10 % and 90 % crossings
-of one bit's own edge in one read, and the view takes the slowest of those
-pairs. A per-phase minimum pulse width is the smallest swept width that
-passed, which over-constrains the floor-limited corners and is marked as such
-in the coverage report; the width written is that of the corner's pair above,
-never smaller than the minimum.
-
-## Table shape: what was measured, stated
-
-One input slew (the bench's 0.1 ns linear ramp, 0 to 100 % of VDD, which is
-0.08 ns at this library's 10-90 % thresholds) and two ``Q`` loads (20 and
-100 fF per bit) were measured, so ``cell_rise`` / ``cell_fall`` /
-``rise_transition`` / ``fall_transition`` are one-row, two-column tables and
-every constraint is a scalar; the header says so. The transitions are
-measured, not extrapolated: #838 collected every ``Q`` bit's 10 % and 90 %
-crossing series on the CLK-to-Q deck's own circuit, stimulus and load, and
-``rise_transition`` / ``fall_transition`` hold the record's own numbers at
-10-90 % of VDD. Nothing else is extrapolated: no
-``max_capacitance``, and no ``min_period``: the records support no minimum
-period at any corner (issue #1027, ``spec/clock-pulse-bound-decision.md``,
-"Clock period"), and no cycle time is ratified
-(``spec/macro-interface-decision.md``).
-
-## Input pin capacitance (issue #1014)
-
-Every input pin and input bus carries ``rise_capacitance``,
-``fall_capacitance`` and ``capacitance`` (the larger of the two), read from
-the ``sim/pin-cap`` record: the simulated device load -- for a data pin with
-``CLK`` low, where the pin also drives its flop's transparent latch node; for
-``CLK`` the larger of its two input states -- plus the wire capacitance the
-record extracted from the macro layout. A bus carries its largest bit.
-
-## Which arcs, under which condition
-
-Each ``timing()`` group carries the state the deck measured it under as its
-``when``: ``A`` and ``CEN`` were measured separately in read mode (``GWEN``
-high) and write mode (``GWEN`` low), ``D`` and ``WEN`` in write mode only,
-``GWEN`` with ``CEN`` low. Only the transition a deck exercised gets a
-constraint table -- ``CEN`` setup for its fall and hold for its rise, ``WEN``
-setup for a fall and hold for a rise -- because the record lists the opposite
-polarity as not exercised; a reader then reports no check for that polarity.
-``D`` has two decks: ``arc_d`` gives setup for a rise and hold for a fall
-(the edge captures 1), ``arc_d_zero`` setup for a fall and hold for a rise
-(the edge captures 0), each table from its own deck's bracket. The records'
-"Exercised patterns" rows are pinned here, so a deck that changes what it
-exercises fails this generator instead of writing the wrong polarity.
+``views/README.md``, "The Liberty timing views", explains what is written and
+why: the records, which corners ship, which end of a bracket is used, the
+``CLK`` width pairs, the table shape, the arcs and their conditions, and the
+input pin capacitance.
 """
 
 from __future__ import annotations
