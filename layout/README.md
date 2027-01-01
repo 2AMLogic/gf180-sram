@@ -74,8 +74,6 @@ layout/
                                         at the released klt in klt-version (issues #665, #835)
     klt-version                         the released klayout-tools that pipeline runs: 0.10.1,
                                         the first release with the native net anchors
-    klt-revision                        the development commit it ran before that release,
-                                        kept to reproduce the earlier evidence
     lvs_inputs.py                       its inputs: the request over the committed GDS (bitcell
                                         pins declared) and the bitcell-stubbed netlist
     lvs_verdict.py                      what each report must show beyond its status
@@ -481,10 +479,9 @@ runs it.
   And the compare runs at its own released klt, `macro/klt-version` (`0.10.1`),
   not at the T1 pin `signoff/klt-version` names -- the native anchors and pin
   declarations it needs are klayout-tools#9145, #9146, #9179 and #9194, which
-  0.10.1 is the first release to carry (issue #835; before that release it
-  ran on the development commit `macro/klt-revision` still names). Both points
-  are spelled out in `reports/README.md` "The macro LVS pair", with the
-  recipes for the pre-#665 and pre-#835 reports.
+  0.10.1 is the first release to carry (issue #835). Both points are spelled
+  out in `reports/README.md` "The macro LVS pair", with the recipes for the
+  earlier reports.
 * **Power delivery (T1 item 11, issue #946): the macro's supply ERC is
   clean.** `klt erc` over the committed GDS against `macro/erc-supply-spec.json`
   (pinned released klt 0.8.0, `--findings-only --omit-antenna-tables`;
