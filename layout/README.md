@@ -646,35 +646,28 @@ before 2026-12-22 stay committed as dated evidence.
 
 ## Area: measured against the foundry's own bitcell
 
-`spec/bitcell-decision.md` cites gf180mcu's hardened `gf180mcu_fd_ip_sram` as
-the topology reference. Its **layout** ships in the PDK, so its bitcell is
-directly measurable — done here with `klt cells` on
-`libs.ref/gf180mcu_fd_ip_sram/gds/gf180mcu_fd_ip_sram__sram64x8m8wm1.gds`:
+In all four `gf180mcu_fd_ip_sram` layouts, adjacent bitcells repeat at the
+same pitch. Multiplying the column and row pitches gives the area per bit.
 
 | | Column pitch | Row pitch | Area/bit |
 |---|---|---|---|
-| Foundry `018SRAM_cell1` | <= 3.68 um | 4.84 um | <= 17.8 um² |
-| This repo's `sram_bitcell_6t` | 4.46 um | 5.40 um | 24.1 um² |
+| Foundry `018SRAM_cell1` | 3.00 µm | 4.50 µm | 13.5 µm² |
+| This repo's `sram_bitcell_6t` | 4.46 µm | 5.40 µm | 24.1 µm² |
 
-(The foundry cell's own drawn extent is 3.68 x 5.18 um; its mirrored-pair
-container `018SRAM_cell1_2x` is 3.68 x 9.68 um for two cells, i.e. a 4.84 um
-row pitch. 3.68 um is an *upper bound* on its column pitch — mirroring may
-let adjacent columns share more than the bbox suggests — so 17.8 um²/bit is
-an upper bound too.)
+The foundry cell's bounding box is larger (3.68 × 5.18 µm) because
+neighbours overlap. The pitch excludes the 3 µm strap column after every
+eight cells. The [CDL placement offsets](../spec/bitcell-decision.md#checking-the-sizes-and-pitch)
+give the same pitch as the GDS.
 
-So this cell is roughly **1.35x** the foundry cell's area, from a first-cut
-full-custom draw. The gap is understood, not mysterious:
+Our bitcell takes roughly **1.8 times** the foundry cell's area. Three
+layout choices contribute to the difference.
 
-1. **No mirroring.** Cells are tiled by plain translation, so nothing is
-   shared between neighbours. Mirroring alternate rows/columns (what the
-   foundry cell does — hence its `_2x` container) lets adjacent cells share
-   bitline contacts, supply contacts and tie strips.
-2. **Generic rules, not SRAM rules.** The DRM's `SramCore`-marker rules exist
-   precisely to let a bitcell go tighter than the generic minimums; this cell
-   uses generic minimums *plus* margin, because `klt`'s curated deck does not
-   model the marker-scoped rules and drawing to unverifiable tighter numbers
-   would be a worse trade.
-3. **Single-`Metal1` cross-couple**, which costs a wider centre pad.
+1. **No mirroring.** We tile cells by translation. The foundry mirrors
+   adjacent rows in `018SRAM_cell1_2x` so neighbours can share contacts.
+2. **Generic rules.** We add margin to the generic minimums. The foundry
+   uses [tighter spacing inside the `SramCore` marker](reports/sram-rule-survey.md),
+   which `klt`'s curated deck does not model.
+3. **Single-`Metal1` cross-couple.** This needs a wider centre pad.
 
 The macro-level comparison is made in
 [`spec/kb-scale-integration.md`](../spec/kb-scale-integration.md): 0.41 mm²
@@ -851,10 +844,8 @@ re-layout work.
 ## References
 
 - `spec/sram.md` — ratified organization (256 x 32, 1RW) this layout targets.
-- `spec/bitcell-decision.md` — the decision to draw a custom bitcell rather
-  than integrate `gf180mcu_fd_ip_sram`, and the note that the custom
-  bitcell's DRC waiver/special-rule status (the `SramCore`-marker rules
-  discussed under "Area") is not yet established.
+- [Bitcell decision](../spec/bitcell-decision.md) — why we drew a custom
+  bitcell and how the transistor sizes compare with the foundry's.
 - `spec/pdk-variant-decision.md` — pins `gf180mcuD` as the PDK variant cited
   above, with direct evidence that this directory's DRC/LVS/area results
   (Metal1-Metal3 only, via `klt`'s variant-agnostic curated deck) do not
