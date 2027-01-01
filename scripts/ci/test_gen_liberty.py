@@ -2713,7 +2713,9 @@ class LefAreaTest(Scratch):
                 self.assertFalse(target.exists())
 
 
-class CheckerTest(Scratch):
+class GeneratedViews(Scratch):
+    """Generate one baseline per class and give each test a writable copy."""
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -2731,6 +2733,15 @@ class CheckerTest(Scratch):
         super().setUp()
         self.out = self.tmp / "out"
         shutil.copytree(self.baseline, self.out)
+        self.report = coverage(self.out)
+        self.entry = next(s for s in self.report["shipped"] if s["corner_id"] == TT)
+        self.path = self.out / self.entry["file"]
+        self.text = self.path.read_text()
+
+
+class CheckerTest(GeneratedViews):
+    def setUp(self):
+        super().setUp()
         self.spec, (self.pins, self.directions) = cl.spec_corners(), cl.expected_pins()
         self.timing, self.pulse, self.slew = (
             cl.record_tables(TIMING.read_text()),
@@ -2738,12 +2749,6 @@ class CheckerTest(Scratch):
             cl.record_tables(SLEW.read_text()),
         )
         self.d_zero = cl.record_tables(D_ZERO.read_text())
-        self.report = coverage(self.out)
-        self.entry = next(
-            s for s in self.report["shipped"] if s["corner_id"] == "tt_25c_3.30v"
-        )
-        self.path = self.out / self.entry["file"]
-        self.text = self.path.read_text()
 
     def errors_for(self, text: str, entry: dict | None = None) -> list[str]:
         entry = entry or self.entry
@@ -4064,17 +4069,13 @@ class CheckerTest(Scratch):
             )
 
 
-class CapacitanceTest(Scratch):
+class CapacitanceTest(GeneratedViews):
     """Input pin capacitance (issue #1014): the checker's negative controls,
     through its full validation of a generated out-dir."""
 
     def setUp(self):
         super().setUp()
-        self.out = self.gen()
-        entry = next(s for s in coverage(self.out)["shipped"] if s["corner_id"] == "tt_25c_3.30v")
-        self.path = self.out / entry["file"]
-        self.text = self.path.read_text()
-        self.values = {c["pin"]: c for c in entry["pin_capacitance"]}
+        self.values = {c["pin"]: c for c in self.entry["pin_capacitance"]}
 
     def failures(self, old: str, new: str) -> list[str]:
         self.assertIn(old, self.text)
