@@ -18,16 +18,17 @@ A parameterized generator is an explicit stretch goal, not the initial
 target.
 
 This was the one open question `spec/bitcell-decision.md` did not settle —
-its "Consequence for spec" section notes Option 2 (custom array) removes the
-foundry IP's fixed-depth constraint (64/128/256/512 × 8) but does not itself
-pick fixed-instance-first vs. generator-first. Deciding it here:
+it says the foundry IP comes only in four fixed sizes (64/128/256/512 × 8)
+and that a custom array lets this repo choose its own organization, but it
+does not itself pick fixed-instance-first vs. generator-first. Deciding it
+here:
 
 - The issue that opened this repo's scope ("What needs deciding") already
   frames a fixed instance as "the smaller first step," and `CLAUDE.md`'s
-  framing of this block ("array generation, macro-level LVS, hierarchy
-  handling, and LEF/Liberty view generation are all tool surface nothing
-  here has touched") is best exercised end-to-end once, on one concrete
-  array, before generalizing to a parameter sweep.
+  framing of this block ("chosen to exercise array generation, macro-level
+  LVS, hierarchy handling, and LEF/Liberty view generation in the tools")
+  is best exercised end-to-end once, on one concrete array, before
+  generalizing to a parameter sweep.
 - A generator adds a second, orthogonal kind of tool surface (parametric
   array assembly across bit widths/depths) on top of the bitcell-to-array
   hierarchy work `spec/bitcell-decision.md` already committed this repo to.
@@ -36,8 +37,8 @@ pick fixed-instance-first vs. generator-first. Deciding it here:
   a signed-off macro before that flow itself needs to be made parametric.
   `OpenRAM` is the reference precedent for what a generator looks like once
   this repo is ready to build one — no need to re-derive that design from
-  scratch, per `CLAUDE.md`'s "use OpenRAM's output as a reference... do not
-  reimplement it."
+  scratch, per `CLAUDE.md`: "Its sky130 generator is a reference for
+  architecture only. Cite what you use and do not reimplement it."
 - 256 × 32 is not constrained by (and is not required to match) any of
   `gf180mcu_fd_ip_sram`'s four fixed depths (64/128/256/512 × 8) — this
   repo's array is custom-drawn, so its word/bit split is a free choice, kept
@@ -61,10 +62,11 @@ Pin widths, polarity, `WEN` semantics, read latency, and Liberty corner
 names: `spec/macro-interface-decision.md`.
 
 This item was already corroborated during `spec/bitcell-decision.md`'s own
-scope decision ("Port target: 1RW first ..., 1RW1R as a stretch goal —
-consistent with the existing draft spec table in `README.md`") and is
-carried forward here unchanged, now as the ratified target rather than a
-decision-record aside.
+scope decision (in the
+[original survey](https://github.com/2AMLogic/gf180-sram/blob/610f14778ea7f177f7fd239dfe567bb3455af6a6/spec/bitcell-decision.md):
+"Port target: 1RW first ..., 1RW1R as a stretch goal — consistent with the
+existing draft spec table in `README.md`") and is carried forward here
+unchanged, now as the ratified target rather than a decision-record aside.
 
 ## Deliverables: GDS, LEF abstract, Liberty timing
 
@@ -99,11 +101,15 @@ document today (custom bitcell/array, xschem + ngspice PVT
 characterization below); it does not pre-commit any future periphery to a
 kind.
 
-This is the item `spec/bitcell-decision.md` explicitly left open ("The
-custom bitcell's own DRC waiver/special-rule status is not yet
-established... in scope for whichever issue does the actual bitcell
-layout, not this scoping decision") and that had no prior definition
-anywhere in this repo. Ratifying it here for the first time.
+Characterization is the item that had no prior definition anywhere in this
+repo. Ratifying it here for the first time. At ratification, and through
+[revision 86df3241](https://github.com/2AMLogic/gf180-sram/blob/86df32419099df27ddc643b4d73a2ea9e87f1494/spec/bitcell-decision.md),
+`spec/bitcell-decision.md` left the custom bitcell's DRC waiver and
+special-rule status open. The current status is in
+[`layout/reports/sram-rule-survey.md`](../layout/reports/sram-rule-survey.md):
+the bitcell does not draw the PDK's `SramCore` marker, so the generic rules
+apply to it, and in the PDK's own DRC deck it breaks only six density
+minimums, which are limits on a whole die.
 
 ### What must be measured, not just asserted
 
@@ -181,9 +187,11 @@ convention (`CLAUDE.md`: "`sim/` results are append-only evidence").
 > this repo has ever run already executed all 27 points.
 
 This is deliberately narrower than `gf180mcu_fd_ip_sram`'s 15-corner-per-depth
-Liberty characterization documented in `spec/bitcell-decision.md`
-(`{ff,ss,tt} x {n40C,025C,125C}` against **three separate voltage rails**
-— 1.8 V, 3.3 V, and 5 V domains — because that IP supports multiple I/O
+Liberty characterization documented in `spec/bitcell-decision.md` (by the
+`.lib` file names, five process and temperature pairs —
+`ff_125C`, `ff_n40C`, `ss_125C`, `ss_n40C`, `tt_025C` — each at
+one voltage in each of **three separate supply domains**, 1.8 V,
+3.3 V, and 5 V, because that IP supports multiple supply
 voltage options). This macro's target spec has a single 3.3 V supply, as
 ratified in the corner-set table above, so only one voltage axis applies; a
 ±10% sweep around that single rail is the comparable corner density for this
@@ -213,8 +221,8 @@ to make a failing corner disappear.
 
 ## References
 
-- `spec/bitcell-decision.md` — resolves #1, decides Option 2 (custom
-  bitcell/array), and is the source for the Ports and Deliverables
+- `spec/bitcell-decision.md` — resolves #1, decides to draw a custom
+  bitcell/array, and is the source for the Ports and Deliverables
   conclusions ratified above.
 - `spec/corner-count-correction.md` — resolves #53, the decision record for
   the "Corner set" corner-count correction (9 → 27). Label-only: it changes
@@ -249,8 +257,10 @@ to make a failing corner disappear.
 - `README.md`, "Target specification (DRAFT...)" section — the pre-existing
   draft table this record ratifies and supersedes.
 - `libs.ref/gf180mcu_fd_ip_sram/` under `~/.volare/gf180mcu{A,B,C,D}`
-  (`open_pdks` commit `c6d73a35f524070e85faff4a6a9eef49553ebc2b`, per
-  `spec/bitcell-decision.md`) — the foundry IP's pin list, view set, and
+  (`open_pdks` commit `c6d73a35f524070e85faff4a6a9eef49553ebc2b`, per the
+  bitcell decision's
+  [original survey](https://github.com/2AMLogic/gf180-sram/blob/610f14778ea7f177f7fd239dfe567bb3455af6a6/spec/bitcell-decision.md))
+  — the foundry IP's pin list, view set, and
   15-corner Liberty characterization used above as comparison points, not
   copied targets.
 
