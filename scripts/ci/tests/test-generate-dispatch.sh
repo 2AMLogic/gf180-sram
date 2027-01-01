@@ -6,22 +6,31 @@
 #   test-generate-dispatch.sh            compare with generate-dispatch.expected
 #   test-generate-dispatch.sh --update   rewrite it, then review the diff
 #
-# klt, uv, uvx and python3 are exported shell functions that only log their
-# arguments, so no report can be written. A call wrapped in another program
-# (`timeout 60 klt ...`) would bypass them; generate.sh and lvs.sh have none.
+# Exported shell functions log calls to klt, uv, uvx and python3. A wrapper
+# like `timeout 60 klt ...` would bypass them. Both generate.sh and lvs.sh
+# call the tools directly.
 # Needs no PDK, klt or network.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 EXPECTED=$PWD/generate-dispatch.expected
 cd ../../..
 FX="$(mktemp -d)"
+FX="$(cd "$FX" && pwd)"
 trap 'rm -rf "$FX"' EXIT
 export FX FAIL_CALL=
 
-# Log one call, then exit as the real tool does on the committed layout: 4 for
-# `klt erc` (antenna half not graded), 3 for the macro's native DRC (density
-# violations). The call that equals $FAIL_CALL exits with a code the script must
-# refuse: 3 (violations or mismatch), or 4 (inconclusive) where 3 is accepted.
+# Bash opens redirects before calling a stub. Run in a copy so a misplaced
+# redirect can only truncate a scratch report, then check the copy for changes.
+REPORTS=$PWD/layout/reports
+mkdir "$FX/repo"
+cp -RL --parents layout/reports layout/lvs_request.sh layout/macro/{lvs.sh,klt-version} \
+    design/netlist/sram_256x32.spice signoff/klt-version sim/lib/{pdk_env.sh,pdk_pin.txt} "$FX/repo"
+cd "$FX/repo"
+
+# On the committed layout, `klt erc` exits 4 (antenna half not graded) and
+# the macro's native DRC exits 3 (density violations). For $FAIL_CALL, use
+# 1 for Python failures, 3 for klt violations or mismatches, and 4
+# (inconclusive) where the macro's native DRC accepts 3.
 stub() {
     local arg line=" " ok=0 bad=3
     for arg; do
@@ -33,6 +42,7 @@ stub() {
     done
     echo "$line" >> "$FX/log"
     case $line in
+        *' python3 '*) bad=1 ;;
         *' klt erc '*) ok=4 ;;
         *' klt drc --engine klayout '*' topcell=sram_256x32 '*) ok=3 bad=4 ;;
     esac
@@ -59,14 +69,15 @@ echo "open_pdks $(cat sim/lib/pdk_pin.txt)" > "$FX/pdk/SOURCES"
 run() {
     RC=0
     : > "$FX/log"
-    ./layout/reports/generate.sh "$@" >> "$FX/log" 2> "$FX/err" || RC=$?
+    bash layout/reports/generate.sh "$@" >> "$FX/log" 2> "$FX/err" || RC=$?
 }
 calls() { grep '^  ' "$FX/log" || true; }
 
+accepted=('' --row-path --control --column-path '--column-path --native' --erc
+    --macro '--macro --native' --macro-erc --array64)
 {
     echo '# Stages entered by each form. Rejected forms exit 2 and call no tool.'
-    for form in '' --row-path --control --column-path '--column-path --native' --erc \
-        --macro '--macro --native' --macro-erc --array64 \
+    for form in "${accepted[@]}" \
         "''" --bogus --native -h "--column-path ''" '--array64 --native' '--macro --foo' \
         '--macro-erc --native' '--column-path --foo' '--row-path --control extra'; do
         eval "run $form"
@@ -87,15 +98,15 @@ calls() { grep '^  ' "$FX/log" || true; }
     -e "s|-categories $(jq .coverage_assertion.expected layout/reports/drc-native-macro.json) |-categories \$COMMITTED |" \
     > "$FX/actual"
 
-if [[ ${1:-} == --update ]]; then
-    cp "$FX/actual" "$EXPECTED"
-elif ! diff -u "$EXPECTED" "$FX/actual"; then
+if [[ ${1:-} != --update ]] && ! diff -u "$EXPECTED" "$FX/actual"; then
     echo "FAIL: generate.sh changed what it runs. If that is intended, run $0 --update" >&2
     exit 1
 fi
 
 # Whichever call fails, the run must stop there with a nonzero exit.
-for form in '' '--column-path --native' '--macro --native'; do
+# Test each flag independently. A handler like `run_erc || exit 1` disables
+# errexit inside run_erc even though the full run still stops on failure.
+for form in "${accepted[@]}"; do
     run $form
     mapfile -t all < <(calls)
     for FAIL_CALL in "${all[@]}"; do
@@ -105,4 +116,11 @@ for form in '' '--column-path --native' '--macro --native'; do
     done
     FAIL_CALL=
 done
+if ! diff -qr "$REPORTS" layout/reports; then
+    echo "FAIL: the stubbed generator changed layout/reports" >&2
+    exit 1
+fi
+if [[ ${1:-} == --update ]]; then
+    cp "$FX/actual" "$EXPECTED"
+fi
 echo "test-generate-dispatch: OK"
