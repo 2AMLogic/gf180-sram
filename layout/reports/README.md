@@ -29,8 +29,8 @@ macro LVS pair" and "Item 11" below); `./layout/reports/generate.sh --macro-erc`
 regenerates only `erc-macro-supply.json` (~15 s); `./layout/reports/generate.sh
 --array64` regenerates only the 64 x 128 array trio (~1 h, dominated by
 `klt extract` on 8,192 bitcells under the pinned engine -- `timing.total_seconds`
-in the committed extract report is 3,629 s for that stage alone; see the trio's
-row below for the pin). Every
+in the committed extract report is 3,629 s for that stage alone; see "The
+64 x 128 array trio" below for the pin). Every
 report it writes goes through one scrub-and-lint path -- see "Provenance
 hygiene: one scrub path" below -- and that path refuses to write a report
 carrying a host-absolute path, so a run that would leak one fails rather than
@@ -54,204 +54,102 @@ committed file is what a fresh run writes. It supports the fill decision in
 
 ## Results
 
-| Report | Command | Result |
+Each row is one layout and the reports on it. Every DRC report in this table is
+`clean` on klt's curated deck, and every LVS report is `match` with 0 errors.
+
+| Layout | Devices / nets / pins | DRC | Extraction | LVS | `generate.sh` flag |
+|---|---|---|---|---|---|
+| **Macro**, `macro/sram_256x32.gds` | 53,628 / 18,247 / 109 | [DRC](drc-macro.json) | [extract](extract-macro.json) | [LVS](lvs-macro.json) | `--macro` |
+| Bitcell | 6 / 7 / 7 | [DRC](drc-bitcell.json) | [extract](extract-bitcell.json) | [LVS](lvs-bitcell.json) | none (full run) |
+| 64 x 128 array | 49,152 / 16,706 / 322 | [DRC](drc-array-64x128.json) | [extract](extract-array-64x128.json) | [LVS](lvs-array-64x128.json) | `--array64` |
+| 256 x 32 array, not in the macro | 49,152 / 16,706 / 322 | [DRC](drc-array.json) | [extract](extract-array.json) | [LVS](lvs-array.json) | none (full run) |
+| `precharge_slice` | 12 / 14 / 14 | [DRC](drc-column-precharge-slice.json) | [extract](extract-column-precharge-slice.json) | [LVS](lvs-column-precharge-slice.json) | `--column-path` |
+| `io_slice` | 99 / 59 / 26 | [DRC](drc-column-io-slice.json) | [extract](extract-column-io-slice.json) | [LVS](lvs-column-io-slice.json) | `--column-path` |
+| `column_band`, 32 slices side by side | | [DRC](drc-column-band.json) | | | `--column-path` |
+| 64 x 128 array with both column bands, a scratch layout | | [DRC](drc-column-abut.json) | | | `--column-path` |
+| `row_path` | 528 / 279 / 79 | [DRC](drc-row-path.json) | [extract](extract-row-path.json) | [LVS](lvs-row-path.json) | `--row-path` |
+| `sram_ctrl` | 356 / 171 / 34 | [DRC](drc-sram-ctrl.json) | [extract](extract-sram-ctrl.json) | [LVS](lvs-sram-ctrl.json) | `--control` |
+| `col_decode` | 40 / 27 / 15 | [DRC](drc-col-decode.json) | [extract](extract-col-decode.json) | [LVS](lvs-col-decode.json) | `--control` |
+
+- **The macro LVS compares 4,476 devices, not 53,628.** The bitcells are black
+  boxes in it ("The macro LVS pair" below).
+- **The warnings in the LVS reports are disclosures, not mismatches.** They say
+  that the reference was flattened, that pins or nets were anchored, or that a
+  device class is absent on both sides.
+- **The array and macro extractions leave out `devices[]` and `nets[]`**, which
+  are about 18 MB per array.
+- **Each report's `provenance` names the klt build and the hash of its input.**
+  Every DRC and extraction report here matches the committed GDS, except the
+  scratch layout, which is not committed. Three LVS reports hash a scratch
+  extraction instead of the GDS: the bitcell and the two arrays. The LVS reports
+  of `row_path`, `col_decode` and `precharge_slice` name an earlier netlist hash.
+  Only the path comments in those netlists have changed since.
+
+The other reports:
+
+| Report | What it checks | Result |
 |---|---|---|
-| `drc-bitcell.json` | `klt drc --deck gf180mcu layout/bitcell/sram_bitcell_6t.gds` | `status: clean`, 0 violations |
-| `drc-array.json` | `klt drc --deck gf180mcu layout/sram_256x32/sram_256x32_array.gds` | `status: clean`, 0 violations |
-| `extract-bitcell.json` | `klt extract --deck gf180mcu layout/bitcell/sram_bitcell_6t.gds` | 6 devices (4 nfet + 2 pfet), 7 nets |
-| `lvs-bitcell.json` | `klt lvs` vs. `design/netlist/bitcell_6t.spice` | `status: match`, 0 mismatches, 6/6 devices, 7/7 nets |
-| `extract-array.json` | `klt extract --deck gf180mcu layout/sram_256x32/sram_256x32_array.gds` | 49,152 devices (32,768 nfet + 16,384 pfet), 16,706 nets, 322 pins -- `devices[]`/`nets[]` omitted from the committed file (~18 MB unabridged; every other field, including counts and provenance, is kept in full) |
-| `lvs-array.json` | `klt lvs` vs. `design/netlist/sram_256x32_array.spice` (`options.flatten_reference: true`, see below) | `status: match`, 49,152/49,152 devices, 16,706/16,706 nets, 322/322 pins matched -- the sole `mismatches[]` entry is a `severity: warning` `topology.flattened` disclosure, not a defect (see "Array-level LVS" below) |
-| `drc-foundry-bitcell.json` | `klt drc --deck gf180mcu` vs. the foundry's own `gf180mcu_fd_ip_sram__sram64x8m8wm1.gds` | `status: violations`, 2010 violations, all `comp.enclosing.contact.1` -- **expected**, see `sram-rule-survey.md` (issue #8) |
-| `erc-array-supply.json` | `klt erc layout/sram_256x32/sram_256x32_array.gds layout/sram_256x32/erc-supply-spec.json --findings-only --omit-antenna-tables --format json` (pinned klt 0.8.0; `generate.sh --erc`) | `erc_status: clean`, `erc_finding_count: 0` -- declared supplies VDD/VSS each resolve to exactly one electrical island (`matched_islands: 1`), both declared ties (`nwell_tie`, `substrate_tie`) are checked, none skipped, valid machine-readable `{id, reason}` coverage records throughout (no placeholder strings); `status: not_checked` is the antenna half's rollup, not the supply verdict; unabridged ~30 MB full run pinned in [`erc-array-full.manifest.json`](erc-array-full.manifest.json) and historical klt-0.6.0 baseline archived under [`pre-issue-635/`](pre-issue-635/README.md) (see "Item 11" below) |
-| `drc-column-precharge-slice.json`, `drc-column-io-slice.json`, `drc-column-band.json` | `klt drc --deck gf180mcu` on `layout/periphery/column/{precharge_slice,io_slice,column_band}.gds` (issue #205) | `status: clean`, 0 violations each |
-| `drc-column-abut.json` | `klt drc --deck gf180mcu` on the scratch composite `periphery/column/generate.py --abut` builds: the committed 64 x 128 array with `io_band` below and `precharge_band` above (the composite is not committed; `file` says so) | `status: clean`, 0 violations -- the bit-line seam and the first/last slice against the array's edges |
-| `drc-native-column-precharge-slice.json`, `drc-native-column-io-slice.json`, `drc-native-column-abut.json` | `klt drc --engine klayout` with the PDK's native deck (`generate.sh --column-path --native`) | `status: clean`, 0 violations, `coverage_assertion` 640 expected = 640 observed rule categories |
-| [`drc-native-macro.json`](drc-native-macro.json) | `klt drc --engine klayout --deck-file <gf180mcuD>/libs.tech/klayout/tech/drc/gf180mcu.drc` on `layout/macro/sram_256x32.gds`, top cell `sram_256x32`: the pinned tree's own deck, run as it ships, at the pinned `klt 0.8.0` with `klayout 0.30.12` (issue #849; `generate.sh --macro --native`) | `status: violations`, 8 violations, every one a global-density rule (`DCF.1b`, `PL.8`, `M1.4`, `M2.4`, `M3.4`, `M4.4`, `M5.4`, `MT.3`; one marker over the whole macro each) and not one a geometry rule; `coverage_assertion` 771 expected = 771 observed rule categories (the 763 the deck declares on an empty layout + the 8 density rules that fired). All 14 `S.*` SramCore variants run, on empty scope: the macro draws no 108/5 marker. See "The macro against the PDK's native DRC deck" below |
-| [`fill-area-macro.json`](fill-area-macro.json) | `uv run --with klayout==0.30.12 python3 layout/reports/fill_area.py --output layout/reports/fill-area-macro.json` on `layout/macro/sram_256x32.gds`, top cell `sram_256x32`: read-only, no PDK and no `klt`; not a `klt` report, and not written through `commit_report.py` (issue #861; `scripts/ci/test_fill_area.py` re-measures and compares it in CI) | A geometric estimate, not a demonstrated density, for `spec/density-fill-decision.md`. Drawn coverage of the macro per layer the native deck's density rules count: `COMP` 10.63 %, `Poly2` 8.67 %, `Metal1` 21.33 %, `Metal2` 14.39 %, `Metal3` 2.31 %, `Metal4` and `Metal5` 0 %; and the bounding box less the pinned PDK fill scripts' keep-outs, under the same-layer spacing alone (`COMP` 35.89 %, `Poly2` 35.25 %, `Metal1` 37.13 %, `Metal2` 13.73 %, `Metal3` 84.01 %, `Metal4` and `Metal5` 100 % of the box eligible) and under every keep-out of the script (34.74 %, 10.85 %, 11.90 %, 9.81 %, 10.58 %, 84.01 %, 100 %). `provenance.input.content_hash` is the committed GDS's sha256 (`ac091fa9...`); `marker_layers_drawn` is empty. See "Fill area inside the macro footprint" below |
-| `drc-row-path.json`, `extract-row-path.json`, `lvs-row-path.json` | `klt drc --deck gf180mcu`, `klt extract`, and `klt lvs` (inline extraction, `options.flatten_reference: true`) on `layout/periphery/row/row_path.gds` vs. `design/netlist/row_path.spice` (issue #204; `generate.sh --row-path`) | DRC `status: clean`, 0 violations; 528 devices (264 nfet + 264 pfet), 279 nets, 79 pins; LVS `status: match`, 528/528 devices, 279/279 nets, 79/79 pins, `mismatches[]` only the `topology.flattened` disclosure and the "no bjt" note. Strip only -- no physical-fit, parasitic or wordline-RC claim; PDK-native deck not run (not installed on the generating host) |
-| `drc-sram-ctrl.json`, `extract-sram-ctrl.json`, `lvs-sram-ctrl.json`, `drc-col-decode.json`, `extract-col-decode.json`, `lvs-col-decode.json` | `klt drc --deck gf180mcu`, `klt extract`, and `klt lvs` (inline extraction, `options.flatten_reference: true`) on `layout/periphery/control/{sram_ctrl,col_decode}.gds` vs. `design/netlist/{sram_ctrl,col_decode}.spice` (issue #246; `generate.sh --control`) | DRC `status: clean`, 0 violations on both; `sram_ctrl` 356 devices, 171 nets, 35 pins and `col_decode` 40 devices, 27 nets, 15 pins, each LVS `status: match` with everything matched and `mismatches[]` only the `topology.flattened` disclosure and the "no bjt" note. Block level only -- no timing, delay-calibration, parasitic or physical-fit claim; PDK-native deck not run |
-| [`drc-macro.json`](drc-macro.json) | `klt drc --deck gf180mcu --format json layout/macro/sram_256x32.gds` on the assembled macro, hierarchical top cell `sram_256x32` (issue #326; `generate.sh --macro`) | `status: clean`, 0 violations -- 51 rules checked on 11 layers, 77 inapplicable, 744 unmodeled, 4 approximated. Its extract and LVS counterparts are the next row. Last minted 2026-12-22 (issue #869) by the host's development build `klayout-tools 0.10.11.dev116+g72919b52fe22` with `klayout 0.30.14`, not a release, which enumerates the unmodeled rules at native-deck rule granularity; the 2026-11-14 mint under the pinned 0.8.0 read 63 inapplicable and 97 unmodeled. It carries `schema_version: 3` and an object-valued `file` where the older rows carry `schema_version: 1`/`2` and a string |
-| [`extract-macro.json`](extract-macro.json), [`lvs-macro.json`](lvs-macro.json) | `klt extract --deck gf180mcu` on the committed `layout/macro/sram_256x32.gds`; `klt lvs` on that same committed GDS, compared as it is, vs. `design/netlist/sram_256x32.spice` with the bitcell abstracted (`layout.abstract_cells`, its five pins declared through `layout.abstract_cell_pins` from the labelled standalone bitcell), the reference flattened except its pin-only bitcell stub (`options.flatten_reference: ["sram_bitcell_6t"]`), the 109 boundary pins anchored by name and 1,754 net pairs derived inside the compare (`options.derive_net_anchors`; issue #247, #665; `layout/macro/lvs.sh`, `generate.sh --macro`) | extract `status: extracted`, 53,628 devices (34,830 nfet + 18,798 pfet), 18,247 nets, 109 pins, no warnings and no dead metal, `devices[]`/`nets[]` omitted as in `extract-array.json`; LVS `status: match`, 0 errors -- 4,476/4,476 peripheral devices, 1,863/1,863 nets, 109/109 pins and the five connections of every one of the 8,192 bitcell instances, `mismatches[]` only the "no bjt on either side" note and three `severity: warning` disclosures (`topology.flattened`, `topology.top_level_pins_anchored`, `topology.net_anchors_derived`). `environment.layout_sha256` and `provenance.input.content_hash` are the committed GDS's own (`ac091fa9...`). Minted with the released klt `0.10.1` pinned in `layout/macro/klt-version`, not the `0.8.0` pin -- see "The macro LVS pair" below |
-| [`erc-macro-supply.json`](erc-macro-supply.json) | `klt erc layout/macro/sram_256x32.gds layout/macro/erc-supply-spec.json --findings-only --omit-antenna-tables --format json` on the assembled macro (issue #946; pinned klt 0.8.0, `klayout 0.30.14`; `generate.sh --macro-erc`, and `--macro` ends with it) | `erc_status: clean`, `erc_finding_count: 0` -- declared supplies VDD/VSS each resolve to exactly one labelled island (`matched_islands: 1`), and all four declared ties (`nwell_tie`, `substrate_tie`, `substrate_rows`, `substrate_periphery`) are checked, none skipped; `status: not_checked` is the antenna half's rollup, not the supply verdict. `provenance.input.content_hash` is the committed macro GDS's own (`ac091fa9...`). Since #946 T1 item 11 cites this report beside `lvs-macro.json` (see "Item 11" below) |
-| [`drc-array-64x128.json`](drc-array-64x128.json), [`extract-array-64x128.json`](extract-array-64x128.json), [`lvs-array-64x128.json`](lvs-array-64x128.json) | `klt drc --deck gf180mcu`, `klt extract` and `klt lvs` (scratch extract, `options.flatten_reference: true`) on `layout/sram_64x128/sram_64x128_array.gds` vs. `design/netlist/sram_64x128_array.spice` -- the 4:1 array the macro floorplan is built on (issue #327; `generate.sh --array64`, under the pinned `klt 0.8.0` with `klayout 0.30.12`) | DRC `status: clean`, 0 violations; extract `status: extracted`, 49,152 devices (32,768 nfet + 16,384 pfet), 16,706 nets, 322 pins, `devices[]`/`nets[]` omitted as in `extract-array.json`; LVS `status: match`, 49,152/49,152 devices, 16,706/16,706 nets, 322/322 pins, `mismatches[]` only the `severity: warning` `topology.flattened` disclosure. The LVS layout input is a scratch extract that does not bind the committed GDS -- see "The 64 x 128 array trio" below |
-| `extract-column-precharge-slice.json`, `extract-column-io-slice.json` | `klt extract --deck gf180mcu` on the slices | 12 devices (pfet), 14 nets, 14 pins; 99 devices (50 nfet + 49 pfet), 59 nets, 26 pins |
-| `lvs-column-precharge-slice.json`, `lvs-column-io-slice.json` | `klt lvs` (inline `layout.file` + `deck`, `options.flatten_reference: true`) vs. `design/netlist/{precharge,io}_slice.spice` | `status: match`; 12/12 and 99/99 devices, 14/14 and 59/59 nets, 14/14 and 26/26 pins. `mismatches[]` holds only `severity: warning` entries: the `topology.flattened` disclosure and "device class absent on both sides" notes -- no `net.supply_fragmented` |
-
-`drc-foundry-bitcell.json` is generated and maintained separately from the
-reports above -- it checks the *foundry's* macro, not this repo's own
-layout, so it is not part of `generate.sh`'s regeneration loop (nothing in
-`design/`/`layout/` changing would ever change it). See
-[`sram-rule-survey.md`](sram-rule-survey.md) (issue #8) for the full survey
-of gf180mcu's `SramCore` (108/5) marker-scoped rule allowances this result
-is evidence for, and the separate native-engine (`klt drc --engine klayout`)
-investigation.
-
-Every report's own `provenance` block records `klt_version`, the deck's
-`content_hash`, and (for DRC/extract) the input GDS's `content_hash` --
-together with this table's git revision, that is what "fresh" means for
-these reports: re-run `generate.sh` at a later commit and diff the
-`content_hash`/`netlist_sha256` fields against the committed ones to detect
-staleness, exactly as `sim/README.md`'s corner records use `netlist_sha256`
-for the same purpose.
+| [`erc-macro-supply.json`](erc-macro-supply.json) | Macro supplies, for T1 item 11 | `erc_status: clean` ("Item 11" below) |
+| [`erc-array-supply.json`](erc-array-supply.json) | 256 x 32 array supplies | `erc_status: clean` ("Item 11" below) |
+| [`drc-native-macro.json`](drc-native-macro.json) | Macro on the PDK's own deck | 8 violations, all die-level density minimums ("The macro against the PDK's native DRC deck" below) |
+| [`drc-native-column-precharge-slice.json`](drc-native-column-precharge-slice.json) | `precharge_slice` on an earlier PDK revision's deck | `clean` |
+| [`drc-native-column-io-slice.json`](drc-native-column-io-slice.json), [`drc-native-column-abut.json`](drc-native-column-abut.json) | `io_slice` and the scratch layout on that earlier deck | `clean`, but **on the layout before #869** ("Freshness note" below). `drc-native-macro.json` covers the current slices as placed in the macro |
+| [`drc-foundry-bitcell.json`](drc-foundry-bitcell.json) | The foundry's 64 x 8 SRAM macro on klt's curated deck | 2,010 violations, none a real defect ([`sram-rule-survey.md`](sram-rule-survey.md), "B.1"). `generate.sh` does not produce it |
+| [`fill-area-macro.json`](fill-area-macro.json) | Room for dummy fill in the macro | An estimate, not a DRC result ("Fill area inside the macro footprint" below) |
 
 ## Item 3 (DRC clean): what this does and does not cover
 
-"DRC clean" in the `drc-*.json` reports here, the `drc-native-*.json` ones
-apart, means clean against `klt`'s own curated deck
-(`klt drc --deck gf180mcu`, the `--engine curated` default), not against the
-foundry's DRC deck. Each of those reports states what its run checked in its
-`coverage` block: `deck_scope` and `rules_skipped` in every report, and in the
-newer ones `unmodeled_rules`, which names the rules the curated deck does not
-model (744 in `drc-macro.json`, the DRM's `SramCore`-marker rules among them;
-`layout/README.md` "What this does and does not prove"). The runs against the
-PDK's own deck (`klt drc --engine klayout`) are the `drc-native-*.json`
-reports: the two column slices, their abutted composite and the assembled
-macro (next section). The bitcell and the 256 x 32 array were run against it
-by hand, with no committed report
-([`sram-rule-survey.md`](sram-rule-survey.md), "B.4").
+"DRC clean" in the `drc-*.json` reports means clean against klt's own curated
+deck, not the foundry's. On the macro, that deck checked 51 rules, found 77
+inapplicable, approximated 4 and named 744 it does not model, the
+`SramCore`-marker rules among them. Each report's `coverage` block has its own
+list. Older klt builds grouped the unmodeled rules, so their counts are lower
+(97 in klt 0.8.0).
+
+The `drc-native-*.json` reports use the PDK's own deck instead. The bitcell and
+the 256 x 32 array were also run on it by hand, with no committed report
+([`sram-rule-survey.md`](sram-rule-survey.md), "B.2" and "B.4").
 
 ## The macro against the PDK's native DRC deck (issue #849)
 
-[`drc-native-macro.json`](drc-native-macro.json) is the assembled macro
-checked with gf180mcu's own KLayout deck instead of klt's curated one. On
-the same bytes, klt `0.10.11.dev116+g72919b52fe22` with KLayout `0.30.14`
-reported the curated result as `clean` in [`drc-macro.json`](drc-macro.json).
-It checked 51 rules, classified 77 as inapplicable and left 744 unmodeled.
-The native report is the first native-deck evidence for the row, control and
-array boundaries of the assembled layout (the earlier native runs covered
-the bitcell, the arrays and the column slices). Regenerate it with
-`./layout/reports/generate.sh --macro --native`: the `--macro` block, then
-about 40 s more.
+[`drc-native-macro.json`](drc-native-macro.json) checks the committed macro with
+gf180mcu's own KLayout deck at the PDK pin. **No geometry rule reports anything.**
+It has 8 violations, each a density minimum meant for a whole die (`DCF.1b`,
+`PL.8`, `M1.4` to `M5.4`, `MT.3`), because the macro ships without fill. The
+deck's log measures 10.63 % COMP, 8.67 % Poly2, 21.33 % Metal1, 14.40 % Metal2,
+2.30 % Metal3, and no Metal4 or Metal5.
+[`spec/density-fill-decision.md`](../../spec/density-fill-decision.md) gives each
+minimum and leaves density to the chip integrator.
 
-**The deck.** The pinned gf180mcuD install (`sim/lib/pdk_pin.txt`,
-`f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`, resolved by
-`sim/lib/pdk_env.sh`) ships its deck as a runnable script,
-`libs.tech/klayout/tech/drc/gf180mcu.drc`, which `require_relative`s five
-Ruby files beside it and `load`s the 41 rule decks under `rule_decks/`.
-That tree has no `run_drc.py`. The `--column-path --native` reports above
-were minted from the earlier `c6d73a35` tree, whose fragments
-`run_drc.py --macro_gen` had to assemble into a `main.drc`, and that block
-stops at its `run_drc.py` check under the pin. This block runs the pinned
-deck as it ships, through `klt drc --engine klayout` at the T1 pin
-(`klayout-tools==0.8.0`, `klayout==0.30.12`), so the report carries
-`klt_version: 0.8.0`, `klayout_version: 0.30.12` and
-`klayout_version_mismatch: false`.
+- **Rules run.** All 771 categories the deck declares for this macro: 763 that it
+  declares on an empty layout, and the 8 density rules, which it declares only
+  when they fail. `generate.sh` refuses any other count. Derive
+  `NATIVE_MACRO_RULE_CATEGORIES` again when the PDK pin moves or a density rule
+  starts or stops failing.
+- **SRAM rules.** The deck's 14 `S.*` variants apply only under the `SramCore`
+  (108/5) marker. The macro draws none, so every rule applies at its normal
+  threshold. `generate.sh` stops if the marker appears.
+- **The deck hashes are partial.** They cover `gf180mcu.drc` and the five files it
+  requires, not the 41 rule decks it loads by directory. Only the PDK revision in
+  the report's `deck` field pins those
+  ([klayout-tools#10169](https://github.com/2AMLogic/klayout-tools/issues/10169)).
+- **Not claimed:** anything about a filled macro or a finished chip.
 
-Two hashes in `provenance.deck` pin less of the deck than they appear to.
-`content_hash` is `gf180mcu.drc` alone, and `tree.content_hash`
-(`file_count: 6`) adds only the five `require_relative` files: klt does not
-follow computed include paths, and `Dir[File.join(__dir__, 'rule_decks',
-'*.{rb}')]` is one, so an edit to any rule deck is not drift
-`klt drc --check` can see
-([klayout-tools#10169](https://github.com/2AMLogic/klayout-tools/issues/10169);
-klt's `docs/cli/drc.md`, "Deck tree identity"). The 41 rule
-decks are pinned only through the PDK revision the report's `deck` field
-names, which `pdk_env.sh` enforces at generation.
+`./layout/reports/generate.sh --macro --native` regenerates it, about 40 s after
+the `--macro` run. To check its hashes without running the deck:
 
-**Configuration** (`provenance.deck.options`): `topcell=sram_256x32`,
-`variant=gf180mcuD` with its stack spelled out as the column flow's four
-switches (`metal_top=11K`, `metal_level=5LM`, `mim_option=B`), `decks=all`,
-`run_mode=deep`, `threads=2`. Three points a reader needs:
+```bash
+source sim/lib/pdk_env.sh
+uvx --from klayout-tools==0.10.1 --with klayout==0.30.12 klt drc --check \
+    layout/reports/drc-native-macro.json --engine klayout \
+    --deck-file "$GF180_VARIANT_DIR/libs.tech/klayout/tech/drc/gf180mcu.drc"
+```
 
-- **What runs.** `decks=all` is the deck's own default and selects every
-  rule group (the cross-check run's `native_deck.deck_selection`: 177
-  selected, 177 started, none unreached). The column flow's `feol=true
-  beol=true offgrid=true` have no counterpart in this deck, and neither has
-  its `connectivity=false`: here the deck builds connectivity itself
-  because selected decks need it, so the connectivity-dependent rules that
-  flow left out run in this one.
-- **SramCore.** `decks=all` includes the `sram_3p3` and `sram_5p0` decks, so
-  all 14 `S.*` rule variants execute and are declared. They scope to the
-  `SramCore` (108/5) marker, and the macro draws none (`klt layers` lists
-  13 layers; the deck log reads `sramcore has 0 polygons`), so they check
-  empty geometry and every rule applies at its generic threshold -- the
-  statement `sram-rule-survey.md` Part A makes for the bitcell. Regeneration
-  checks the selected top cell and its descendants for geometry on 108/5.
-  If it finds a marker, it stops before writing the native report so the
-  SRAM rule scope can be reassessed.
-- **The input.** The deck takes its top cell from its own `topcell` switch
-  rather than from klt's `--top`, so klt hashes the committed file:
-  `provenance.input.content_hash` is `sha256:ac091fa9...`, the
-  `layout/macro/sram_256x32.gds` digest that `drc-macro.json` and
-  `extract-macro.json` record.
+All three lines should read `[OK]`. The pinned 0.8.0 reports the deck as drifted
+here, because it ignores `--deck-file`.
 
-**Coverage assertion.** `coverage_assertion` reads 771 expected = 771
-observed, `coverage.known` is `true`, and `rules_checked` lists all 771.
-The expected count is derived, not copied from the run:
-
-- 763 is what the deck declares on an **empty layout**. `klt drc
-  --list-rule-categories` runs it with the same switches (`topcell`
-  excepted: an empty layout has no cell to select) against a
-  tool-generated empty layout, so the list is every rule whose declaration
-  does not depend on measured geometry. The macro run declares all 763.
-  The listing was taken with klt `0.10.10.dev239`; the pinned 0.8.0
-  predates the flag.
-- 8 are the deck's global-density rules (`rule_decks/density.rb`), each
-  declared only when the density it measures is out of bounds. `DCF.1d`
-  (COMP above 70 %) is the ninth such rule at this stack and did not fire.
-
-The 640 of the column reports is the earlier deck's count and does not
-carry over. `NATIVE_MACRO_RULE_CATEGORIES` in `generate.sh` is this 771. It
-is tied to the deck revision and to the macro's densities: a run that
-declares anything else fails instead of writing a report, so re-derive it
-when the PDK pin moves or a density rule starts or stops firing.
-
-**Verdict: `status: violations`, 8 violations, all of them density.** No
-rule that checks geometry reports anything on the assembled macro -- not
-the FEOL or BEOL width, space, enclosure and off-grid rules, not the
-antenna, latch-up or guard-ring rules, not the `S.*` variants. The 8
-findings are one marker each over the whole macro (`(0, -252.525)` to
-`(676.530, 359.100)` um, cell `sram_256x32`):
-
-| Rule | Requires | Measured on the macro |
-|---|---|---|
-| `DCF.1b` | COMP + dummy COMP >= 25 % | 10.63 % |
-| `PL.8` | Poly2 >= 14 % | 8.67 % |
-| `M1.4` | Metal1 > 30 % | 21.33 % |
-| `M2.4` | Metal2 > 30 % | 14.40 % |
-| `M3.4` | Metal3 > 30 % | 2.30 % |
-| `M4.4` | Metal4 > 30 % | 0 % (not drawn) |
-| `M5.4` | Metal5 > 30 % | 0 % (not drawn) |
-| `MT.3` | MetalTop > 30 % | 0 % (not drawn) |
-
-The percentages are the deck's own log lines (`COMP ratio: ...`) of the
-cross-check run below, kept with `--keep-deck-artifacts`. These are the
-DRM's die-level density minimums; each rule text refers to the dummy-fill
-guidelines, and the macro carries no fill. The report records them as the
-deck reports them. Their disposition is decided: global density closure
-belongs to chip integration, and the macro ships without fill.
-[`spec/density-fill-decision.md`](../../spec/density-fill-decision.md)
-records the decision, what it obliges of an integrator and the fill area
-available inside the macro ("Fill area inside the macro footprint" below;
-[#861](https://github.com/2AMLogic/gf180-sram/issues/861)).
-
-**Cross-checks** (klt `0.10.11.dev33+gcaa7195755de`, standalone KLayout
-0.30.12, the same switches; re-run on the GDS with the issue #867 side margins):
-
-- A fresh run declared the same 771 categories and reported the same 8
-  rules and counts. `klt drc --check --rerun` against the committed report
-  differs only in `deck` and `_note`, the two fields the commit path sets,
-  and in the `native_deck` block that build adds to its schema.
-- `klt drc --check` re-hashes the input and the deck and answers `match`
-  on `provenance.input.content_hash`, `provenance.deck.content_hash` and
-  `provenance.deck.tree.content_hash`:
-
-  ```bash
-  source sim/lib/pdk_env.sh
-  klt drc --check layout/reports/drc-native-macro.json --engine klayout \
-      --deck-file "$GF180_VARIANT_DIR/libs.tech/klayout/tech/drc/gf180mcu.drc"
-  ```
-
-  The pinned 0.8.0 reads the deck path from the report's `deck` field and
-  cannot re-hash it once that field is prose, so this check needs a klt
-  that honors `--deck-file` under `--check`.
-
-Not claimed by this report: that the macro meets the PDK's density rules;
-that the deck checks every rule the DRM documents (the 771 are what the
-PDK's deck declares, no more); anything about a filled or chip-level
-integration of the block. How the eight findings are carried is the decision
-record's to say, not this report's.
+`--column-path --native` does not run at the current PDK pin, which has no
+`run_drc.py` ([#1430](https://github.com/2AMLogic/gf180-sram/issues/1430)).
 
 ## Fill area inside the macro footprint (issue #861)
 
