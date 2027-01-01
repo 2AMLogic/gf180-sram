@@ -50,7 +50,7 @@ def summarize(row, *, nominal=False):
     for key, case in row["cases"].items():
         result = {"status": case["status"], "why": case["why"], "floor": case["floor"]}
         if case["status"] == wm.PASS:
-            result["headroom_mv"] = int(case["headroom"] // wm.MILLIVOLT)
+            result["headroom_mv"] = wm.published_mv(case["headroom"])
         cases[key] = result
     # The nominal row grades the macro and observers together. An isolated
     # cell draw can enter the yield denominator only with a qualified drive.

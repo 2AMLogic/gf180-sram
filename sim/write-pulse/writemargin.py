@@ -266,9 +266,14 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR) -> list[Path]:
     return written
 
 
+def published_mv(headroom: Fraction) -> int:
+    """A passing lower bound at publication precision: whole millivolts, rounded down."""
+    return int(headroom // MILLIVOLT)
+
+
 def published(headroom: Fraction) -> str:
     """Format a passing lower bound in volts, rounded down to whole millivolts."""
-    volts, millivolts = divmod(int(headroom // MILLIVOLT), 1000)
+    volts, millivolts = divmod(published_mv(headroom), 1000)
     return f"{volts}.{millivolts:03d}"
 
 
