@@ -903,6 +903,41 @@ class Antenna(unittest.TestCase):
         with self.assertRaisesRegex(antenna.AntennaError, "on no drawn metal of a net: \\[\\'A\\[0\\]\\'\\]"):
             antenna.measure(antenna._read(self.gds), top=TOP)
 
+    def test_a_label_over_a_via_with_no_metal_is_refused(self):
+        # Via1 on Metal1, no Metal2 over it: probe_net() finds a net there.
+        boxes = {(34, 0): [(0, 0, 1000, 1000)], (35, 0): [(400, 400, 600, 600)]}
+        write_gds(self.gds, boxes=boxes, labels={(36, 10): [("PIN", 500, 500)]})
+        layout = antenna._read(self.gds)
+        with self.assertRaisesRegex(antenna.AntennaError, r"on no drawn metal of a net: \['PIN'\]"):
+            antenna.measure(layout, top=TOP)
+        write_gds(self.gds, boxes={**boxes, (36, 0): [(0, 0, 1000, 1000)]}, labels={(36, 10): [("PIN", 500, 500)]})
+        self.assertEqual(antenna.measure(antenna._read(self.gds), top=TOP)["PIN"]["metal"]["Metal1"]["area"], 1.0)
+
+    def test_a_label_touching_two_polygons_is_refused(self):
+        # Two Metal2 boxes 2 dbu apart with the label between them; Metal1
+        # and Via1 put both on one net in the second layout.
+        apart = {(36, 0): [(0, 0, 1000, 1000), (1002, 0, 2000, 1000)]}
+        joined = {**apart, (34, 0): [(0, 0, 2000, 1000)], (35, 0): [(400, 400, 600, 600), (1400, 400, 1600, 600)]}
+        for boxes in (apart, joined):
+            with self.subTest(layers=sorted(boxes)):
+                write_gds(self.gds, boxes=boxes, labels={(36, 10): [("PIN", 1001, 500)]})
+                with self.assertRaisesRegex(antenna.AntennaError, "label PIN touches 2 Metal2 polygons"):
+                    antenna.measure(antenna._read(self.gds), top=TOP)
+
+    def test_a_via_of_another_net_beside_the_label_is_never_measured(self):
+        # Metal2 touches the probe at one corner. A Via1 with no Metal2 over
+        # it, on another net, touches the opposite corner, and klayout
+        # 0.30.14's probe_net() answers with the via's net.
+        boxes = {(36, 0): [(0, 0, 1000, 1000)], (34, 0): [(-1000, -1000, -2, -2)], (35, 0): [(-200, -200, -2, -2)]}
+        write_gds(self.gds, boxes=boxes, labels={(36, 10): [("PIN", -1, -1)]})
+        try:
+            areas = antenna.measure(antenna._read(self.gds), top=TOP)
+        except antenna.AntennaError as exc:
+            self.assertEqual(str(exc), "label PIN: the net probed there is not the one of the Metal2 polygon under it")
+        else:  # a probe_net() that answers with the Metal2's net is right as well
+            self.assertEqual(areas["PIN"]["metal"]["Metal2"], {"area": 1.0, "side": 2.16})
+            self.assertEqual(areas["PIN"]["metal"]["Metal1"], {"area": 0.0, "side": 0.0})
+
 
 @unittest.skipUnless(HAS_KLAYOUT, "klayout not installed")
 class MacroPlacement(unittest.TestCase):
