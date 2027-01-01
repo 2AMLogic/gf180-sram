@@ -3424,11 +3424,16 @@ class CheckerTest(GeneratedViews):
         """`validate_selected` pairs an empty diagnostic list with the PASS line
         built from the one coverage report the checks read: the CLI prints it
         with that report's counts, on the committed records or on a fixture
-        with an omitted corner, with or without `--fresh`, and reads no second
-        copy for them."""
-        for timing, counts in ((TIMING, (27, 0)), (self.single_omission(), (26, 1))):
+        with an omitted corner, and reads no second copy for them. The 27
+        shipped corners are this test's own copy of the class baseline; only
+        the fixture is generated here. The line's `--fresh` suffix is checked
+        in `GeneratorTest.test_fresh_mode_reads_each_delivered_file_once`."""
+        omitted = self.single_omission()
+        for timing, out, counts in (
+            (TIMING, self.out, (27, 0)),
+            (omitted, self.gen(omitted, name="summary-26"), (26, 1)),
+        ):
             with self.subTest(timing.name):
-                out = self.gen(timing, name=f"summary-{counts[0]}")
                 self.assertEqual(
                     validate(out, timing, PULSE),
                     ([], PASS_LINE.format(*counts).rstrip("\n")),
@@ -3446,13 +3451,6 @@ class CheckerTest(GeneratedViews):
                 self.assertEqual(
                     (rc, said, len(reads)), (0, PASS_LINE.format(*counts), 1)
                 )
-        out = self.gen(name="summary-fresh")
-        with coverage_reads(out) as reads:
-            rc, said = cli(cl, "--out-dir", out, "--fresh")
-        self.assertEqual(
-            (rc, said, len(reads)),
-            (0, PASS_LINE.format(27, 0).rstrip("\n") + FRESH, 1),
-        )
 
     def test_no_pass_line_beside_a_diagnostic(self):
         """A failed check and every early return pair their diagnostics with
@@ -3461,10 +3459,11 @@ class CheckerTest(GeneratedViews):
         kept = report.read_text()
         self.assertEqual(self.text.count(TT_CELL_RISE), 1)
         lib.write_text(self.text.replace(TT_CELL_RISE, TT_CELL_RISE_EDITED))
-        self.assertEqual(
-            validate(self.out, TIMING, PULSE),
-            (diagnostics(self.out, TIMING, PULSE), None),
+        error = (
+            "sram_256x32__tt_025C_3v30.lib (tt_25c_3.30v): cell_rise of Q rising_edge "
+            f"('!CEN & GWEN') reads [{', '.join(TT_RISE_EDITED)}], the coverage report says [{', '.join(TT_RISE)}]"
         )
+        self.assertEqual(validate(self.out, TIMING, PULSE), ([error], None))
         with coverage_reads(self.out) as reads:
             rc, said = cli(
                 cl,
@@ -3477,13 +3476,7 @@ class CheckerTest(GeneratedViews):
             )
         self.assertEqual(
             (rc, said, len(reads)),
-            (
-                1,
-                "FAIL: sram_256x32__tt_025C_3v30.lib (tt_25c_3.30v): cell_rise of Q rising_edge "
-                f"('!CEN & GWEN') reads [{', '.join(TT_RISE_EDITED)}], the coverage report says [{', '.join(TT_RISE)}]\n"
-                "FAIL: 1 Liberty view check(s) failed\n",
-                1,
-            ),
+            (1, f"FAIL: {error}\nFAIL: 1 Liberty view check(s) failed\n", 1),
         )
         report.write_text("{")
         cases = [validate(self.out, TIMING, PULSE)]
