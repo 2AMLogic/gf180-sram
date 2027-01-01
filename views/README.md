@@ -533,8 +533,11 @@ capture zeros, and a read tells a missed write from a captured one). It was
 measured on the same DUT revision, reduced array,
 `Q` load, input slew and 32-point offset grid as `arc_d`; the generator
 refuses a record that states another DUT revision or reduced array, a
-different exercised transition, a summary that miscounts its table, or a
-missing or duplicated corner. This deck is **not** a condition for shipping
+different exercised transition, a summary that miscounts its table, a
+missing or duplicated corner, or a second section naming the deck beside
+its own, whichever of the two comes first (#2589: the independent check
+keeps the last table under a deck's name, so the two readers would
+otherwise take different tables). This deck is **not** a condition for shipping
 a corner: the views predate it. A shipped corner whose `arc_d_zero` row is a
 clean PASS carries the deck's two tables; any other shipped corner carries
 neither, and its coverage entry lists both under `unmeasured` with the cells
