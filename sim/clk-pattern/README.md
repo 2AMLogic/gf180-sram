@@ -112,6 +112,29 @@ with the decks from `f0e4c5e5`. For the layout-load collection,
 the manifest names the run's base commit `4771ff4c`. The four decks and
 requests as run were first committed with the record in `76a2b8fc`.
 
+The four stored layout-load reports attest the deck bytes of `76a2b8fc`, not
+the current ones. Each report's `environment.netlist_closure` pins its deck
+at the sha256 below, and the bench-local DUT copy at
+`62b5fa1d9a3e0b9cda7b2d41952a10e78a7b3645b853692fd7bdb2fc3ff18e22`.
+
+| Deck as run (`76a2b8fc`) | sha256 in the stored report |
+|---|---|
+| `tb_clkpat_h04_l04_blload.klt.spice` | `8ab623f63bb981745fcd4d00e9a8b5b737a877616bcdc5c52a20ff572bf3bd96` |
+| `tb_clkpat_h06_l04_blload.klt.spice` | `1ab893a3a00fd66fd079c6e5e4eb1401cb36793b38af2a9df090ea6fe30c9e5d` |
+| `tb_clkpat_h08_l04_blload.klt.spice` | `b27896845c703e92425b25009aaf883c8b3ed91c2808d907cf47c1c8e7a2795b` |
+| `tb_clkpat_h08_l06_blload.klt.spice` | `fbadb0f2fc975df7ff295f8380de544cf91ec05f0bbe5fbce7adcd91fd4041ff` |
+
+Two lines of each `_blload` deck have changed since, and no run was
+re-collected for either change:
+
+| Change | What moved in each `_blload` deck |
+|---|---|
+| #1058 (PR #1683) | The `.include` card: `./sram_256x32.noarray.spice` became `../../macro-smoke/testbench/sram_256x32.noarray.spice`. The shared DUT has the same sha256 as the bench-local copy. |
+| #1098 | One banner comment line was added, so the banner names the array-stripped file the deck includes. It used to name `design/netlist/sram_256x32.spice` as the include. No executable card changed. |
+
+The hashes of the current decks are pinned in
+[`../testbenches.signoff.json`](../testbenches.signoff.json).
+
 | Record | Result |
 |---|---|
 | [`records/20261226-022308-4771ff4c.md`](records/20261226-022308-4771ff4c.md) | the four pair variants at the layout-derived bit-line load (issue #1010), 53 corner-runs over 27 corners. With their own pairs, 18 corners PASS and 9 FAIL on word mismatch. The shortest active-cycle `wl_en` pulse per corner ranges from 2.46 to 4.84 ns across those 27 runs, above the 2 ns write-margin pulse. The 8 ns high / 6 ns low run passes at 26 of 27 corners and fails at `ss/2.970V/125C`. The stand-in's pair variants and the `phase` / `idle` shapes have no 27-corner record |

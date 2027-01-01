@@ -14,6 +14,7 @@ fixture result is a measurement. Pinned:
   describes, every sampled op has a probe inside its own high phase, and no
   input transition leaves the low phase before its edge;
 - gen-klt regenerates the committed bodies and requests byte for byte;
+- every body's banner names the file its `.include` card includes (#1098);
 - the grader: PASS / FAIL / OPEN, a repeated corner_id refused (#839) by
   the guard it shares with pulse.py (#1043), and `fold-pairs` reporting a
   corner whose stated pair was not run as MISSING;
@@ -382,6 +383,26 @@ class LayoutLoadTest(unittest.TestCase):
             self.assertTrue(any(l.startswith(f"* wire {wire} fF per bit line to VSS") for l in banner), tag)
             self.assertNotIn("20 fF", "\n".join(banner))
             self.assertTrue(pattern.body(tag).startswith("\n".join(pattern.BANNER) + "\n"), tag)
+
+    def test_every_banner_names_the_file_its_include_card_includes(self):
+        """The banner's DUT sentence names the file of the deck's own
+        `.include` card and what it is of `design/netlist/sram_256x32.spice`,
+        in the same lines at both loads (issue #1098: the layout-load banner
+        named the design netlist itself as the include)."""
+        for load in pattern.LOADS:
+            for tag in pattern.tags(load):
+                banner, cards = pattern.body(tag, load).split("\n.include ", 1)
+                included = Path(cards.splitlines()[0].strip("'")).name
+                lines = banner.splitlines()
+                self.assertIn(pattern.BANNER_DUT[0], lines, (tag, load))
+                at = lines.index(pattern.BANNER_DUT[0])
+                self.assertEqual(lines[at : at + len(pattern.BANNER_DUT)], pattern.BANNER_DUT, (tag, load))
+                self.assertTrue(lines[at - 1].endswith(" The DUT include is"), (tag, load))
+                self.assertEqual(
+                    " ".join(line[2:] for line in pattern.BANNER_DUT).split(" Functional only;")[0],
+                    f"{included}, the array-stripped copy of design/netlist/sram_256x32.spice.",
+                    (tag, load),
+                )
 
     def test_fixed_load_does_not_open_the_layout_file(self):
         with patch.object(Path, "open", autospec=True, side_effect=Path.open) as opened:
