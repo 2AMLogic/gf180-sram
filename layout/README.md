@@ -636,7 +636,7 @@ too -- see "Control block and column decoder" and "The macro".
   fires 256 `erc.missing_tie`, so the tie check can fail on this layout.
   The citation is compound: the ERC report plus item 4's `lvs-array.json`
   (`match`, `VDD`/`VSS` paired in `net_correspondence`), cited alongside it
-  rather than in place of a tie check. Full field-by-field reading:
+  rather than in place of a tie check. Result, limits and controls:
   `layout/reports/README.md` § "Item 11". That is the array core's reading,
   which T1 item 11 cited until issue #946; since then the item cites the
   macro's own supply ERC, `reports/erc-macro-supply.json`, beside
