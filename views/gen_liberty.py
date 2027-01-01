@@ -150,6 +150,7 @@ exercises fails this generator instead of writing the wrong polarity.
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import os
 import re
@@ -1270,14 +1271,15 @@ def unmeasured_tables(reason: str | None) -> list[dict]:
     ]
 
 
-def header_lines(
+def header_paragraphs(
     entry: dict,
     characterization: dict,
     sources: dict,
     load: tuple[str, bool],
 ) -> list[str]:
-    """The leading comment block: where every number comes from, under what
-    conditions it was measured, what is and is not written, and how to use it.
+    """Unwrapped paragraphs for the leading comment. They describe where
+    every number comes from, the measurement conditions, what the file
+    includes and omits, and how to use it.
     `entry` is the shipped coverage entry the file is written from: its
     `corner_id`, `liberty_corner`, `nom_voltage_v` and `logic_library_partner`
     name the corner here by the fields the filename and the library group are
@@ -1353,7 +1355,7 @@ def header_lines(
         f"{citations['d_zero_record']} are not a clean measurement at this corner and are listed as unmeasured in the "
         "coverage report"
     )
-    paragraphs = [
+    return [
         f"Liberty timing view: {MACRO}, corner {entry['liberty_corner']} (gf180-sram issue #200). "
         f"sim/ corner id {entry['corner_id']}, supply {vdd} V. "
         f"Logic-library partner: {entry['logic_library_partner']}.",
@@ -1402,12 +1404,6 @@ def header_lines(
         f"(read) or 0 GWEN (write) resolves them. {d_use}; a GWEN rise is checked against the read bracket "
         "and a GWEN fall against the write bracket.",
     ]
-    out: list[str] = []
-    for paragraph in paragraphs:
-        out += textwrap.wrap(
-            paragraph, width=76, break_long_words=False, break_on_hyphens=False
-        ) + [""]
-    return out[:-1]
 
 
 def render_timing(pin: str, timing_type: str, when: str | None, groups: list[dict]) -> list[str]:
@@ -1441,25 +1437,24 @@ def render_liberty(
     coverage: dict,
     widths: dict[str, int],
     load: tuple[str, bool],
+    wrap: Callable[[str], str],
 ) -> str:
     """The Liberty text of one shipped coverage entry: the library and its
     operating conditions are named by the entry's `liberty_corner` at the
     entry's own `nom_temperature_c` and `nom_voltage_v`, the tables are its
-    `tables`, and the header is :func:`header_lines` of the same entry, so
-    the file states the corner its coverage entry does (#1078). The report
+    `tables`, and `wrap` formats the header paragraphs for that same entry,
+    so the file states the corner its coverage entry does (#1078). The report
     supplies the shared cell area, circuit provenance and source citations."""
     corner = entry["liberty_corner"]
     temp, vdd = entry["nom_temperature_c"], entry["nom_voltage_v"]
     tables = entry["tables"]
-    out = (
-        ["/*"]
-        + [
-            f" * {line}" if line else " *"
-            for line in header_lines(entry, coverage["characterization"], coverage["sources"], load)
-        ]
-        + [" */"]
+    paragraphs = header_paragraphs(
+        entry, coverage["characterization"], coverage["sources"], load
     )
-    out += [
+    out = [
+        "/*",
+        "\n *\n".join(map(wrap, paragraphs)),
+        " */",
         f"library ({MACRO}__{corner}) {{",
         "  delay_model : table_lookup;",
         '  time_unit : "1ns";',
@@ -1700,10 +1695,20 @@ def generate_views(
     load = pulse_load(records["pulse_record"], pulse_data)
     lib_dir = out_dir / LIB_SUBDIR
     lib_dir.mkdir(parents=True, exist_ok=True)
+    # Share formatting only for identical paragraphs in this generation.
+    prefix = " * "
+    wrapper = textwrap.TextWrapper(
+        width=76 + len(prefix),
+        initial_indent=prefix,
+        subsequent_indent=prefix,
+        break_long_words=False,
+        break_on_hyphens=False,
+    )
+    wrap = functools.cache(wrapper.fill)
     written = []
     for entry in coverage["shipped"]:
         path = out_dir / entry["file"]
-        path.write_text(render_liberty(entry, coverage, widths, load))
+        path.write_text(render_liberty(entry, coverage, widths, load, wrap))
         written.append(path)
     for stale in lib_dir.glob(f"{MACRO}__*.lib"):
         if stale not in written:
