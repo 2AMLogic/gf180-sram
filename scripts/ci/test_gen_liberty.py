@@ -1909,41 +1909,71 @@ class GeneratorTest(Scratch):
                 self.assertFalse((out / gl.LIB_SUBDIR / f"sram_256x32__{gl.liberty_corner(cid)}.lib").exists())
                 self.assertEqual(diagnostics(out, TIMING, PULSE, slew=mutated), [])
 
-    def test_short_paired_counts_omit_the_corner_even_if_its_verdict_is_pass(self):
+    def test_short_edge_counts_omit_the_corner_even_if_its_verdict_is_pass(self):
+        """A `Q` row whose count is equal but short -- `159/159`, `0/0` --
+        is not a clean PASS in either record: the delay decks time the same
+        five reads of 32 bits as the transition decks, so `arcs timed` is
+        held to `160/160` as `edges paired` is. At both loads the corner is
+        omitted with its count, the checker passes that omission, and on the
+        committed views, where the corner ships, it fails on its own reading
+        of the row."""
         cid = "ss_25c_3.30v"
-        deck = "clkq_slew_c20"
-        text = deck_line(SLEW, deck, cid)
-        for count in ("159/159", "0/0"):
-            with self.subTest(count=count):
-                mutated = self.rewritten(SLEW, [(text, text.replace("160/160", count))])
-                out = self.gen(slew=mutated)
-                report = coverage(out)
-                self.assertEqual((report["shipped_count"], report["omitted_count"]), (26, 1))
-                omitted, = report["omitted"]
-                self.assertEqual(omitted["corner_id"], cid)
-                self.assertEqual(omitted["missing"], {deck: f"edges paired {count}"})
-                self.assertEqual(diagnostics(out, TIMING, PULSE, slew=mutated), [])
-                errors = diagnostics(ROOT / "views", TIMING, PULSE, slew=mutated)
-                self.assertTrue(any(f"{cid}: shipped although its {deck} row is not a clean PASS" in e for e in errors), errors)
-
-    def test_malformed_transition_spans_omit_the_corner(self):
-        cid = "tt_25c_3.30v"
-        for deck in gl.SLEW_DECKS:
-            row = deck_cells(SLEW, deck, cid)
-            text = row_text(row)
-            for column in (2, 3):
-                for malformed in ("0.577..0.277", "0.577..0.677 / 0.177..0.277"):
-                    with self.subTest(deck=deck, column=column, malformed=malformed):
-                        cells = row.copy()
-                        cells[column] = malformed
-                        mutated = self.rewritten(SLEW, [(text, row_text(cells))])
-                        out = self.gen(slew=mutated)
+        for record, decks, role, title in (
+            (SLEW, gl.SLEW_DECKS, "slew", "edges paired"),
+            (TIMING, tuple(gl.CLKQ_LOAD_PF), "timing", "arcs timed"),
+        ):
+            for deck in decks:
+                text = deck_line(record, deck, cid)
+                for count in ("159/159", "0/0"):
+                    with self.subTest(deck=deck, count=count):
+                        mutated = self.rewritten(record, [(text, text.replace("160/160", count))])
+                        out = self.gen(**{role: mutated})
                         report = coverage(out)
                         self.assertEqual((report["shipped_count"], report["omitted_count"]), (26, 1))
                         omitted, = report["omitted"]
                         self.assertEqual(omitted["corner_id"], cid)
-                        self.assertEqual(omitted["missing"], {deck: f"{gl.SLEW_HEAD[column]} {malformed}"})
-                        self.assertEqual(diagnostics(out, TIMING, PULSE, slew=mutated), [])
+                        self.assertEqual(omitted["missing"], {deck: f"{title} {count}"})
+                        self.assertEqual(validate(out, **{role: mutated})[0], [])
+                        errors = validate(ROOT / "views", **{role: mutated})[0]
+                        self.assertTrue(any(f"{cid}: shipped although its {deck} row is not a clean PASS" in e for e in errors), errors)
+
+    def test_malformed_q_spans_omit_the_corner(self):
+        """A `Q` cell that is not an ordered span keeps its corner from
+        shipping, with the cell behind its column title: a transition's whose
+        minimum is above its maximum or that carries two spans, and a
+        delay's whose minimum is above its maximum in either of the spans it
+        may state. At both loads the checker passes the omission and, on the
+        committed views where the corner ships, fails the row as not clean."""
+        cid = "tt_25c_3.30v"
+        for record, decks, head, role in (
+            (SLEW, gl.SLEW_DECKS, gl.SLEW_HEAD, "slew"),
+            (TIMING, tuple(gl.CLKQ_LOAD_PF), gl.CLKQ_HEAD, "timing"),
+        ):
+            for deck in decks:
+                row = deck_cells(record, deck, cid)
+                text = row_text(row)
+                for column in (RISE, FALL):
+                    cell = row[column]
+                    hi = cell.rsplit("..", 1)[1]
+                    inverted = f"{hi}..0.001"
+                    for malformed in (
+                        ("0.577..0.277", "0.577..0.677 / 0.177..0.277")
+                        if record is SLEW
+                        else (inverted, f"{inverted} / {cell}", f"{cell} / {inverted}")
+                    ):
+                        with self.subTest(deck=deck, column=column, malformed=malformed):
+                            cells = row.copy()
+                            cells[column] = malformed
+                            mutated = self.rewritten(record, [(text, row_text(cells))])
+                            out = self.gen(**{role: mutated})
+                            report = coverage(out)
+                            self.assertEqual((report["shipped_count"], report["omitted_count"]), (26, 1))
+                            omitted, = report["omitted"]
+                            self.assertEqual(omitted["corner_id"], cid)
+                            self.assertEqual(omitted["missing"], {deck: f"{head[column]} {malformed}"})
+                            self.assertEqual(validate(out, **{role: mutated})[0], [])
+                            errors = validate(ROOT / "views", **{role: mutated})[0]
+                            self.assertTrue(any(f"{cid}: shipped although its {deck} row is not a clean PASS" in e for e in errors), errors)
 
     def test_a_transition_record_of_another_circuit_fails_the_run(self):
         """The transitions are written onto the delay arc only because they
@@ -3681,6 +3711,39 @@ class CheckerTest(GeneratedViews):
                         errors = cl.check_traced(entry, timing, pulse, tables, d_zero)
                         self.assertIn(f"{cid}: Q {table}: not an ordered transition span: {malformed!r}", errors)
                         errors = cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, timing, tables)
+                        self.assertTrue(any(f"{cid}: shipped although its {deck} row is not a clean PASS" in e for e in errors), errors)
+
+    def test_malformed_delay_spans_cannot_be_traced(self):
+        """A delay cell whose minimum is above its maximum -- alone, or in
+        either span of a twice-crossed cell -- is no more readable than a
+        malformed transition: the view's own parse and the Liberty agree with
+        the bogus record on the right endpoint it states, but the trace
+        cannot read the cell and the row is not a clean PASS (#2685)."""
+        pulse, slew, d_zero = parsed_records(PULSE, SLEW, D_ZERO)
+        cid = self.entry["corner_id"]
+        for table, column in cl.CLKQ_COLUMNS.items():
+            for i, deck in enumerate(gl.CLKQ_LOAD_PF):
+                cell = next(t for t in self.entry["tables"] if t["table"] == table)["record"][i]
+                hi = cell.rsplit("..", 1)[1]
+                inverted = f"{hi}..0.001"
+                for malformed in (inverted, f"{inverted} / {cell}", f"{cell} / {inverted}"):
+                    with self.subTest(table=table, deck=deck, malformed=malformed):
+                        entry = copy.deepcopy(self.entry)
+                        t = next(t for t in entry["tables"] if t["table"] == table)
+                        old_values = ", ".join(t["values"])
+                        t["record"][i], t["values"][i] = malformed, "0.001"
+                        start = self.text.index(f"{table} (clk_to_q)")
+                        text = self.text[:start] + self.text[start:].replace(old_values, ", ".join(t["values"]), 1)
+                        self.assertEqual(self.errors_for(text, entry), [])
+                        timing = cl.record_tables(TIMING.read_text())
+                        timing[deck]["rows"][cid][column] = malformed
+                        errors = cl.check_traced(entry, timing, pulse, slew, d_zero)
+                        self.assertIn(
+                            f"{cid}: Q {table}: not a record cell this checker can read: {malformed!r}",
+                            errors,
+                        )
+                        self.assertTrue(all(e.startswith(cid) for e in errors), errors)
+                        errors = cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, timing, slew)
                         self.assertTrue(any(f"{cid}: shipped although its {deck} row is not a clean PASS" in e for e in errors), errors)
 
     def test_q_record_decks_must_match_the_load_axis(self):

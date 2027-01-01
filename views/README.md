@@ -518,11 +518,16 @@ read from `20261207-161405-0f6deee1.md` and `20261221-161745-b8267667.md`
 the acceptance criteria list carries a *clean* PASS row for it -- a complete
 sweep whose bracket carries no note, a CLK-to-Q row with every arc timed and
 no glitch, a transition row with every edge paired and no ambiguous or
-missing edge. Any other corner would be written to the coverage report as
-omitted with the cells of its own row, never back-filled; against the
-committed records none is. Run against the first record alone the generator
-ships nothing and names, for every corner, the decks it lacks
-(`scripts/ci/test_gen_liberty.py` pins both outcomes).
+missing edge. Both `Q` formats time the same five reads of 32 bits, so each
+is held to all 160 edges (`arcs timed` and `edges paired` alike: an equal
+but short count such as `0/0` is not clean) and to a rise and a fall cell
+whose every span is ordered, its minimum no above its maximum. Only a delay
+cell may state two spans, a bit's first and last crossing, and the last
+crossing's maximum is written (#2685). Any other corner would be written to
+the coverage report as omitted with the cells of its own row, never
+back-filled; against the committed records none is. Run against the first
+record alone the generator ships nothing and names, for every corner, the
+decks it lacks (`scripts/ci/test_gen_liberty.py` pins both outcomes).
 
 The two `D` transitions those collections did not exercise -- setup of a
 falling input and hold of a rising one -- come from a third record,

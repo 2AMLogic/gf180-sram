@@ -428,10 +428,16 @@ def spec_corners() -> dict[str, tuple[str, str]]:
 
 
 _HEADING = re.compile(r"^ {0,3}(#{1,4})([ \t].*|$)")
+_NS_SPAN = r"(\d+\.\d+)\.\.(\d+\.\d+)"
 _BRACKET = re.compile(r"^([+-]?\d+\.\d{2}) < T_(su|h) <= ([+-]?\d+\.\d{2}) ns$")
-_CROSSING = re.compile(r"^(\d+\.\d+)\.\.(\d+\.\d+)(?: / (\d+\.\d+)\.\.(\d+\.\d+))?$")
-_SLEW_SPAN = re.compile(r"(\d+\.\d+)\.\.(\d+\.\d+)")
+_CROSSING = re.compile(rf"^{_NS_SPAN}(?: / {_NS_SPAN})?$")  # one or two spans
+_SLEW_SPAN = re.compile(_NS_SPAN)  # one span, matched whole
 _WIDTH = re.compile(r"^(\d+) ns( \(grid floor\))?$")
+# What a Q row's verdict reads besides its verdict, words and two edge cells:
+# the edge count, which must be every Q edge of the five timed reads of 32
+# bits (160 of either kind), and the fault columns, each at 0.
+ALL_Q_EDGES = "160/160"
+Q_ROW_COLUMNS = {tuple(CLKQ_HEAD): (4, 6, 7, 8), tuple(SLEW_HEAD): (6, 7, 8, 9)}
 
 
 def record_tables(text: str) -> RecordTables:
@@ -466,31 +472,41 @@ def record_tables(text: str) -> RecordTables:
     return out
 
 
+def q_spans(cell: str, *, delay: bool) -> list[tuple[Decimal, Decimal]] | None:
+    """The ordered ``min..max`` spans of a Q cell: a CLK-to-Q cell's one or
+    two (``delay``, the last crossing's in back) or a transition cell's one;
+    ``None`` for a cell of another shape, or one whose minimum is above its
+    maximum."""
+    m = (_CROSSING if delay else _SLEW_SPAN).fullmatch(cell)
+    if not m:
+        return None
+    ends = [g for g in m.groups() if g is not None]
+    spans = [
+        (Decimal(lo), Decimal(hi))
+        for lo, hi in zip(ends[0::2], ends[1::2], strict=True)
+    ]
+    return None if any(lo > hi for lo, hi in spans) else spans
+
+
 def conservative(record: str, *, transition: bool = False) -> Decimal:
     """The number a view may write for a record cell: the closed end of a
-    bracket, the last crossing's maximum, the width the pulse table states.
-    A transition is the maximum of one ordered span of paired edges."""
+    bracket, the largest end of a Q cell's last ordered span (the one, for a
+    transition), the width the pulse table states."""
     if transition:
-        maximum = transition_max(record)
-        if maximum is None:
+        spans = q_spans(record, delay=False)
+        if spans is None:
             raise LibertyError(f"not an ordered transition span: {record!r}")
-        return maximum
-    for pattern, keep in (
-        (_BRACKET, lambda m: m.group(3)),
-        (_CROSSING, lambda m: m.group(4) or m.group(2)),
-        (_WIDTH, lambda m: m.group(1)),
-    ):
-        m = pattern.match(record)
-        if m:
-            return Decimal(keep(m))
+        return spans[-1][1]
+    m = _BRACKET.match(record)
+    if m:
+        return Decimal(m.group(3))
+    spans = q_spans(record, delay=True)
+    if spans is not None:
+        return spans[-1][1]
+    m = _WIDTH.match(record)
+    if m:
+        return Decimal(m.group(1))
     raise LibertyError(f"not a record cell this checker can read: {record!r}")
-
-
-def transition_max(cell: str) -> Decimal | None:
-    m = _SLEW_SPAN.fullmatch(cell)
-    if m and Decimal(m.group(1)) <= Decimal(m.group(2)):
-        return Decimal(m.group(2))
-    return None
 
 
 def clean_bracket(kind: str, cell: str) -> bool:
@@ -500,34 +516,24 @@ def clean_bracket(kind: str, cell: str) -> bool:
 
 def row_is_clean(table: dict, row: list[str]) -> bool:
     """Whether a per-corner row is a clean PASS by this checker's own reading:
-    a CLK-to-Q row with every arc timed, no glitch and verdict PASS; a
-    transition row with every edge paired, no ambiguous or missing edge and
-    verdict PASS; an arc row with a complete sweep and two clean brackets. Per
-    parsed record, :meth:`RecordTables.is_clean` answers this once for each
-    section and corner."""
-    if table["head"] == CLKQ_HEAD:
-        if len(row) != len(CLKQ_HEAD):
-            return False
-        _, words, rise, fall, arcs, _multi, glitch, missing, unmeasured, verdict = row
+    a CLK-to-Q or transition row with every edge timed, no fault, verdict
+    PASS and two ordered edge spans -- a CLK-to-Q cell may cross twice, a
+    transition cell may not; an arc row with a complete sweep and two clean
+    brackets. Per parsed record, :meth:`RecordTables.is_clean` answers this
+    once for each section and corner."""
+    head = table["head"]
+    columns = Q_ROW_COLUMNS.get(tuple(head))
+    if columns is not None:
+        timed, *faults = columns
+        delay = head == CLKQ_HEAD
         return (
-            verdict == "PASS"
-            and words.startswith("PASS (")
-            and glitch == missing == unmeasured == "0"
-            and re.fullmatch(r"(\d+)/\1", arcs) is not None
-            and _CROSSING.fullmatch(rise)
-            and _CROSSING.fullmatch(fall)
-        )
-    if table["head"] == SLEW_HEAD:
-        if len(row) != len(SLEW_HEAD):
-            return False
-        _, words, rise, fall, _d_rise, _d_fall, paired, ambiguous, missing, unmeasured, verdict = row
-        return (
-            verdict == "PASS"
-            and words.startswith("PASS (")
-            and ambiguous == missing == unmeasured == "0"
-            and paired == "160/160"  # Five timed reads of all 32 Q bits.
-            and transition_max(rise) is not None
-            and transition_max(fall) is not None
+            len(row) == len(head)
+            and row[-1] == "PASS"
+            and row[1].startswith("PASS (")
+            and row[timed] == ALL_Q_EDGES
+            and all(row[col] == "0" for col in faults)
+            and q_spans(row[2], delay=delay) is not None
+            and q_spans(row[3], delay=delay) is not None
         )
     return (
         len(row) == 4
