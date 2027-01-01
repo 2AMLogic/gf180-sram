@@ -1367,7 +1367,7 @@ def header_lines(
         f"views/{COVERAGE_REPORT} (the record row behind each value).",
         "Characterization conditions (the records' own): CLK 10 ns high / 10 ns low, 0.1 ns linear input ramps "
         "(0.08 ns at this library's 10-90 % slew thresholds), delays at 50 % of VDD, transitions at 10 % and "
-        "90 % of VDD, Q load 20 fF and 100 fF per bit, ideal input sources.",
+        f"90 % of VDD, Q load {' and '.join(f'{ff} fF' for ff in CLKQ_LOADS_FF)} per bit, ideal input sources.",
         "What is written, and which end of each bracket: cell_rise / cell_fall -- CLK 50 % rising crossing to "
         "the LAST Q 50 % crossing, the slowest of all 32 bits and timed reads, at each measured load (index_2) "
         "and at the one input slew (index_1); rise_transition / fall_transition -- the LARGEST 10-90 % "
