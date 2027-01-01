@@ -79,8 +79,8 @@ than relying on periphery tap rows.
   --deck gf180mcu`` actually implements (a curated subset of the DRM). The
   cell *has* also been checked against the PDK's own full native deck (547
   rules) under issue #103 — 0 violations on the cell and on a 3x3 abutment
-  tile — but that run is a manual ``klayout -b -r`` invocation with no
-  committed report schema, so it is a point-in-time result, not a guard.
+  tile — but no report is committed for the cell alone and CI does not run
+  that deck, so it is a point-in-time result, not a guard.
   See ``layout/README.md`` and ``layout/reports/sram-rule-survey.md`` "B.4".
 
 ## Determinism
