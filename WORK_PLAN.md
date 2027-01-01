@@ -5,12 +5,12 @@ replaces the section between the markers. For project milestones and priorities,
 see the [roadmap](ROADMAP.md).
 
 <!-- guide:plan-body:start -->
-_Generated: 2027-01-01T04:48:01Z (snapshot; compare against live labels)_
+_Generated: 2027-01-01T11:28:47Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-_None._
+- **#2401**: Grade nominal write-margin corners as each variant report is read *(held: champion merge-risk hold)*
 
 ## Very Important
 
@@ -25,12 +25,23 @@ _None._
 - **#1013**: Re-measure macro CLK-to-Q, setup and hold at the layout-derived bit-line load and regenerate the Liberty views *(held)*
 - **#1015**: Measure the missing CEN and WEN setup and hold polarities and add them to the Liberty views *(held)*
 - **#2336**: Cut a tagged release with layout renders and signoff files (Bronze requirement) *(held)*
+- **#2442**: Remove copied WEN brackets from Liberty fault fixtures
+- **#2455**: Use one rule for reading minimum clock widths from sweep records
+- **#2456**: Replace the six dated status sections in views/README.md with one current-state table
+- **#2463**: Stop the signoff reports from saying a retired script ran the corner sweeps
+- **#2466**: Use one rule for the last CLK-to-Q crossing in Liberty tests
+- **#2467**: Shorten the finished deck-mode migration history in sim/README.md and drop its claim that minting is future work
+- **#2468**: Use the measured D brackets in Liberty setup and hold tests
+- **#2470**: Correct layout/README.md, which still says the macro has no LEF, Liberty views or routing
+- **#2476**: Stop copying whole Monte Carlo records, with their outdated status text, into the characterization report *(held)*
+- **#2480**: Correct sim/pex/README.md, which still says klt pex silently passes the SNM testbenches
 
 ## Ready
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-_None._
+- **#2463**: Stop the signoff reports from saying a retired script ran the corner sweeps
+- **#2480**: Correct sim/pex/README.md, which still says klt pex silently passes the SNM testbenches
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -43,19 +54,40 @@ _None._
 Issues currently being built (`loom:building`).
 
 - **#1006**: spec: state minimum clock pulse and input setup/hold bounds an integrator can design against
-- **#1098**: Correct the DUT include description in layout-load clock-pattern deck banners
+- **#2333**: Emit periphery symbol pin boxes and labels in one port traversal
+- **#2359**: Grade nominal write-margin corners as each variant report is read
+- **#2364**: Build the bit-line load table without a JSON file round trip
+- **#2407**: Avoid repeated Python startup in Liberty record tests
+- **#2418**: Keep only diagnostics for uncollected macro timing corners
+- **#2442**: Remove copied WEN brackets from Liberty fault fixtures
+- **#2449**: Remove temporary JSON files and path cleanup from macro timing GradeTest
+- **#2455**: Use one rule for reading minimum clock widths from sweep records
+- **#2456**: Replace the six dated status sections in views/README.md with one current-state table
+- **#2460**: Check each malformed Liberty pulse record once through the CLI
+- **#2462**: Use one fixture-directory search for the Python and shell dispatch tests
+- **#2464**: Call writepulse.main directly in Grade.assert_refused
+- **#2466**: Use one rule for the last CLK-to-Q crossing in Liberty tests
+- **#2467**: Shorten the finished deck-mode migration history in sim/README.md and drop its claim that minting is future work
+- **#2468**: Use the measured D brackets in Liberty setup and hold tests
+- **#2470**: Correct layout/README.md, which still says the macro has no LEF, Liberty views or routing
+- **#2478**: Remove the extra copy and recount of far-cell Monte Carlo draws when joining blocks
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-_None._
+- **#2482**: Correct layout/README.md's limits: the macro has a LEF, Liberty views, a routed instance and a native DRC run
+- **#2483**: docs(views): replace the six dated status sections with one current-state table
 
 ## Approved (Awaiting Merge)
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides), and PRs marked `*(draft: not queued)*` are drafts the Champion queue skips.
 
-_None._
+- **#2380**: Emit periphery symbol pin boxes and labels in one port traversal — closes #2333
+- **#2383**: Build the bit-line load table directly from a parsed report — closes #2364
+- **#2401**: Grade nominal write-margin corners as each variant report is read — closes #2359 *(held: champion merge-risk hold)*
+- **#2444**: Keep only diagnostics for uncollected macro timing corners — closes #2418
+- **#2451**: Run the Liberty record mutations in the suite's own interpreter — closes #2407
 
 ## Proposed
 
@@ -64,7 +96,6 @@ Issues carrying `loom:curated`.
 - **#1006**: spec: state minimum clock pulse and input setup/hold bounds an integrator can design against *(curated)*
 - **#1013**: Re-measure macro CLK-to-Q, setup and hold at the layout-derived bit-line load and regenerate the Liberty views *(curated)* *(held)*
 - **#1015**: Measure the missing CEN and WEN setup and hold polarities and add them to the Liberty views *(curated)* *(held)*
-- **#1098**: Correct the DUT include description in layout-load clock-pattern deck banners *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -98,24 +129,32 @@ Issues carrying `loom:curated`.
 - **#2146**: Retire the silent skip for missing derived evidence inputs *(hermit)* *(held)*
 - **#2176**: Drop the unused KLT status field from delivered write-margin results *(hermit)* *(held)*
 - **#2224**: Reuse the SPICE body digest across write-margin populations *(hermit)* *(held)*
-- **#2326**: Keep only voltage extrema and latch minima in the smoke read-path table *(hermit)*
-- **#2329**: Encode sense-amp archive logs one corner at a time *(hermit)*
-- **#2332**: Check read counts during the clock-pulse record replay *(hermit)*
-- **#2333**: Emit periphery symbol pin boxes and labels in one port traversal *(hermit)*
-- **#2335**: Build access-time PEX paths from one testbench-relative prefix *(hermit)*
-- **#2337**: Reuse one clock-pattern corner map for validation, units and fold output *(hermit)*
-- **#2338**: Reuse the span accumulator for setup and hold envelopes *(hermit)*
-- **#2339**: Build only the needed axes in explicit simulation requests *(hermit)*
 - **#2341**: Write Monte Carlo requests directly into the temporary stage *(hermit)* *(held)*
-- **#2342**: Use the recorded failed clock pair directly in Liberty sweep selection *(hermit)*
-- **#2344**: Use the ratified axis lookup in the Liberty corner table reader *(hermit)*
-- **#2345**: Generate the Liberty capacitance test fixture once per class *(hermit)*
-- **#2346**: Emit write-margin observer nodes directly in Monte Carlo measurement cards *(hermit)*
-- **#2347**: Stop letting route-checker arguments switch off check groups *(hermit)*
-- **#2350**: Drop the whole-file line list from the shared LEF reader *(hermit)*
-- **#2351**: Append routed DEF paths directly to their net *(hermit)*
-- **#2352**: Require the negative-control knobs in the private Monte Carlo planner *(hermit)*
-- **#2353**: Release each macro timing report before decoding the next *(hermit)*
+- **#2363**: Use the expected Q word for per-bit D and WEN timing checks *(hermit)* *(held)*
+- **#2367**: Retire the LEF abstract of the superseded 256 x 32 array tiling *(hermit)* *(held)*
+- **#2409**: Drop the klt URI-scheme probe that no released klt can fail *(hermit)* *(held)*
+- **#2419**: Remove the 20 fF clock-pair decks that the layout-load runs replaced *(hermit)* *(held)*
+- **#2427**: Refuse off-grid Monte Carlo corners before simulation instead of at minting *(hermit)* *(held)*
+- **#2430**: Let klt write the macro LEF's antenna areas and retire the add_to_lef step *(hermit)* *(held)*
+- **#2431**: Retire the sense-latch precharge script now that its comparison is finished *(hermit)* *(held)*
+- **#2432**: Retire the sense-amp load sweep script now that its comparison is finished *(hermit)* *(held)*
+- **#2440**: Freeze the macro fill-area report and retire the script that measured it *(hermit)* *(held)*
+- **#2452**: Freeze the 64 x 128 array reports and retire the hour-long step that re-mints them *(hermit)* *(held)*
+- **#2454**: Replace the unchecked-receipt-table warning with one test *(hermit)* *(held)*
+- **#2457**: Retire this repo's patched copy of Loom's bash command guard and its nine test suites *(hermit)* *(held)*
+- **#2458**: Skip the continuation buffer for single-line LEF statements *(hermit)*
+- **#2459**: Retire the far-cell write-margin script now that its one run is finished *(hermit)* *(held)*
+- **#2465**: Stop pinning the simulation deck adapter as T1 signoff evidence *(hermit)* *(held)*
+- **#2469**: Retire the macro smoke read-path grader now that #869 is fixed *(hermit)* *(held)*
+- **#2471**: Stop re-measuring the macro-to-neighbour clearance on every routing run *(hermit)* *(held)*
+- **#2472**: Scan the fleet output tree once per write-margin reduction *(hermit)* *(held)*
+- **#2473**: Stop saving two copies of each KLT write-margin report *(hermit)* *(held)*
+- **#2474**: Freeze the 256 x 32 array reports and stop generate.sh from overwriting them *(hermit)* *(held)*
+- **#2475**: Build the write-margin measurement list once per Monte Carlo population *(hermit)*
+- **#2476**: Stop copying whole Monte Carlo records, with their outdated status text, into the characterization report *(hermit)* *(held)*
+- **#2477**: Refuse mismatch campaigns that do not record how their points were selected *(hermit)* *(held)*
+- **#2479**: Regenerate the periphery netlists with standard xschem and retire the xschemrc.lvs workaround *(hermit)* *(held)*
+- **#2481**: Build Q crossing names and thresholds once per macro timing deck *(hermit)*
 
 ## Epics
 
@@ -124,16 +163,16 @@ _None._
 ## Backlog Balance
 
 | Bucket | Count |
-|------|------|
-| Operator merge-risk holds | 0 |
+|------|-------|
+| Operator merge-risk holds | 1 |
 | Very important | 1 |
-| Important | 3 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 2 |
+| Important | 13 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 2 |
+| In Progress (`loom:building`) | 18 |
 | Held, no other bucket | 1 |
-| PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 0 |
-| Curated | 4 |
-| Architect / Hermit proposals | 48 |
+| PRs awaiting review | 2 |
+| Approved PRs awaiting merge | 5 |
+| Curated | 3 |
+| Architect / Hermit proposals | 56 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
