@@ -329,6 +329,31 @@ class BaseRequestTest(unittest.TestCase):
         )
 
 
+class CornerUnitsTest(unittest.TestCase):
+    def test_explicit_units_skip_default_axes_and_keep_caller_order(self):
+        keys = [("tt", 3.3, 25.5), ("ff", 2.97, -40)]
+        with patch.object(klt_bench, "corners_block", side_effect=AssertionError):
+            self.assertEqual(klt_bench.corner_units([]), {"units": []})
+            units = klt_bench.corner_units(iter(keys))["units"]
+        self.assertEqual(
+            [(u["process"]["name"], u["supply_v"]["vvdd"], u["temperature_c"]) for u in units],
+            keys,
+        )
+
+    def test_process_descriptors_are_shared_only_within_a_request(self):
+        keys = [("tt", 3.3, 25), ("tt", 3.63, 125)]
+        first, second = klt_bench.corner_units(keys)["units"]
+        self.assertIs(first["process"], second["process"])
+        other = klt_bench.corner_units(keys)["units"][0]
+        self.assertIsNot(first["process"], other["process"])
+        self.assertIsNot(first["process"]["sections"], other["process"]["sections"])
+
+    def test_unknown_process_raises_key_error(self):
+        with self.assertRaises(KeyError) as error:
+            klt_bench.corner_units([("unknown", 3.3, 25)])
+        self.assertEqual(error.exception.args, ("unknown",))
+
+
 # The OPS shape grade_ops_corner walks, in smoke.py's row shape: only column 6
 # (the word Q must read after that cycle, or None when Q is not sampled in it)
 # is graded; row 0 is an unsampled write.

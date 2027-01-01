@@ -164,7 +164,7 @@ def corners_block() -> dict:
     axes as JSON numbers, so they are converted here, at the shared consumer
     boundary (each bench previously did the conversion itself)."""
     return {
-        "process": [{"name": p, "sections": [LIB_SECTION[p]]} for p in PROCESSES],
+        "process": [_process_descriptor(p) for p in PROCESSES],
         "supply_v": {"vvdd": [float(v) for v in VDDS]},
         "temperature_c": [int(t) for t in TEMPS],
     }
@@ -172,13 +172,17 @@ def corners_block() -> dict:
 
 def corner_units(keys) -> dict:
     """Serialize (process, numeric VDD, numeric temperature) keys as request units in caller order."""
-    processes = {p["name"]: p for p in corners_block()["process"]}
+    processes = {p: _process_descriptor(p) for p in PROCESSES}
     return {
         "units": [
             {"process": processes[p], "supply_v": {"vvdd": v}, "temperature_c": t}
             for p, v, t in keys
         ]
     }
+
+
+def _process_descriptor(name: str) -> dict:
+    return {"name": name, "sections": [LIB_SECTION[name]]}
 
 
 def base_request(
