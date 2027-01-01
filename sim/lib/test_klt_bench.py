@@ -126,6 +126,7 @@ class MeasurementValuesTest(unittest.TestCase):
             row("once", "not_reached"),
             row("timed", "not_reached", 1e-9),
             row("bool", "not_reached", True),
+            {"name": "absent_value", "status": "not_reached"},
             row("errored", "error"),
             row("status_first", "not_reached"), row("status_first", "error"),
             row("status_last", "error"), row("status_last", "not_reached"),
@@ -134,9 +135,9 @@ class MeasurementValuesTest(unittest.TestCase):
             row(None, "not_reached"),
             "malformed",
         ]}
-        never = set()
+        never = {}
         vals = klt_bench.measurement_values(corner, not_reached=never)
-        self.assertEqual(never, {"once", "timed", "bool"})
+        self.assertEqual(never, {"once": True, "timed": False, "bool": False, "absent_value": False})
         self.assertEqual(vals, klt_bench.measurement_values(corner))
         self.assertEqual(vals["timed"], 1e-9)
 

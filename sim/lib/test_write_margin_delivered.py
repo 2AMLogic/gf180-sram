@@ -732,9 +732,20 @@ class ReportRules(unittest.TestCase):
         for evidence in ({"engine_exit_code": None}, {"engine_exit_code": 1}, {"engine_killed_by_signal": 9}):
             with self.subTest(evidence=evidence):
                 self.assertEqual(wm.grade(corner | evidence, 8, 4)["status"], wm.OPEN)
-        # One of four nulls lacks the structured result for a completed transient.
-        del probes["farrise2d0"]["status"]
-        self.assertEqual(wm.grade(corner, 8, 4)["status"], wm.OPEN)
+        # Every missing crossing needs its own unique, explicit null before
+        # the wrong word can count as a proven failure.
+        name = "farrise2d0"
+        others = [probe for k, probe in probes.items() if k != name]
+        for rows in (
+            [],
+            [{"name": name, "value": None}],
+            [{"name": name, "status": "not_reached"}],
+            [probes[name] | {"value": "invalid"}],
+            [probes[name], probes[name]],
+        ):
+            with self.subTest(rows=rows):
+                result = wm.grade(corner | {"measurements": others + rows}, 8, 4)
+                self.assertEqual((result["status"], result["why"]), (wm.OPEN, "unexplained missing wordline crossing"))
 
         for name in missing:
             probes[name]["status"] = "error"
