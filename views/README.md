@@ -120,13 +120,12 @@ names (0.10.1):
 * **`sram_256x32.lef` -- the full 1RW macro (issue #199), the consumer's
   view.** Generated from the committed macro GDS
   `layout/macro/sram_256x32.gds` and `sram_256x32.socket.json`, it exposes
-  the ratified 109-pin interface of `spec/macro-interface-decision.md`
+  the 109-pin interface of `spec/macro-interface-decision.md`
   (`A[7:0] CEN GWEN CLK D[31:0] WEN[31:0] Q[31:0] VDD VSS`). The LEF macro,
-  the GDS top cell and the behavioural model are all named `sram_256x32`;
-  a consumer that instantiates the block under another name maps that name
-  to this master. The name is decided by the 2026-12-21 addendum to
-  `spec/macro-interface-decision.md` (#847), which also fixes the Liberty
-  `cell (...)`. See "The full-macro abstract" below.
+  GDS top cell, behavioural model and Liberty `cell (...)` share the
+  [macro cell name](../spec/macro-interface-decision.md#macro-cell-name)
+  `sram_256x32` (#847). Consumers using another name map it to this master.
+  See "The full-macro abstract" below.
 * **`sram_256x32_array.lef` -- the storage-array core only, kept and
   labelled core-only.** Generated from
   `layout/sram_256x32/sram_256x32_array.gds`, it exposes the array's raw
