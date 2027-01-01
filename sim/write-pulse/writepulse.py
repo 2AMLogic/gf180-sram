@@ -57,7 +57,13 @@ from klt_bench import (  # noqa: E402
     write_deck_and_request,
 )
 from liberty_corner import liberty_corner  # noqa: E402
-from record_markdown import PULSE_MIN, PULSE_RECORD_LAYOUT, RecordError, pulse_result_rows  # noqa: E402
+from record_markdown import (  # noqa: E402
+    PULSE_MIN,
+    PULSE_RECORD_LAYOUT,
+    RecordError,
+    pulse_corner_rows,
+    pulse_result_rows,
+)
 from pulse import PreparedLoad, load_banner_and_standin, variant_tag  # noqa: E402
 from smoke import DUT_INCLUDE, FIRST_EDGE, OPS, op_stimulus, render_body  # noqa: E402
 
@@ -120,14 +126,20 @@ def high_minimums() -> dict[str, float]:
     (`record_markdown.PULSE_MIN`, the rule the clock-pattern and Liberty
     generators read it by); any other cell raises `RecordError`, so a width
     the sweep did not state is never offered as a clock. The low cell is not
-    read."""
+    read.
+
+    Each ratified corner must appear once (`record_markdown.pulse_corner_rows`,
+    the check the clock-pattern bench reads the same table by, #2590): a
+    second row for a corner raises `RecordError` instead of replacing the
+    first, as does a row for any other corner or a corner without a row."""
     out = {}
-    text = (ROOT / PULSE_RECORD_LAYOUT).read_text()
-    for label, high, *_ in pulse_result_rows(text, PULSE_RECORD_LAYOUT):
+    record = PULSE_RECORD_LAYOUT
+    rows = pulse_result_rows((ROOT / record).read_text(), record)
+    for label, (corner_cell, high, *_) in pulse_corner_rows(rows, record, CORNER_KEY_BY_LABEL):
         m = PULSE_MIN.fullmatch(high)
         if not m:
-            raise RecordError(f"{PULSE_RECORD_LAYOUT}: {label}: cannot read the high width: {high!r}")
-        out[label.strip("`")] = float(m.group(1))
+            raise RecordError(f"{record}: {corner_cell}: cannot read the high width: {high!r}")
+        out[label] = float(m.group(1))
     return out
 
 
