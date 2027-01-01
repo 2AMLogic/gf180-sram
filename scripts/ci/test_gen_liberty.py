@@ -3264,9 +3264,14 @@ class CheckerTest(GeneratedViews):
                         errors = cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, timing, tables)
                         self.assertTrue(any(f"{cid}: shipped although its {deck} row is not a clean PASS" in e for e in errors), errors)
 
-    def test_transition_record_decks_must_match_the_load_axis(self):
+    def test_q_record_decks_must_match_the_load_axis(self):
         records = parsed_records()
-        for table in ("rise_transition", "fall_transition"):
+        for table, prefix in (
+            ("cell_rise", "clkq_c"),
+            ("cell_fall", "clkq_c"),
+            ("rise_transition", "clkq_slew_c"),
+            ("fall_transition", "clkq_slew_c"),
+        ):
             for swap_axis in (False, True):
                 with self.subTest(table=table, swap_axis=swap_axis):
                     entry = copy.deepcopy(self.entry)
@@ -3280,9 +3285,13 @@ class CheckerTest(GeneratedViews):
                     start = self.text.index(f"{table} (clk_to_q)")
                     text = self.text[:start] + self.text[start:].replace(old, ", ".join(t[fields[0]]), 1)
                     self.assertEqual(self.errors_for(text, entry), [])
-                    errors = cl.check_traced(entry, *records)
-                    self.assertEqual(len(errors), 1, errors)
-                    self.assertIn(f"{table} requires clkq_slew_c20 at 0.020 pF and clkq_slew_c100 at 0.100 pF", errors[0])
+                    self.assertEqual(
+                        cl.check_traced(entry, *records),
+                        [
+                            f"{TT}: Q {table} requires {prefix}20 at 0.020 pF and "
+                            f"{prefix}100 at 0.100 pF, got {t['deck']} at {t['index_2']}"
+                        ],
+                    )
 
     def test_each_d_zero_table_is_written_or_listed_as_unmeasured(self):
         """A shipped corner accounts for the two `arc_d_zero` tables exactly

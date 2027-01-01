@@ -26,12 +26,12 @@ delivered Liberty back with its own parser of the Liberty grammar and fails on
 * a value the coverage report does not trace to a record row. Every table in
   the file must be one entry of the report (same pin, type, ``when`` and
   table, each index axis and the numbers). The cited cell must belong to that
-  corner's row and, for a CLK-to-Q table, to the table's edge column of its
-  own record -- the timing record's for a delay, the transition record's for
-  a transition. Its conservative end -- the closed end of a bracket, the
-  last crossing, the largest transition, the smallest width that passed --
-  must give the number in the file, and the row must be a clean PASS by this
-  checker's own reading of it;
+  corner's row and, for a CLK-to-Q table, to the load deck and edge column
+  of its own record -- the timing record's for a delay, the transition
+  record's for a transition. Its conservative end -- the closed end of a
+  bracket, the last crossing, the largest transition, the smallest width
+  that passed -- must give the number in the file, and the row must be a
+  clean PASS by this checker's own reading of it;
 * coverage that is not the ratified matrix, each corner exactly once, shipped
   with a file or omitted for a reason that quotes the cells of its own row;
 * a shipped corner that does not account for the two ``arc_d_zero`` tables
@@ -153,12 +153,11 @@ SLEW_HEAD = [
     "verdict",
 ]
 SLEW_COLUMNS = {"rise_transition": 2, "fall_transition": 3}
-# The two columns of the measured Q transition table, in load order (pF).
-SLEW_LOAD_DECKS = [
-    (Decimal("0.020"), "clkq_slew_c20"),
-    (Decimal("0.100"), "clkq_slew_c100"),
-]
-SLEW_DECKS = tuple(deck for _, deck in SLEW_LOAD_DECKS)
+# Measured Q loads in column order, independent of the generator.
+Q_LOADS_FF = (20, 100)
+Q_LOADS_PF = tuple(Decimal(ff) / 1000 for ff in Q_LOADS_FF)
+CLKQ_DECKS = tuple(f"clkq_c{ff}" for ff in Q_LOADS_FF)
+SLEW_DECKS = tuple(f"clkq_slew_c{ff}" for ff in Q_LOADS_FF)
 # A Q table is a delay of the timing record or a transition of the
 # transition record, and is read from that record's own edge column.
 Q_TABLE_SOURCES = {
@@ -1010,22 +1009,27 @@ def check_traced(
         record_file = t["record_file"]
         q_record, clkq_column = Q_TABLE_SOURCES.get(t["table"], (None, None))
         transition = q_record == "slew_record"
-        if q_record is not None and record_file != q_record:
-            errors.append(
-                f"{cid}: {t['pin']} {t['table']} requires "
-                f"{q_record} for {'the Q transition' if transition else 'CLK-to-Q'}, "
-                f"got {record_file!r}"
-            )
-            continue
-        if transition:
-            try:
-                loads = [Decimal(str(load)) for load in t["index_2"]]
-            except (KeyError, TypeError, InvalidOperation):
-                loads = []
-            if len(loads) != n or list(zip(loads, t["deck"])) != SLEW_LOAD_DECKS:
+        if q_record is not None:
+            if record_file != q_record:
                 errors.append(
-                    f"{cid}: Q {t['table']} requires clkq_slew_c20 at 0.020 pF and "
-                    f"clkq_slew_c100 at 0.100 pF, got {t['deck']} at {t.get('index_2')}"
+                    f"{cid}: {t['pin']} {t['table']} requires "
+                    f"{q_record} for {'the Q transition' if transition else 'CLK-to-Q'}, "
+                    f"got {record_file!r}"
+                )
+                continue
+            decks = SLEW_DECKS if transition else CLKQ_DECKS
+            try:
+                loads = tuple(Decimal(str(load)) for load in t["index_2"])
+            except (KeyError, TypeError, InvalidOperation):
+                loads = ()
+            if loads != Q_LOADS_PF or tuple(t["deck"]) != decks:
+                required = " and ".join(
+                    f"{deck} at {load:.3f} pF"
+                    for deck, load in zip(decks, Q_LOADS_PF, strict=True)
+                )
+                errors.append(
+                    f"{cid}: Q {t['table']} requires {required}, "
+                    f"got {t['deck']} at {t.get('index_2')}"
                 )
                 continue
         for i, (value, record, deck) in enumerate(
