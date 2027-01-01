@@ -102,6 +102,11 @@ rule that must catch it:
   not the ratified matrix, ships a file it does not have, omits a corner for
   text its row does not carry or ships one whose row is not clean; and a
   committed view that differs from a fresh regeneration;
+* the checker takes a setup or hold table's sweep and its cell of the row
+  from the table's own timing type (#2636): the opposite table's sweep, cell
+  and number, written to file and coverage alike, is rejected at every such
+  table of every shipped corner, and the value trace reads no bracket beyond
+  the two of each row's verdict;
 * the freshness check compares what the generator writes -- the files
   directly in ``liberty/`` and the coverage report -- so a backup kept
   elsewhere under the out-dir never fails it, while an extra file in
@@ -4649,6 +4654,137 @@ class CheckerTest(GeneratedViews):
             self.assertEqual(len(asked), 1)
             self.assertTrue(second.is_clean("arc_d", "tt_25c_3.30v"))
             self.assertEqual(len(asked), 2)
+
+    def test_a_setup_or_hold_table_cites_its_own_sweep_s_cell(self):
+        """A constraint table takes its sweep and its cell of the row from
+        its own timing type, never from what its citation says of itself
+        (#2636). The `WEN` setup citation copied into `WEN` hold -- sweep,
+        cell and number -- with the file stating that number too, so that
+        file and coverage agree, is rejected by the value trace; so is each
+        half of the copy alone, a sweep that is absent or misspelled, and a
+        table of another timing type cited to a setup/hold row."""
+        setup, hold = wen_cells(TT)[SETUP:]
+        setup_ns, hold_ns = bracket_ends(setup)[1], bracket_ends(hold)[1]
+        self.assertNotEqual(setup_ns, hold_ns)
+        records = parsed_records()
+
+        def wen_tables() -> tuple[dict, dict, dict]:
+            """A copy of the nominal entry, its `WEN` setup and hold tables."""
+            entry = copy.deepcopy(self.entry)
+            by_type = {
+                t["timing_type"]: t for t in entry["tables"] if t["pin"] == "WEN"
+            }
+            self.assertEqual(sorted(by_type), ["hold_rising", "setup_rising"])
+            return entry, by_type["setup_rising"], by_type["hold_rising"]
+
+        entry, source, target = wen_tables()
+        self.assertEqual(
+            (target["sweep"], target["record"], target["values"]),
+            (["hold"], [hold], [hold_ns]),
+        )
+        for field in ("sweep", "record", "values"):
+            target[field] = list(source[field])
+        stated = WEN_HOLD + " (scalar) {\n          "
+        changed = self.in_block(
+            WEN_BLOCK, stated + values([hold_ns]), stated + values([setup_ns])
+        )
+        self.assertEqual(self.errors_for(changed, entry), [])
+        wrong_sweep = (
+            "tt_25c_3.30v: WEN rise_constraint requires the hold sweep for hold_rising, got {}"
+        )
+        wrong_cell = f"tt_25c_3.30v: WEN rise_constraint is a hold arc written from {setup!r}"
+        self.assertEqual(
+            cl.check_traced(entry, *records),
+            [wrong_sweep.format(["setup"]), wrong_cell],
+        )
+        # The cell and its number alone, behind the sweep the table requires.
+        target["sweep"] = ["hold"]
+        self.assertEqual(cl.check_traced(entry, *records), [wrong_cell])
+        # The sweep alone, beside the table's own cell and number.
+        for sweep in (["setup"], ["hodl"], [], ["hold", "hold"], "hold", None):
+            with self.subTest(sweep=sweep):
+                entry, _source, target = wen_tables()
+                target["sweep"] = sweep
+                self.assertEqual(
+                    cl.check_traced(entry, *records), [wrong_sweep.format(sweep)]
+                )
+        entry, _source, target = wen_tables()
+        del target["sweep"]
+        self.assertEqual(cl.check_traced(entry, *records), [wrong_sweep.format(None)])
+        # The other direction: the hold citation in the setup table.
+        entry, target, source = wen_tables()
+        for field in ("sweep", "record", "values"):
+            target[field] = list(source[field])
+        self.assertEqual(
+            cl.check_traced(entry, *records),
+            [
+                "tt_25c_3.30v: WEN fall_constraint requires the setup sweep for setup_rising, got ['hold']",
+                f"tt_25c_3.30v: WEN fall_constraint is a setup arc written from {hold!r}",
+            ],
+        )
+        # A row of no setup/hold deck has no cell for either sweep.
+        entry, target, _hold = wen_tables()
+        target["deck"], target["record"] = ["clkq_c20"], [TT_C20_RISE]
+        self.assertEqual(
+            cl.check_traced(entry, *records),
+            [f"tt_25c_3.30v: WEN fall_constraint is a setup arc written from {TT_C20_RISE!r}"],
+        )
+        # A timing type with neither sweep has no cell in a setup/hold row.
+        entry, _source, target = wen_tables()
+        for timing_type in ("min_pulse_width", "rising_edge"):
+            with self.subTest(timing_type):
+                target["timing_type"] = timing_type
+                self.assertEqual(
+                    cl.check_traced(entry, *records),
+                    [
+                        f"tt_25c_3.30v: WEN rise_constraint cites timing_record for {timing_type}, "
+                        "which is neither a setup nor a hold check"
+                    ],
+                )
+
+    def test_no_shipped_table_accepts_the_opposite_sweep_s_citation(self):
+        """Every setup and hold table of every shipped corner, one at a time,
+        given the sweep, cell and number of the opposite table of its own
+        deck -- the same row of the record -- is rejected by the value trace
+        for the sweep it names and for the cell it cites; every entry as
+        shipped passes. The trace reads no bracket of its own: the two of
+        each row are read once, for the row's verdict (#2636)."""
+        opposite = {"setup_rising": "hold_rising", "hold_rising": "setup_rising"}
+        corners = len(gl.corner_ids())
+        records = parsed_records()
+        with mock.patch.object(cl, "clean_bracket", wraps=cl.clean_bracket) as read:
+            for entry in self.report["shipped"]:
+                self.assertEqual(cl.check_traced(entry, *records), [], entry["corner_id"])
+        tables = sum(len(arcs) for _pin, _kind, _when, arcs in gl.CONSTRAINT_ARCS)
+        swaps = rejected = 0
+        for entry in self.report["shipped"]:
+            for i, table in enumerate(entry["tables"]):
+                if table["timing_type"] not in opposite:
+                    continue
+                donor = next(
+                    t
+                    for t in entry["tables"]
+                    if t["deck"] == table["deck"]
+                    and t["timing_type"] == opposite[table["timing_type"]]
+                )
+                swapped = {
+                    **entry,
+                    "tables": [
+                        {**t, **{k: donor[k] for k in ("sweep", "record", "values")}}
+                        if j == i
+                        else t
+                        for j, t in enumerate(entry["tables"])
+                    ],
+                }
+                (own,), (cell,) = table["sweep"], donor["record"]
+                where = f"{entry['corner_id']}: {table['pin']} {table['table']}"
+                swaps += 1
+                rejected += cl.check_traced(swapped, *records) == [
+                    f"{where} requires the {own} sweep for {table['timing_type']}, got {donor['sweep']}",
+                    f"{where} is a {own} arc written from {cell!r}",
+                ]
+        self.assertEqual((swaps, rejected), (tables * corners,) * 2)
+        self.assertEqual(read.call_count, 2 * len(gl.ARC_HEADS) * corners)
 
     def test_coverage_faults(self):
         timing, slew = parsed_records(TIMING, SLEW)
