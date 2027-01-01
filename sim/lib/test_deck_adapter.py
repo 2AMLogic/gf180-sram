@@ -1552,10 +1552,9 @@ SPICEINIT_BYTES = da.SPICEINIT_TEXT.encode("utf-8")
 
 
 def test_spiceinit_staged_in_requests():
-    """Both builders stage the pinned .spiceinit into every unit dir and
-    declare it as that unit's deck input, record its sha256, never set
-    options.ngspice_init (silently dropped on the deck path -- that would
-    record a mode never in force), and never let an output collide with it."""
+    """Both builders stage .spiceinit as a declared input to every unit,
+    record its SHA-256, leave options.ngspice_init unset and keep outputs
+    from colliding with the file."""
     cases = [("build", da.build_request, list(da.FAMILIES)),
              ("mc-build", None, list(da.MC_KEYS))]
     for label, build, families in cases:

@@ -53,6 +53,19 @@ other two refused. Only the syntax is shared: the write bench needs the high
 minimum alone, the clock-pattern bench takes a sentinel on either axis as no
 pair, and the Liberty generator holds each width to its map and floor marker.
 
+:func:`pulse_corner_rows` is the join of that table's rows to the ratified
+corners that the two benches share (#2590): one row per corner, checked over
+the whole table before either reads a width. ``sim/clk-pattern/pattern.py``
+held that check alone; the write bench filled a dict row by row, so a second
+row for a corner replaced the first. In a copy of the layout-load record with
+a second ``ss/2.970V/25C`` row stating 6 ns after the real 8 ns one, the
+clock-pattern and Liberty readers refused the record and the write bench
+offered 6 ns high / 10 ns low, a width that corner's own map records as
+failing, to both write benches, their graders and the Monte Carlo staging;
+with the rows the other way round it offered 8 ns. The Liberty generator and
+the timing renderer keep their own joins (by numeric axes, and by the whole
+label) on the rows of :func:`pulse_result_rows`.
+
 :data:`CLKQ_HEAD`, :data:`SLEW_HEAD`, :data:`PULSE_REUSE_HEAD` and the section
 titles :data:`PULSE_REUSE_SECTION` and :data:`EXERCISED_SECTION` are the
 timing record's own headings, defined here once for the same two files
@@ -217,3 +230,31 @@ def pulse_result_rows(text: str, label: str) -> list[list[str]]:
     if rows[0] != PULSE_HEAD:
         raise RecordError(f"{where}: header is {rows[0]}, expected {PULSE_HEAD}")
     return rows[1:]
+
+
+def pulse_corner_rows(rows, label: str, corners) -> list[tuple[str, list[str]]]:
+    """Join `rows`, the sweep's ``Result`` rows (:func:`pulse_result_rows`),
+    to `corners`, the calling bench's ratified corner labels: one row each.
+
+    Return ``(corner, row)`` per row, in the record's order. ``corner`` is
+    the row's first cell without its backticks, the label a bench joins on;
+    ``row`` is the row as written, so an error about one of its cells can
+    quote the corner cell as the record spells it. `label` names the record.
+
+    Raise :class:`RecordError` for a row that names no ratified corner, for a
+    second row of a corner (whether or not it repeats the first), and for any
+    corner left without a row. Every row is checked before one is returned,
+    so no width is read from a table that is refused."""
+    ratified = frozenset(corners)
+    waiting = set(ratified)
+    joined = []
+    for row in rows:
+        corner = row[0].strip("`")
+        if corner not in waiting:
+            reason = "listed twice" if corner in ratified else "not a ratified corner"
+            raise RecordError(f"{label}: {row[0]}: {reason}")
+        waiting.remove(corner)
+        joined.append((corner, row))
+    if waiting:
+        raise RecordError(f"{label}: no row for {', '.join(sorted(waiting))}")
+    return joined

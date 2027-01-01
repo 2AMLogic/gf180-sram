@@ -14,17 +14,16 @@ thresholds) changes.
 
 `spec/sram.md` § "Ports" lists `A`, `CEN`, `CLK`, `D`, `Q`, `GWEN`, `WEN` "matching
 `gf180mcu_fd_ip_sram`" but no widths, polarity, `WEN` semantics, read latency,
-or Liberty corner names. The macro LEF, the Liberty view, and any consumer
-integration all need these fixed. Leaving them to the LEF/Liberty issues
-(#199, #200) would ratify them implicitly, in whichever lands first, without
-a record. They are fixed here instead.
+or Liberty corner names. This record fixes them for the LEF, the Liberty
+views and consumers of the macro.
 
 ## Comparison point and how it was read
 
 The comparison point is `gf180mcu_fd_ip_sram__sram256x8m8wm1` (256 × 8, the
-nearest foundry depth), read from the installed PDK
-(`~/.volare/gf180mcuD/libs.ref/gf180mcu_fd_ip_sram/`, `open_pdks`
-`c6d73a35f524070e85faff4a6a9eef49553ebc2b`, per `spec/pdk-variant-decision.md`):
+nearest foundry depth), under `libs.ref/gf180mcu_fd_ip_sram/` in the
+`gf180mcuD` PDK. The foundry SRAM facts and logic-library corners first
+read at `open_pdks` `c6d73a3` were unchanged when checked on 2027-01-01 at
+the [repository pin](../sim/lib/pdk_pin.txt), `f6eeac7`.
 
 - `verilog/gf180mcu_fd_ip_sram__sram256x8m8wm1.v` — the behavioral model. It
   is the only place polarity, mask semantics, and latency are stated
@@ -82,13 +81,10 @@ Pins `VDD` and `VSS` (`INOUT`) are unchanged from `spec/sram.md`.
 Per-byte (`WEN[3:0]`) is the likelier consumer want for a RISC-V data port,
 so this was weighed rather than defaulted. Per-bit was chosen because:
 
-1. It is what the foundry convention actually is. `spec/bitcell-decision.md`
-   describes the foundry `WEN[7:0]` as "per-byte-lane write enable". That is
-   a mislabel for this macro: the foundry word is 8 bits, so byte-lane and
-   per-bit are the same width and the model's bitwise `D & we` is per-bit.
-   The ambiguity does not appear at ×8, and shows up here at ×32. Recorded
-   rather than edited into `spec/bitcell-decision.md`, which is a dated
-   record.
+1. It follows the foundry model. `spec/bitcell-decision.md` describes
+   `WEN[7:0]` as "per-byte-lane write enable". The foundry word is one
+   byte, and the model applies all eight mask bits independently in
+   `D & we` and `mem[A] & WEN`.
 2. It matches the write mechanism measured. `sim/write-margin/` drives one
    cell's bit-line pair against its wordline; the natural implementation is a
    per-column write driver, whose enable is a per-bit signal. A per-byte mask
@@ -98,10 +94,10 @@ so this was weighed rather than defaulted. Per-bit was chosen because:
    (recovering per-bit from per-byte) is impossible. The cost of per-bit is 32
    `WEN` pins in place of 4, a pin-count and LEF-pin cost only.
 
-This is a derivable choice, not an operator preference call, so it is not
-routed through `loom-daemon operator-decision apply`. If the consumer
-integration finds the 28 extra pins unacceptable it should say so on #197;
-that would be a new decision record, not an edit here.
+The foundry convention and the write mechanism determine this choice
+without a separate operator ruling. If the 28 extra pins prevent
+integration, open an issue here. A change to the mask width would need a
+new decision record.
 
 **Consequence for evidence.** A masked column on an asserted row sees its
 bit lines precharged with the wordline high — a read-like disturb of that cell,
@@ -110,35 +106,29 @@ not a write. That condition is covered by read SNM
 only the written column and does not claim anything about masked columns, so
 no existing record is invalidated.
 
-## Consistency with `sim/access-time/` and `sim/write-margin/`
+## What has been measured
 
-What was actually measured, and what the choices above do and do not rest on:
+**Function.** The [macro smoke test](../sim/macro-smoke/records/20261222-033529-7051582.md)
+returned all seven expected words at all 27 corners. The five reads
+completed in one cycle each, including the read after a masked write.
+`Q` held its previous value during the masked write and an idle cycle.
+The [testbench](../sim/macro-smoke/bl_load.py) used a reduced array with
+the layout-derived bit-line load and a [10 ns high, 10 ns low clock](../sim/macro-smoke/smoke.py).
 
-- **Read latency is a protocol statement, not a timing claim.**
-  `sim/access-time/records/20260817-011948-4448966.md` measures a
-  *bitcell-level proxy*: wordline assertion to a 3 % of VDD bit-line
-  differential on a single cell with a 20 fF bit-line stand-in. Across the 27
-  corners that is 1.04e-10 s (`ff_-40c_3.63v`) to 3.57e-10 s
-  (`ss_-40c_2.97v`). The testbench header says no sense amp, decode, or column
-  mux exists yet, so there is no clock-to-`Q` measurement. Therefore:
-  - "1 cycle" is consistent with the data (nothing measured contradicts it)
-    but is **not supported by** it for any particular `CLK` period.
-  - No minimum cycle time, clock-to-`Q` delay, or setup/hold is ratified here,
-    consistent with `spec/write-pulse-width-decision.md` (no independent
-    macro timing target). The Liberty view cannot state these until a real
-    sense path is simulated; #200 must not backfill them from the proxy.
-  - For scale only: the foundry macro's `CLK → Q` is about 6.5–7.7 ns at
-    `tt_025C_3v30` (Liberty, `time_unit : 1ns`). The proxy is a fraction of a
-    clock-to-`Q` path and is not comparable to it.
-- **Write**: `sim/access-time/records/20260817-012005-4448966.md` gives write
-  access 4.24e-11 s (`ff_-40c_3.63v`) to 8.49e-11 s (`ss_125c_2.97v`), far
-  inside the 2 ns write-pulse window `spec/write-pulse-width-decision.md` and
-  `sim/write-margin/` use. A single-cycle write is consistent with that; the
-  same caveat applies (bitcell proxy, no write driver).
-- **Recorded inconsistency, not hidden**: the interface here is specified
-  ahead of any periphery. If periphery design (decode, sense, write driver)
-  shows 1-cycle read or the `WEN` choice cannot be met at an acceptable
-  period or area, that is a new decision record superseding items 4 and 8.
+**Timing.** All 27 [Liberty views](../views/README.md) carry measured
+`CLK`-to-`Q` delays and input setup and hold constraints. The
+[timing simulations](../sim/macro-timing/README.md) used a 20 fF stand-in
+per bit line, below the layout-derived load (#1013). For both `CEN` and
+`WEN`, the views lack setup checks on rising inputs and hold checks on
+falling inputs (#1015).
+
+**Clock widths.** Each view's `min_pulse_width` tables give a pair of
+`CLK` high and low widths that passed together at the layout-derived load.
+The [clock and setup/hold decision](clock-pulse-bound-decision.md) explains
+which clocks were tested and which constraints apply. The minimum period
+is unknown, and the tests do not establish that every wider clock works.
+
+Neither record ratifies a cycle time, `CLK`-to-`Q` delay, setup or hold target.
 
 ## Liberty corner names
 
@@ -162,14 +152,12 @@ The `sim/` corner id (`ff_-40c_2.97v`) is a separate, already-used evidence
 label and does not change. The table below maps the two so a Liberty corner
 is traceable to its `sim/` record row.
 
-The macro cell name, the `<macro>` of that rule, is `sram_256x32`, decided in
-the 2026-12-21 addendum below (#847).
+The `<macro>` in this rule is [`sram_256x32`](#macro-cell-name).
 
 ### The 27 corners and the logic-library voltage offset
 
-Checked 2026-10-17 against the installed
-`gf180mcu_fd_sc_mcu7t5v0` and `gf180mcu_fd_sc_mcu9t5v0` libraries
-(`~/.volare/gf180mcuD/libs.ref/*/lib/`, `nom_voltage` read from each file).
+The comparison uses `nom_voltage` from each Liberty file in the
+`gf180mcu_fd_sc_mcu7t5v0` and `gf180mcu_fd_sc_mcu9t5v0` libraries.
 Both libraries expose the same 15 corners, three rails (1.8 V, 3.3 V, 5 V
 domains), and only these five at the 3.3 V domain:
 
@@ -225,123 +213,22 @@ Nothing here relaxes the corner set: all 27 stay required for signoff
 (`spec/sram.md` § "Signoff definition"). The partner column only tells a
 consumer which corners can be paired with logic-library timing.
 
-## What this record does not do
+## Macro cell name
 
-- Generate LEF or Liberty, or any layout (#199, #200, #201).
-- Change any ratified item in `spec/sram.md`.
-- Ratify any timing number (cycle time, clock-to-`Q`, setup/hold).
-- Provide a stand-in model for the consumer.
+The GDS top cell, LEF `MACRO`, Verilog module and Liberty `cell (...)` all
+use **`sram_256x32`** (#847, PR #880, 2026-12-21). The Liberty `library (...)`
+name includes the corner, for example `sram_256x32__tt_025C_3v30`.
+
+This repository ships no prefixed alias. Consumers using another name,
+such as `gf180_sram_256x32`, map it to `sram_256x32` on their side.
+Adopting one consumer's prefix would change the GDS, LEF, Verilog model,
+all 27 Liberty files and their reports. Shipping both names would double
+the views to generate and verify.
 
 ## References
 
-- `spec/sram.md` § "Ports", "Corner set" — the items this record details.
-- `spec/bitcell-decision.md` — foundry pin list; its "per-byte-lane" wording of
-  `WEN` is corrected in the "Why per-bit" section above (not edited there).
-- `spec/write-pulse-width-decision.md` — no independent timing target.
-- `sim/access-time/records/20260817-011948-4448966.md`,
-  `sim/access-time/records/20260817-012005-4448966.md`,
-  `sim/write-margin/records/20260817-105029-ce56f59.md` — the measurements
-  cited above.
-- `gf180mcu_fd_ip_sram__sram256x8m8wm1` Verilog / LEF / Liberty under
-  `~/.volare/gf180mcuD/libs.ref/gf180mcu_fd_ip_sram/`, and the
-  `gf180mcu_fd_sc_mcu{7,9}t5v0` Liberty corner files.
-
-
-## Addendum 2026-10-27 — open_pdks re-pin to `f6eeac7` (issue #173)
-
-The PDK revision cited in the PDK path citations above (`c6d73a35f524070e85faff4a6a9eef49553ebc2b`,
-`~/.volare`) is left as written; it is a true statement about the tree it was
-read from. The repo pin is now `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`
-(ciel 2.6.1, `~/.ciel`), defined once in `sim/lib/pdk_pin.txt` and enforced by
-`sim/lib/pdk_env.sh`; see the addendum in `spec/pdk-variant-decision.md`.
-Anything here read from `~/.volare` should be re-read from `~/.ciel`
-when next relied on. Re-qualification of the records is tracked on #272.
-
-## Addendum 2026-12-21 — macro cell name (issue #847)
-
-The macro cell name was left open by "Liberty corner names" above. It is
-decided here, as the name the shipped views already carry. Ratification follows
-this record's own status line: the operator's approval of the pull request that
-adds this addendum is the ratification act. The addendum amends no ratified
-item in `spec/sram.md` and changes no pin, width or corner.
-
-1. **The macro cell name is `sram_256x32`.** It is the GDS top cell
-   (`layout/macro/sram_256x32.gds`), the LEF `MACRO` (`views/sram_256x32.lef`),
-   the behavioural Verilog module (`views/sram_256x32.v`) and the Liberty
-   `cell (...)` in every file under `views/liberty/`. The Liberty
-   `library (...)` name keeps the corner-qualified stem the rule above already
-   decides: the master name is its prefix, so each file declares
-   `library (sram_256x32__<corner>)` and `cell (sram_256x32)`. This addendum
-   does not change that corner rule.
-2. **This repo ships no prefixed alias.** A consumer that instantiates the
-   block under another name (for example `gf180_sram_256x32`) maps that name to
-   the `sram_256x32` master on its own side.
-
-Checked on `main` @ `6f436e1a`, 2026-12-21. The LEF declares `MACRO
-sram_256x32` and the model `module sram_256x32`. Each of the 27 files under
-`views/liberty/` declares `cell (sram_256x32)` and a `library (...)` name
-equal to its own file stem, `sram_256x32__<corner>`. For example,
-`views/liberty/sram_256x32__tt_025C_3v30.lib` declares
-`library (sram_256x32__tt_025C_3v30)` at line 46 and `cell (sram_256x32)` at
-line 92.
-
-Two alternatives were rejected:
-
-- **Renaming to `gf180_sram_256x32`.** It would change the GDS top cell, the
-  LEF, the Verilog module, the 27 Liberty files (file stem, `library` and
-  `cell`) and the three macro reports under `views/reports/`
-  (`sram_256x32.lef-abstract.json`, `sram_256x32.liberty-coverage.json`,
-  `sram_256x32.socket-check.json`), then require re-running verification, for a
-  prefix that appears nowhere in this tree and comes from one consumer's own
-  decision record. If the operator wants the prefix, that is a separate
-  regeneration issue.
-- **Shipping both names (alias LEF and Liberty).** It would double the views
-  to generate and verify, and nobody has asked for it.
-
-The name was first fixed in a Curator comment on #199 (2026-12-06). #278
-reported the second consumer, `gf180-jpeg-codec`#31, whose place and route
-stopped at `LEF master gf180_sram_256x32 not found`; #278 closed as not
-planned on 2026-10-28. Which name that consumer's netlist uses today was not
-re-checked for this addendum. The consumer-side mapping (a wrapper module or a
-netlist rewrite) belongs to the consumer's repository.
-
-## Addendum 2026-12-24 — setup/hold and the minimum `CLK` pulse are stated (issue #1006)
-
-"Consistency with `sim/access-time/` and `sim/write-margin/`" above says the
-Liberty view cannot state setup/hold until a real sense path is simulated.
-That was true of the netlist it describes. The sense path exists,
-`sim/macro-timing` measured the arcs on it (#559, #840; re-collected on the
-current netlist by #939), and the 27 Liberty views carry them.
-`spec/clock-pulse-bound-decision.md` names those arcs as the setup/hold bound
-and states the `CLK` high and low widths shown at a 20 fF bit-line stand-in
-(`sim/min-clock-pulse`), which are not a bound at the layout-derived load. The
-views are not signoff-usable for `CEN` rise setup and fall hold or `WEN` rise
-setup and fall hold, which are unconstrained, and state no minimum period, so
-the consumer must supply one. What
-the sentence forbids still holds: no minimum cycle time or clock-to-`Q` target
-is ratified. No pin, width, corner or name changes.
-
-## Addendum 2026-12-26 — the `CLK` widths at the layout-derived load (issue #1010)
-
-The addendum above says the `CLK` widths are not a bound at the
-layout-derived load. The sweep has since been run at that load
-(`sim/min-clock-pulse/records/20261226-022307-4771ff4c.md`, no row moved against the
-stand-in's record), and `spec/clock-pulse-bound-decision.md` now offers each
-phase's minimum as a bound alone, the other phase at 10 ns. The two applied
-together fail at 9 of 27 corners at that load
-(`sim/clk-pattern/records/20261226-022308-4771ff4c.md`), so the Liberty
-`min_pulse_width` tables, which state each phase on its own, are met at those
-corners by clocks that do not work: meeting both tables at once is not a
-shown bound there. The tables are unchanged. What the sentence forbids still
-holds. No pin, width, corner or name changes.
-
-## Addendum 2026-12-29 — the Liberty `CLK` widths are pairs that passed together (issue #1104)
-
-The addendum above describes the `min_pulse_width` tables as they were then.
-Each view now states one `CLK` high / low pair recorded passing with both
-phases applied at the layout-derived load, so meeting both tables no longer
-asks for a combination measured to fail ("Amendment 2026-12-29" of
-`spec/clock-pulse-bound-decision.md` lists the pair per group of corners).
-`min_pulse_width` also implies that every wider clock passes; that is not
-shown. No pin, bus width, corner or name changes, and no minimum cycle time is
-ratified.
+- [SRAM specification](sram.md) — ports and corner set.
+- [Bitcell decision](bitcell-decision.md) — foundry pin list. The per-bit
+  mask discussion above corrects its "per-byte-lane" description of `WEN`.
+- [Write pulse width](write-pulse-width-decision.md) — no independent timing target.
+- [Behavioural Verilog model](../views/sram_256x32.v) — implements this interface.
