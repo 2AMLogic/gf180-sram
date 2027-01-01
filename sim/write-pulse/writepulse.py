@@ -49,6 +49,7 @@ from klt_bench import (  # noqa: E402
     corner_units,
     grade_ops_corner,
     matrix_keys,
+    matrix_label_keys,
     measurement_values,
     ops_q_probes,
     refuse_repeated_corners,
@@ -73,6 +74,9 @@ ROWS = sorted({r for _, r in WRITES})
 PASS, FAIL, OPEN = "PASS", "FAIL", "OPEN"
 # report `environment` keys under which KLT simulates other than the hashed files
 REPLACEMENTS = ("netlist_overrides", "stimulus")
+# Report label -> matrix key, in ratified matrix order. Built once, so
+# selecting a variant's corners formats no label.
+CORNER_KEY_BY_LABEL = matrix_label_keys()
 
 
 def nodes(row: int) -> tuple[str, str, str]:
@@ -232,7 +236,7 @@ def deck_name(tag: str) -> str:
 
 def variant_keys(labels: list[str]) -> list:
     """The matrix keys whose report label is in `labels`, in matrix order."""
-    return [key for key in matrix_keys() if report_label(*key) in labels]
+    return [key for label, key in CORNER_KEY_BY_LABEL.items() if label in labels]
 
 
 def readback_request(deck: str, tm: dict, corner_labels: list[str]) -> dict:

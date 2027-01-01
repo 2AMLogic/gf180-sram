@@ -84,12 +84,11 @@ from klt_bench import (  # noqa: E402
     corner_units,
     corners_block,
     grade_ops_corner,
-    matrix_keys,
+    matrix_label_keys,
     measurement_values,
     ops_q_probes,
     print_variant_verdicts,
     refuse_repeated_corners,
-    report_label,
     sampled_ops,
     write_deck_and_request,
 )
@@ -131,7 +130,7 @@ PULSE_RECORDS = {
 }
 
 # Keep request units and fold output in ratified matrix order, regardless of record row order.
-CORNER_KEY_BY_LABEL = {report_label(*key): key for key in matrix_keys()}
+CORNER_KEY_BY_LABEL = matrix_label_keys()
 
 # `phase`: (high, low after the fall) per OPS cycle; NORMAL elsewhere.
 PHASE = {
