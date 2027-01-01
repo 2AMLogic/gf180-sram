@@ -167,6 +167,18 @@ class Campaign(unittest.TestCase):
                     mc.stage(out, [(LABEL, CLOCK), (LABEL, clock)], (3, 2, 1), SEED)
                 self.assertFalse(out.exists())
 
+    def test_selection_ties_and_reducer_follow_the_published_millivolt_floor(self):
+        from fractions import Fraction
+        low, tied, above = Fraction("1.0004"), Fraction("1.0009"), Fraction("1.001")
+        rows = {(c, CLOCK): {"pair": (10, 6), "status": wm.PASS, "why": "",
+                             "cases": {"a": {"status": wm.PASS, "why": "", "floor": 0.55, "headroom": h}}}
+                for c, h in (("a", low), ("b", tied), ("c", above))}
+        self.assertEqual([label for label, _ in mc.points_from_rows(rows)], ["a", "b"])
+        for row, text in zip(rows.values(), ("1.000", "1.000", "1.001"), strict=True):
+            headroom = row["cases"]["a"]["headroom"]
+            self.assertEqual(wm.published(headroom), text)
+            self.assertEqual(check.summarize(row, nominal=True)["headroom_mv"], int(text.replace(".", "")))
+
     def test_selects_both_clocks_at_every_tied_or_failed_limiting_corner(self):
         from fractions import Fraction
         rows = {(c, s): {"pair": pair, "status": wm.PASS, "cases": {"a": {"headroom": Fraction(3, 2)}}}

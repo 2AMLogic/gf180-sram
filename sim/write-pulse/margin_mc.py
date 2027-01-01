@@ -159,7 +159,7 @@ def points_from_rows(rows):
     unresolved = sum(r["status"] == wm.OPEN for r in rows.values())
     if unresolved:
         raise ValueError(f"{unresolved} nominal rows OPEN: the limiting row is unknown; use --point for a partial run")
-    minima = {(label, clock): min(int(c["headroom"] // wm.MILLIVOLT) for c in row["cases"].values())
+    minima = {(label, clock): min(wm.published_mv(c["headroom"]) for c in row["cases"].values())
               for (label, clock), row in rows.items() if row["status"] == wm.PASS}
     corners = {"tt/3.300V/25C", "ss/2.970V/125C"}
     if minima:
