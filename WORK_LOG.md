@@ -11,8 +11,85 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ## Entries
 
+### 2027-01-01
+
+- **PR #2349**: Refresh the SRAM roadmap for timing qualification and the Bronze release
+- **PR #2331**: Read macro LVS pins from the rendered reference stub
+- **PR #2318**: Keep one macro socket position per expected pin
+- **PR #2327**: Index only requested artifact candidate sizes
+- **PR #2334**: Reuse the graded reference error in pin-capacitance records
+- **PR #2321**: Use the shared Metal1 helper for column bit-line stubs
+- **PR #2325**: Compute threshold note bracket endpoints once
+- **PR #2328**: Store sense-latch voltages and their differential together
+- **PR #2322**: Reuse the shared deck and request writer in the write and pin-cap benches
+- **PR #2330**: Validate coverage blocks as the iterator yields them
+- **PR #2324**: Release Markdown text after checking each document
+- **PR #2323**: Compute sense-amp load sweep bounds in one pass
+- **PR #2317**: views: derive the Liberty header's Q loads from CLKQ_LOADS_FF
+- **PR #2320**: test(ci): let StubToolCase supply the call-log path for the runner suites
+- **PR #2319**: Share the host LVS report step for the bitcell and 256 x 32 array
+- **PR #2297**: Flatten the q_clk sample in layout-load read-path rows
+- **PR #2299**: Use one millivolt rounding rule for delivered write headroom
+- **PR #2307**: Read wordline crossing status during scalar indexing
+- **PR #2298**: Run the successful OpenSTA stand-in scenario once
+- **PR #2296**: Draw periphery contacts directly from their grid range
+- **PR #2301**: Share the supply rail geometry formulas across the periphery generators
+- **PR #2300**: sa-offset: compare request units without copying the manifest
+- **PR #2295**: macro-timing: keep only timing extrema for valid Q edges
+- **PR #2293**: Count nets inside the macro outline without retaining their names
+- **PR #2294**: Use the pinned grader's member-set digest in signoff regeneration
+- **PR #2287**: refactor: derive Liberty setup and hold arcs from shared modes
+- **PR #2276**: perf(sim): track output extrema during SNM crossing detection
+- **PR #2272**: Bound the macro LEF label index by declared pins
+- **PR #2284**: Bound periphery obstacle scans by the grid footprints
+- **PR #2283**: Stream sampled Q words into verdict-only graders
+- **PR #2270**: Select write-margin table minima without temporary lists
+- **PR #2275**: Precompute eligible Via1 heights for the precharge seam
+- **PR #2277**: Remove the per-expansion move list from the periphery router
+- **PR #2269**: Share the write-margin open_pdks revision lookup
+- **PR #2268**: Keep only replay result lines in sense-amp unit evidence
+- **Issue #2343** (closed): ROADMAP.md describes a tracker state that has fully resolved (Now, Next and Blocked sections cite only closed work)
+- **Issue #2310** (closed): Read macro LVS pins from the rendered reference stub
+- **Issue #2304** (closed): Keep one position per expected pin in the macro socket generator
+- **Issue #2305** (closed): Index only requested artifact candidate sizes
+- **Issue #2314** (closed): Reuse the graded reference error in pin-capacitance records
+- **Issue #2313** (closed): Use the shared Metal1 helper for column bit-line stubs
+- **Issue #2309** (closed): Compute threshold note bracket endpoints once
+- **Issue #2306** (closed): Store both latch voltages together in the precharge polarity grader
+- **Issue #2303** (closed): Reuse the shared deck and request writer in the write and pin-cap benches
+- **Issue #2308** (closed): Validate coverage blocks directly from the iterator without a temporary list
+- **Issue #2316** (closed): Release Markdown text after checking each document
+- **Issue #2312** (closed): Summarize each mismatch-off TSV group directly from its iterator
+- **Issue #2302** (closed): Derive the Liberty header’s Q loads from the timing table order
+- **Issue #2311** (closed): Let StubToolCase supply one call-log path for all three runner suites
+- **Issue #2315** (closed): Share the host LVS report step for the bitcell and 256 × 32 array
+- **Issue #2289** (closed): Flatten the q_clk sample in layout-load read-path rows
+- **Issue #2292** (closed): Use one millivolt rounding rule for delivered write headroom
+- **Issue #2288** (closed): Read wordline crossing status during scalar indexing
+- **Issue #2291** (closed): Run the successful OpenSTA stand-in scenario once
+- **Issue #2281** (closed): Draw periphery contacts directly from their grid range
+- **Issue #2286** (closed): Share the supply rail geometry formulas across the periphery generators
+- **Issue #2290** (closed): Compare sense-amp request units without copying the manifest
+- **Issue #2280** (closed): Keep only timing extrema for valid Q edges
+- **Issue #2279** (closed): Count nets inside the macro outline without retaining their names
+- **Issue #2285** (closed): Use the pinned grader’s member-set digest in signoff regeneration
+- **Issue #2259** (closed): Declare each Liberty constraint mode and its source decks once
+- **Issue #2263** (closed): Compute SNM rail tolerance during crossing detection
+- **Issue #2265** (closed): Bound the macro LEF label index by declared pins
+- **Issue #2262** (closed): Bound static obstacle scans by the grid footprints
+- **Issue #2248** (closed): Stream Q-word rows in verdict-only simulation graders
+- **Issue #2260** (closed): Select write-margin table minima without three temporary lists per row
+- **Issue #2258** (closed): Precompute eligible Via1 heights for the precharge seam
+- **Issue #2255** (closed): Remove the per-expansion move list from the periphery router
+- **Issue #2251** (closed): Share the open_pdks revision lookup across write-margin verification and MC overlay generation
+- **Issue #2261** (closed): Keep only replay result lines in sense-amp unit evidence
+
 ### 2026-12-31
 
+- **PR #2278**: Count smoke latch crossings without storing a class per bit-read
+- **PR #2273**: Share coefficient names between observer wiring and Monte Carlo probes
+- **PR #2274**: fix: require a shared observer read for population grading
+- **PR #2271**: Count threshold reduction outcomes in one pass
 - **PR #2267**: Accumulate pin-check diagnostics during the GDS text scan
 - **PR #2266**: Avoid copying CLK and Q crossing series before window selection
 - **PR #2244**: Reuse the winning riser map after the control-block offset search
@@ -52,6 +129,10 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **PR #2199**: refactor(sim): carry threshold draw infrastructure status out of the log parser
 - **PR #2166**: Reuse the caller's deck in macro timing arc tests
 - **PR #2162**: Render the threshold control verdict once per corner
+- **Issue #2250** (closed): Count smoke latch crossing classes without storing them per bit-read
+- **Issue #2256** (closed): Share coefficient names between observer wiring and Monte Carlo probes
+- **Issue #2252** (closed): Require a shared observer read for delivered-write population grading
+- **Issue #2254** (closed): Count threshold reduction outcomes in one pass
 - **Issue #2253** (closed): Accumulate pin-check diagnostics during the GDS text scan
 - **Issue #2257** (closed): Avoid copying CLK and Q crossing series before window selection
 - **Issue #2230** (closed): Reuse the winning riser map after the control-block offset search
