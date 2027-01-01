@@ -558,6 +558,19 @@ def coverage(out: Path) -> dict:
     return json.loads((out / gl.COVERAGE_REPORT).read_text())
 
 
+def parsed_records(*paths: Path) -> tuple[cl.RecordTables, ...]:
+    """A new parse of each record in `paths`; given none, of the four
+    committed records in the argument order of `cl.check_traced`, so a test
+    that traces several entries binds the tuple once and passes it starred.
+    A test parses the records it checks against and no others: each parse
+    carries its own row verdicts (`cl.RecordTables`), and no test shares
+    them with another."""
+    return tuple(
+        cl.record_tables(path.read_text())
+        for path in paths or (TIMING, PULSE, SLEW, D_ZERO)
+    )
+
+
 def validate(out: Path, *records: Path | None, **overrides: Path | None):
     """The checker's diagnostics and PASS line for the views under `out`, from
     one invocation's selection; the records are `select_records`' own
@@ -3100,12 +3113,6 @@ class CheckerTest(GeneratedViews):
     def setUp(self):
         super().setUp()
         self.spec, (self.pins, self.directions) = cl.spec_corners(), cl.expected_pins()
-        self.timing, self.pulse, self.slew = (
-            cl.record_tables(TIMING.read_text()),
-            cl.record_tables(PULSE.read_text()),
-            cl.record_tables(SLEW.read_text()),
-        )
-        self.d_zero = cl.record_tables(D_ZERO.read_text())
 
     def errors_for(self, text: str, entry: dict | None = None) -> list[str]:
         entry = entry or self.entry
@@ -3118,11 +3125,12 @@ class CheckerTest(GeneratedViews):
         return self.text[self.text.index(start) : self.text.index(end)]
 
     def test_generated_views_pass_with_one_parse_per_shipped_entry(self):
+        timing, pulse, slew, d_zero = parsed_records()
         self.assertEqual(self.errors_for(self.text), [])
         self.assertEqual(
-            cl.check_traced(self.entry, self.timing, self.pulse, self.slew, self.d_zero), []
+            cl.check_traced(self.entry, timing, pulse, slew, d_zero), []
         )
-        self.assertEqual(cl.check_unmeasured(self.entry, self.d_zero), [])
+        self.assertEqual(cl.check_unmeasured(self.entry, d_zero), [])
         with mock.patch.object(cl, "parse_liberty", wraps=cl.parse_liberty) as parse:
             self.assertEqual(diagnostics(self.out, TIMING, PULSE), [])
         self.assertCountEqual(
@@ -3175,17 +3183,18 @@ class CheckerTest(GeneratedViews):
         value below the cited cell's largest end, a delay deck's row cited in
         a transition's place and a transition row that is not a clean PASS
         each fail."""
+        timing, pulse, slew, d_zero = parsed_records()
         cid = self.entry["corner_id"]
         rise = next(t for t in self.entry["tables"] if t["table"] == "rise_transition")
-        row = self.slew["clkq_slew_c20"]["rows"][cid]
+        row = slew["clkq_slew_c20"]["rows"][cid]
         self.assertEqual(
             (rise["record_file"], rise["deck"], rise["record"][0]),
             ("slew_record", ["clkq_slew_c20", "clkq_slew_c100"], row[cl.SLEW_COLUMNS["rise_transition"]]),
         )
-        self.assertNotIn("clkq_slew_c20", self.timing)
+        self.assertNotIn("clkq_slew_c20", timing)
 
         def traced(entry, tables=None):
-            return cl.check_traced(entry, self.timing, self.pulse, tables or self.slew, self.d_zero)
+            return cl.check_traced(entry, timing, pulse, tables or slew, d_zero)
 
         wrong = copy.deepcopy(self.entry)
         next(t for t in wrong["tables"] if t["table"] == "rise_transition")["record_file"] = "timing_record"
@@ -3206,10 +3215,11 @@ class CheckerTest(GeneratedViews):
         errors = traced(self.entry, tables)
         self.assertEqual(len(errors), 2)
         self.assertTrue(all(e.startswith(f"{cid}: Q {table} is written from a row that is not a clean PASS: ") for e, table in zip(errors, ["rise_transition", "fall_transition"])), errors)
-        self.assertTrue(any(f"{cid}: shipped although its clkq_slew_c20 row is not a clean PASS" in e for e in cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, self.timing, tables)))
-        self.assertEqual(cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, self.timing, self.slew), [])
+        self.assertTrue(any(f"{cid}: shipped although its clkq_slew_c20 row is not a clean PASS" in e for e in cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, timing, tables)))
+        self.assertEqual(cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, timing, slew), [])
 
     def test_malformed_transition_spans_cannot_be_traced(self):
+        timing, pulse, d_zero = parsed_records(TIMING, PULSE, D_ZERO)
         cid = self.entry["corner_id"]
         for table, column in cl.SLEW_COLUMNS.items():
             for i, deck in enumerate(gl.SLEW_DECKS):
@@ -3226,12 +3236,13 @@ class CheckerTest(GeneratedViews):
                         self.assertEqual(self.errors_for(text, entry), [])
                         tables = cl.record_tables(SLEW.read_text())
                         tables[deck]["rows"][cid][column] = malformed
-                        errors = cl.check_traced(entry, self.timing, self.pulse, tables, self.d_zero)
+                        errors = cl.check_traced(entry, timing, pulse, tables, d_zero)
                         self.assertIn(f"{cid}: Q {table}: not an ordered transition span: {malformed!r}", errors)
-                        errors = cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, self.timing, tables)
+                        errors = cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, timing, tables)
                         self.assertTrue(any(f"{cid}: shipped although its {deck} row is not a clean PASS" in e for e in errors), errors)
 
     def test_transition_record_decks_must_match_the_load_axis(self):
+        records = parsed_records()
         for table in ("rise_transition", "fall_transition"):
             for swap_axis in (False, True):
                 with self.subTest(table=table, swap_axis=swap_axis):
@@ -3246,7 +3257,7 @@ class CheckerTest(GeneratedViews):
                     start = self.text.index(f"{table} (clk_to_q)")
                     text = self.text[:start] + self.text[start:].replace(old, ", ".join(t[fields[0]]), 1)
                     self.assertEqual(self.errors_for(text, entry), [])
-                    errors = cl.check_traced(entry, self.timing, self.pulse, self.slew, self.d_zero)
+                    errors = cl.check_traced(entry, *records)
                     self.assertEqual(len(errors), 1, errors)
                     self.assertIn(f"{table} requires clkq_slew_c20 at 0.020 pF and clkq_slew_c100 at 0.100 pF", errors[0])
 
@@ -3371,13 +3382,14 @@ class CheckerTest(GeneratedViews):
             ],
         )
         # A table cites the record its deck is in, and no other.
+        records = parsed_records()
         moved = copy.deepcopy(self.entry)
         d_zero_tables(moved)[0]["record_file"] = "timing_record"
         next(
             t for t in moved["tables"] if t["pin"] == "D" and t["deck"] == ["arc_d"]
         )["record_file"] = "d_zero_record"
         self.assertEqual(
-            cl.check_traced(moved, self.timing, self.pulse, self.slew, self.d_zero),
+            cl.check_traced(moved, *records),
             [
                 "tt_25c_3.30v: D rise_constraint cites arc_d in d_zero_record, which is not the record of that deck",
                 "tt_25c_3.30v: D fall_constraint cites arc_d_zero in timing_record, which is not the record of that deck",
@@ -3386,7 +3398,7 @@ class CheckerTest(GeneratedViews):
         wrong = copy.deepcopy(self.entry)
         d_zero_tables(wrong)[0]["values"] = ["-9.99"]
         self.assertEqual(
-            cl.check_traced(wrong, self.timing, self.pulse, self.slew, self.d_zero),
+            cl.check_traced(wrong, *records),
             [
                 f"tt_25c_3.30v: D fall_constraint writes -9.99, but the conservative end of {fall['record'][0]!r} "
                 f"is {D_FALL_SETUP}"
@@ -3908,8 +3920,9 @@ class CheckerTest(GeneratedViews):
         )
         table["values"] = [D_RISE_SETUP_OPEN]
         self.assertEqual(self.errors_for(changed, entry), [])
+        records = parsed_records()
         self.assertEqual(
-            cl.check_traced(entry, self.timing, self.pulse, self.slew, self.d_zero),
+            cl.check_traced(entry, *records),
             [
                 f"tt_25c_3.30v: D rise_constraint writes {D_RISE_SETUP_OPEN}, "
                 f"but the conservative end of {setup!r} is {D_RISE_SETUP}"
@@ -3921,7 +3934,7 @@ class CheckerTest(GeneratedViews):
         later = f"{closed:+.2f} < T_su <= {closed + closed - opened:+.2f} ns"
         table["values"], table["record"] = [D_RISE_SETUP], [later]
         self.assertEqual(
-            cl.check_traced(entry, self.timing, self.pulse, self.slew, self.d_zero),
+            cl.check_traced(entry, *records),
             [
                 f"tt_25c_3.30v: D rise_constraint cites {later!r}, which is not one cell of its arc_d row"
             ],
@@ -3929,21 +3942,21 @@ class CheckerTest(GeneratedViews):
         # The row's own hold cell, with the number a view would state for it.
         table["values"], table["record"] = [D_FALL_HOLD], [hold]
         self.assertEqual(
-            cl.check_traced(entry, self.timing, self.pulse, self.slew, self.d_zero),
+            cl.check_traced(entry, *records),
             [
                 f"tt_25c_3.30v: D rise_constraint is a setup arc written from {hold!r}"
             ],
         )
         table["deck"] = ["arc_a_r"]
         self.assertEqual(
-            cl.check_traced(entry, self.timing, self.pulse, self.slew, self.d_zero),
+            cl.check_traced(entry, *records),
             [
                 f"tt_25c_3.30v: D rise_constraint cites {hold!r}, which is not one cell of its arc_a_r row"
             ],
         )
         table["deck"] = ["arc_zz"]
         self.assertEqual(
-            cl.check_traced(entry, self.timing, self.pulse, self.slew, self.d_zero),
+            cl.check_traced(entry, *records),
             [
                 "tt_25c_3.30v: D rise_constraint cites arc_zz, which has no row for this corner in the timing record"
             ],
@@ -3951,10 +3964,10 @@ class CheckerTest(GeneratedViews):
         slow = copy.deepcopy(
             next(s for s in self.report["shipped"] if s["corner_id"] == "ss_125c_2.97v")
         )
-        self.assertEqual(cl.check_traced(slow, self.timing, self.pulse, self.slew, self.d_zero), [])
+        self.assertEqual(cl.check_traced(slow, *records), [])
         slow["tables"][-1]["record_corner"] = ["ff/2.970V/-40C"]
         self.assertEqual(
-            cl.check_traced(slow, self.timing, self.pulse, self.slew, self.d_zero),
+            cl.check_traced(slow, *records),
             [
                 "ss_125c_2.97v: CLK fall_constraint cites '6 ns' on the low axis, which is not that cell of pulse row "
                 "['`ff/2.970V/-40C`', '6 ns', '`4:F 6:P 8:P 10:P 12:P 14:P`', '4 ns (grid floor)', '`4:P 6:P 8:P 10:P`']"
@@ -3962,7 +3975,7 @@ class CheckerTest(GeneratedViews):
         )
         slow["tables"][-1]["record_corner"] = ["zz/9.999V/0C"]
         self.assertEqual(
-            cl.check_traced(slow, self.timing, self.pulse, self.slew, self.d_zero),
+            cl.check_traced(slow, *records),
             [
                 "ss_125c_2.97v: CLK fall_constraint cites the pulse row 'zz/9.999V/0C', which the pulse record does not have"
             ],
@@ -3972,7 +3985,7 @@ class CheckerTest(GeneratedViews):
         )
         slow["tables"][-1]["record"] = ["4 ns (grid floor)"]
         self.assertEqual(
-            cl.check_traced(slow, self.timing, self.pulse, self.slew, self.d_zero),
+            cl.check_traced(slow, *records),
             [
                 "ss_125c_2.97v: CLK fall_constraint cites '4 ns (grid floor)' on the low axis, which is not that cell of pulse row "
                 "['`ss/2.970V/125C`', '8 ns', '`4:F 6:F 8:P 10:P 12:P 14:P`', '6 ns', '`4:F 6:P 8:P 10:P`']",
@@ -4177,8 +4190,10 @@ class CheckerTest(GeneratedViews):
             self.assertEqual(len(asked), 2)
 
     def test_coverage_faults(self):
+        timing, slew = parsed_records(TIMING, SLEW)
+
         def check(report: dict) -> list[str]:
-            return cl.check_coverage(report, self.out / gl.LIB_SUBDIR, self.timing, self.slew)
+            return cl.check_coverage(report, self.out / gl.LIB_SUBDIR, timing, slew)
 
         self.assertEqual(check(self.report), [])
         report = copy.deepcopy(self.report)
