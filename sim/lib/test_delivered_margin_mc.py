@@ -612,6 +612,38 @@ class NominalEvidence(unittest.TestCase):
 
 
 class YieldPipeline(unittest.TestCase):
+    def test_publishes_the_graded_sample_but_discards_klt_scratch_files(self):
+        draws = {"campaign": {"selection": "explicit"}, "points": []}
+        samples = {"measurements": [{"name": "margin"}]}
+        graded = []
+
+        def grade(cmd, *, cwd, **kwargs):
+            self.assertEqual(cmd[1:4], ["yield", "../samples/samples.json", "--format"])
+            path = cwd / cmd[2]
+            self.assertEqual(json.loads(path.read_text()), samples)
+            graded.append((cmd[4], path.stat()))
+            (cwd / "scratch.log").touch()
+            report = '{"measurements": []}' if cmd[4] == "json" else "text report"
+            return subprocess.CompletedProcess(cmd, 0, stdout=report)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "results"
+            argv = ["check_margin_mc.py", "stage", "reports", "--nominal", "nominal",
+                    "--out", str(out), "--klt", sys.executable]
+            with (
+                patch.object(sys, "argv", argv),
+                patch.object(check, "reduce_campaign", return_value=(draws, samples)),
+                patch.object(subprocess, "run", side_effect=grade),
+            ):
+                self.assertEqual(check.main(), 0)
+            published = (out / "samples/samples.json").stat()
+            self.assertEqual([fmt for fmt, _ in graded], ["json", "text"])
+            for fmt, stat in graded:
+                self.assertTrue(os.path.samestat(stat, published), fmt)
+            files = {p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()}
+            self.assertEqual(files, {"draws.json", "samples/samples.json",
+                                     "yield-reports/yield.json", "yield-reports/yield.txt"})
+
     def test_binary_yield_counts_measured_failures_and_excludes_unresolved_draws(self):
         def population(*statuses):
             return check.population_record([{"status": status} for status in statuses], None)
