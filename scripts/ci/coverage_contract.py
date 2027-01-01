@@ -84,15 +84,15 @@ def _validate_coverage_blocks(envelope: Mapping[str, Any]) -> tuple[list[str], i
     coverage = envelope.get("coverage")
     if coverage is not None and not isinstance(coverage, dict):
         errors.append("coverage: coverage must be an object")
-    blocks = list(versioned_coverage_blocks(envelope))
-    if not blocks:
-        return errors, 0
-    validate = _validator()
-    for name, block in blocks:
+    block_count = 0
+    validate = None
+    for block_count, (name, block) in enumerate(versioned_coverage_blocks(envelope), start=1):
+        if validate is None:
+            validate = _validator()
         problem = validate(block)
         if problem:
             errors.append(f"{name}: {problem}")
-    return errors, len(blocks)
+    return errors, block_count
 
 
 def coverage_contract_errors(envelope: Mapping[str, Any]) -> list[str]:

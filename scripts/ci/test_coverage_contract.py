@@ -229,6 +229,17 @@ class Contract(unittest.TestCase):
                     self.assertEqual(contract.coverage_contract_errors(envelope), [])
             load.assert_not_called()
 
+    def test_validator_is_reused_for_each_block_in_order(self):
+        first = {"known": True}
+        second = {"checked": []}
+        with mock.patch.object(contract, "_validator") as load:
+            validate = load.return_value
+            validate.return_value = None
+            result = contract._validate_coverage_blocks({"erc_coverage": first, "coverage": second})
+        self.assertEqual(result, ([], 2))
+        load.assert_called_once_with()
+        self.assertEqual(validate.call_args_list, [mock.call(first), mock.call(second)])
+
     @unittest.skipUnless(HAS_KLT, "needs the pinned klt (klayout-tools) importable")
     def test_non_object_coverage_is_named_first_then_each_block_in_order(self):
         placeholder = "<49920 entries omitted as bulk -- see _note>"
