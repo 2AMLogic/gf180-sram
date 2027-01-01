@@ -207,11 +207,11 @@ def gof_notes(report):
             if var > 0:
                 terms.append(((lv["high"] - lv["n"] * p) ** 2 / var, lv, lv["n"] * p))
         term, worst, expected = max(terms, key=lambda t: t[0])
-        below = [lv["stimulus"] for lv in levels if lv["ci"][1] < 0.5]
-        above = [lv["stimulus"] for lv in levels if lv["ci"][0] > 0.5]
+        lower = max((lv["stimulus"] for lv in levels if lv["ci"][1] < 0.5), default=None)
+        upper = min((lv["stimulus"] for lv in levels if lv["ci"][0] > 0.5), default=None)
         bracket = (
-            f"the 50 % point lies between {max(below):g} V and {min(above):g} V"
-            if below and above and max(below) < min(above)
+            f"the 50 % point lies between {lower:g} V and {upper:g} V"
+            if lower is not None and upper is not None and lower < upper
             else "the levels do not bracket the 50 % point"
         )
         mixed = ", ".join(f"{lv['stimulus']:g} V: {lv['high']}/{lv['n']}" for lv in levels if 0 < lv["high"] < lv["n"])
