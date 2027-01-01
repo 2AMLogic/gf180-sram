@@ -161,14 +161,22 @@ def find_crossings(pts1: Curve, h_values: list[float]) -> list[float]:
     affect where h() is evaluated, not correctness, since interp() clamps).
     """
     raw_crossings = []
-    for i in range(len(pts1) - 1):
-        prev_x, prev_h = pts1[i][0], h_values[i]
-        cur_x, cur_h = pts1[i + 1][0], h_values[i + 1]
+    prev_x, first_y = pts1[0]
+    prev_h = h_values[0]
+    y_min = y_max = first_y
+    for i in range(1, len(pts1)):
+        cur_x, cur_y = pts1[i]
+        cur_h = h_values[i]
+        if cur_y < y_min:
+            y_min = cur_y
+        elif cur_y > y_max:
+            y_max = cur_y
         if prev_h == 0:
             raw_crossings.append(prev_x)
         elif (prev_h > 0) != (cur_h > 0):
             frac = -prev_h / (cur_h - prev_h)
             raw_crossings.append(prev_x + frac * (cur_x - prev_x))
+        prev_x, prev_h = cur_x, cur_h
     if h_values[-1] == 0:
         raw_crossings.append(pts1[-1][0])
 
@@ -182,7 +190,7 @@ def find_crossings(pts1: Curve, h_values: list[float]) -> list[float]:
     # tolerance tied to the sweep's own y-span (SPICE convergence is
     # typically far coarser than float precision, so 0.1% of the swept
     # output range is a conservative, still-tight, band).
-    y_span = max(y for _, y in pts1) - min(y for _, y in pts1)
+    y_span = y_max - y_min
     boundary_tol = max(y_span * 1e-3, 1e-6)
     if abs(h_values[0]) <= boundary_tol and (not raw_crossings or abs(raw_crossings[0] - pts1[0][0]) > 1e-12):
         raw_crossings.insert(0, pts1[0][0])

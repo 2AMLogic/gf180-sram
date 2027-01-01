@@ -59,6 +59,19 @@ def test_interp_nan_uses_first_interval() -> None:
     check(snm_extract.interp(pts[:1], math.nan) == 4.0, "singleton curve should return its only y")
 
 
+def test_crossing_rail_tolerance_uses_full_output_span() -> None:
+    # Both interior extrema are needed for a 3 mV residual to count at either rail.
+    pts = [(0.0, 1.0), (1.0, -1.0), (2.0, math.nan), (3.0, 3.0), (4.0, 1.0)]
+    residuals = [0.003, 1.0, 1.0, -1.0, -0.003]
+    crossings = snm_extract.find_crossings(pts, residuals)
+    check(crossings == [0.0, 2.5, 4.0], f"interior extrema gave {crossings}")
+
+    # A leading NaN seeds both extrema and leaves the rail tolerance unordered.
+    pts[0] = (0.0, math.nan)
+    crossings = snm_extract.find_crossings(pts, residuals)
+    check(crossings == [2.5], f"leading NaN gave {crossings}")
+
+
 def test_symmetric_pair_has_positive_snm() -> None:
     """A high-gain symmetric pair is bistable, and both lobes are equal."""
     curve = vtc(VDD / 2, 0.15)
