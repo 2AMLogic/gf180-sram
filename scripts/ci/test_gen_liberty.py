@@ -136,7 +136,8 @@ rule that must catch it:
   corner, and each, and each CLI, rejects a row whose Liberty name or
   voltage column leaves the rule and a table with an extra, duplicated or
   partner-less row; the checker still reports a coverage entry whose corner
-  id is not a corner (#690, #714);
+  id is not a corner (#690, #714); one read of the table asks the ratified
+  matrix once for the axes under each id and takes no id apart (#2344);
 * the parser also reads the foundry ``gf180mcu_fd_ip_sram`` Liberty files
   (when the PDK is installed), with their tabs, comments, ``memory()``
   groups, omitted semicolons and multi-row values;
@@ -2621,6 +2622,28 @@ class CornerNameTest(Scratch):
                 "tt_25c_3.30v": "`tt_025C_3v30` (0 mV)",
                 "ss_-40c_2.97v": "`ss_n40C_3v00` (-30 mV)",
                 "ss_125c_2.97v": "`ss_125C_3v00` (-30 mV)",
+            },
+        )
+
+    def test_the_table_read_takes_each_row_s_axes_from_the_matrix(self):
+        """Accepting a row's id as a corner of the ratified matrix settles its
+        process, temperature and supply: the matrix owner holds the three
+        under that id. One read asks it once for that lookup and takes no
+        id apart again, and every row still carries the naming rule's name
+        and the matrix's own supply text (#2344)."""
+        with mock.patch.object(
+            lc, "corner_axes", wraps=lc.corner_axes
+        ) as matrix, mock.patch.object(
+            lc, "corner_parts", wraps=lc.corner_parts
+        ) as parsed:
+            table = lc.corner_table(ROOT / gl.INTERFACE_DECISION)
+        self.assertEqual(matrix.call_count, 1)
+        parsed.assert_not_called()
+        self.assertEqual(
+            {cid: (row["liberty"], row["volt"]) for cid, row in table.items()},
+            {
+                cid: (f"{process}_{lc.LIB_TEMP[temp]}_{vdd.replace('.', 'v')}", vdd)
+                for cid, (process, temp, vdd) in lc.corner_axes().items()
             },
         )
 
