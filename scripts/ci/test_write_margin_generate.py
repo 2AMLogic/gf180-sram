@@ -67,7 +67,7 @@ import sys
 
 tool = os.path.basename(sys.argv[0])
 argv = sys.argv[1:]
-with open(os.environ["WM_LOG"], "a") as log:
+with open(os.environ["STUB_CALL_LOG"], "a") as log:
     log.write(json.dumps({"tool": tool, "argv": argv}) + "\\n")
 
 fail_step = os.environ.get("WM_FAIL_STEP", "")
@@ -104,7 +104,7 @@ elif script.endswith("store_artifacts.py"):
     if step == "store":
         # the staging tree as the writer sees it (it is gone once the run ends)
         staged = argv[3]
-        with open(os.environ["WM_LOG"], "a") as log:
+        with open(os.environ["STUB_CALL_LOG"], "a") as log:
             log.write(json.dumps({"staged": family, "files": sorted(
                 os.path.relpath(os.path.join(d, f), staged)
                 for d, _, fs in os.walk(staged) for f in fs)}) + "\\n")
@@ -144,7 +144,7 @@ elif step == "mint":
 '''
 
 DUT_STUB = '''#!/usr/bin/env bash
-printf '{"tool": "dut/generate.sh", "argv": []}\\n' >> "$WM_LOG"
+printf '{"tool": "dut/generate.sh", "argv": []}\\n' >> "$STUB_CALL_LOG"
 '''
 
 
@@ -159,7 +159,6 @@ class Scratch(StubToolCase):
 
     def env(self, **scenario):
         env = super().env()
-        env["WM_LOG"] = str(self.log)
         env.update({f"WM_{key}": value for key, value in scenario.items()})
         return env
 
