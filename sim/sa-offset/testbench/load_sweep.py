@@ -239,9 +239,18 @@ def reduce_arm(request, report, base, arm, specs):
     return Reading(reduced["provenance"]["pdk"], samples, units)
 
 
+def corner_groups(meta):
+    """Each retained log's `(corner id, units)`, in manifest order.
+
+    The manifest plans a corner's units as one contiguous run, so a request
+    that `build_arm` staged or `reduce_arm` accepted yields each corner once.
+    """
+    return groupby(meta["units"], key=lambda m: m["corner_id"])
+
+
 def bind_logs(evidence, arm, meta, base):
     """Write each unit's recorded ngspice lines once its row is bound to the unit."""
-    for cid, group in groupby(meta["units"], key=lambda m: m["corner_id"]):
+    for cid, group in corner_groups(meta):
         units = list(group)
         with (evidence / arm / f"{cid}.log").open() as stream:
             for m in units:
@@ -345,13 +354,14 @@ def collect(stage, output, evidence):
         arm_corners[arm] = tuple(specs)
         arm_inputs.append({"pdk": reading.pdk, "sha256": request_pins(meta)})
         kept[f"{arm}/report.json"] = json.dumps(portable(report), indent=2) + "\n"
-        logs = {}
-        for m in meta["units"]:
-            unit = reading.units[m["id"]]
-            if unit.canonical_corner_inc_sha256 != m["corner_inc_sha256"]:
-                raise ValueError(f"{arm} {m['id']}: executed corner.inc differs")
-            logs.setdefault(m["corner_id"], []).append(
-                {
+        # One corner's log at a time, in the grouping `bind_logs` replays.
+        for cid, group in corner_groups(meta):
+            log = io.StringIO()
+            for m in group:
+                unit = reading.units[m["id"]]
+                if unit.canonical_corner_inc_sha256 != m["corner_inc_sha256"]:
+                    raise ValueError(f"{arm} {m['id']}: executed corner.inc differs")
+                row = {
                     "id": m["id"],
                     "corner": m["corner_id"],
                     "imposed_V": m["stimulus_text"],
@@ -360,11 +370,8 @@ def collect(stage, output, evidence):
                     "deck_sha256": meta["composed_deck_sha256"],
                     "results": unit.result_lines,
                 }
-            )
-        for cid, arm_rows in logs.items():
-            kept[f"{arm}/{cid}.log"] = "".join(
-                json.dumps(row) + "\n" for row in arm_rows
-            )
+                log.write(json.dumps(row) + "\n")
+            kept[f"{arm}/{cid}.log"] = log.getvalue()
         rows += reading.samples
     if len(set(arm_corners.values())) != 1:
         raise ValueError(f"arms ran at different corners: {arm_corners}")

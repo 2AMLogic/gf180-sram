@@ -47,10 +47,10 @@
 #     generator has one call site for each of those steps.
 #
 # The stubs live under an exec-capable fixture directory that
-# fixture-dir.sh selects: on a noexec tmp dir a PATH lookup would skip a
-# stub for the real tool (issue #621), so each candidate's klt stub is
-# executed through its absolute path first, and the suite aborts if none
-# runs. Section 6 pins that gate.
+# scripts/ci/fixture_dir.py selects: on a noexec tmp dir a PATH lookup
+# would skip a stub for the real tool (issue #621), so the klt stub is
+# executed through its absolute path first, and the suite aborts if it
+# does not run. Section 6 pins that gate.
 #
 # The last section re-introduces the pre-0d20c24 defect (empty first
 # argument routed to the full run) in a scratch COPY of the script and
@@ -101,9 +101,16 @@ STUB
     for tool in klt uv uvx python3; do ln -s stub "$1/bin/$tool"; done
 }
 
-# Pick an exec-capable fixture dir (the default tmp dir may be noexec);
-# abort before any generator run if none is.
-fixture_select test-generate-dispatch loom-test-generate-dispatch "the real generator"
+# Take an exec-capable fixture dir (the default tmp dir may be noexec) from
+# the search the Python suites use; it prints the abort line and fails if
+# none is. Real python3: the stubs are not on PATH yet.
+FX="$(python3 "$TEST_DIR/../fixture_dir.py" test-generate-dispatch loom-test-generate-dispatch. "the real generator")"
+trap 'rm -rf "$FX"' EXIT
+# Keep make_stubs a plain command. On the left of `||`, bash turns `set -e`
+# off inside it, and a half-built stub set would let a later call reach the
+# real tool (issue #621).
+make_stubs "$FX"
+stubs_exec "$FX" || { echo "test-generate-dispatch: ABORT — the klt stub does not execute; the real generator was NOT run" >&2; exit 1; }
 
 CALL_LOG="$FX/calls.log"
 RC=0
@@ -255,7 +262,7 @@ printf '#!/usr/bin/env bash\nklt\n' > "$NX/fake-gen.sh"
 chmod +x "$NX/fallback/klt" "$NX/fake-gen.sh"
 sum_reports() { (cd "$REPO_ROOT" && find layout/reports -type f -print0 | sort -z | xargs -0 sha256sum); }
 SUM_BEFORE="$(sum_reports)"
-# The gate exactly as fixture-dir.sh applies it at the top of this script;
+# The gate exactly as the top of this script applies it;
 # the stand-in generator calls `klt` by PATH lookup, which would reach the
 # fallback.
 if stubs_exec "$NX"; then

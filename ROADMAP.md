@@ -20,10 +20,10 @@ The macro has demonstrated a 10 ns high, 10 ns low clock across all 27 corners
 at the layout-derived bit-line load. The minimum period is still unknown.
 At the two clock settings offered per corner (the shipped Liberty pair and
 the minimum high width with 10 ns low), pulse width and functional readback
-pass for all 54 cases. All 54 still lack a corrected far-cell write-margin
-measurement. Work is in progress (`loom:building`) on #1006 to measure that
-margin under the delivered row drive and bit-line waveforms, then characterize
-its sensitivity to device mismatch at selected settings including the limiting case.
+pass for all 54 cases. The far cell is written with at least 1.188 V of headroom
+at all 54 for nominal devices, under the delivered row drive and bit-line
+waveforms. With device mismatch sampled on the far cell, no measured write
+fails. #1006 stays open for the draws not yet measured.
 [Clock bound and measurements](spec/clock-pulse-bound-decision.md) ·
 [Timing-bounds issue #1006](https://github.com/2AMLogic/gf180-sram/issues/1006)
 

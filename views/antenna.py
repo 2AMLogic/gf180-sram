@@ -111,8 +111,9 @@ def measure(layout: kdb.Layout, *, top: str = TOP, include_metal: bool = True) -
     layer, the side area being the perimeter times :data:`THICKNESS_UM`.
     With ``include_metal=False``, only ``gate`` and ``diff`` are measured and returned.
     Raises :class:`AntennaError` when the layout draws a layer of
-    :data:`UNMODELLED`, when a pin has two labels or lies on two nets, or
-    when a label lies on no drawn metal."""
+    :data:`UNMODELLED`, when a pin has two labels, when a label touches no
+    polygon of its layer or more than one, or when the net found under it
+    is not that polygon's."""
     cell = layout.cell(top)
     if cell is None:
         raise AntennaError(f"no top cell {top}")
@@ -149,62 +150,48 @@ def measure(layout: kdb.Layout, *, top: str = TOP, include_metal: bool = True) -
     if circuit is None:
         raise AntennaError(f"the extraction made no circuit named {top}")
 
+    def um2(dbu2: float) -> float:
+        return dbu2 * layout.dbu * layout.dbu
+
     names: set[str] = set()  # every label, across the routing layers
-    # per routing layer: all its probes, and (pin, probe) in source order
-    probes: dict[str, tuple[kdb.Region, list[tuple[str, kdb.Region]]]] = {}
+    unlabelled: list[str] = []
+    pins: dict[str, dict] = {}
     for name, layer in ROUTING.items():
         index = layout.find_layer(layer, LABEL_DATATYPE)
         if index is None:
             continue
         for text in kdb.Texts(cell.begin_shapes_rec(index)).each():
-            if text.string in names:
-                raise AntennaError(f"two GDS labels named {text.string}")
+            pin = text.string
+            if pin in names:
+                raise AntennaError(f"two GDS labels named {pin}")
+            names.add(pin)
+            # probe_net() looks 1 dbu around the point, on the layer and on
+            # every layer connected to it, so it also answers with the net
+            # of a via or contact there. The label's own metal is found
+            # first, and the net returned has to be that metal's.
             probe = kdb.Region(kdb.Box(text.x - 1, text.y - 1, text.x + 1, text.y + 1))
-            names.add(text.string)
-            if name not in probes:
-                probes[name] = (kdb.Region(), [])
-            aggregate, pin_probes = probes[name]
-            aggregate += probe
-            pin_probes.append((text.string, probe))
-
-    def um2(dbu2: float) -> float:
-        return dbu2 * layout.dbu * layout.dbu
-
-    pins: dict[str, dict] = {}
-    for net in circuit.each_net():
-        hits = []
-        # this net's probed layers, kept only for the metal measurement
-        regions: dict[str, kdb.Region] | None = {} if include_metal else None
-        for name, (aggregate, pin_probes) in probes.items():
-            shapes = l2n.shapes_of_net(net, layers[name], True)
-            if regions is not None:
-                regions[name] = shapes
-            if shapes.is_empty():
+            touched = layers[name].interacting(probe).count()
+            if touched == 0:
+                unlabelled.append(pin)
                 continue
-            candidates = shapes.interacting(aggregate)
-            if candidates.is_empty():
-                continue
-            hits += [pin for pin, probe in pin_probes if not candidates.interacting(probe).is_empty()]
-        if not hits:
-            continue
-        device = {name: um2(l2n.shapes_of_net(net, layers[name], True).area())
-                  for name in ("gate", "n_diode", "p_diode", "nwell")}
-        areas: dict = {"gate": device["gate"],
-                       "diff": device["n_diode"] + device["p_diode"] + device["nwell"]}
-        if regions is not None:
-            metal = {}
-            for name in METAL:
-                shapes = regions[name] if name in regions else l2n.shapes_of_net(net, layers[name], True)
-                metal[name] = {"area": um2(shapes.area()),
-                               "side": shapes.perimeter() * layout.dbu * THICKNESS_UM}
-            areas["metal"] = metal
-        for pin in hits:
-            if pin in pins:
-                raise AntennaError(f"label {pin} lies on two nets")
-            pins[pin] = areas.copy()
-    unlabelled = sorted(names - set(pins))
+            if touched > 1:
+                raise AntennaError(f"label {pin} touches {touched} {name} polygons")
+            net = l2n.probe_net(layers[name], kdb.Point(text.x, text.y))
+            if net is None or probe.interacting(l2n.shapes_of_net(net, layers[name], True)).is_empty():
+                raise AntennaError(f"label {pin}: the net probed there is not the one of the "
+                                   f"{name} polygon under it")
+            device = {kind: um2(l2n.shapes_of_net(net, layers[kind], True).area())
+                      for kind in ("gate", "n_diode", "p_diode", "nwell")}
+            pins[pin] = {"gate": device["gate"],
+                         "diff": device["n_diode"] + device["p_diode"] + device["nwell"]}
+            if include_metal:
+                pins[pin]["metal"] = {}
+                for metal in METAL:
+                    shapes = l2n.shapes_of_net(net, layers[metal], True)
+                    pins[pin]["metal"][metal] = {"area": um2(shapes.area()),
+                                                 "side": shapes.perimeter() * layout.dbu * THICKNESS_UM}
     if unlabelled:
-        raise AntennaError(f"GDS label(s) on no drawn metal of a net: {unlabelled}")
+        raise AntennaError(f"GDS label(s) on no drawn metal of a net: {sorted(unlabelled)}")
     return pins
 
 

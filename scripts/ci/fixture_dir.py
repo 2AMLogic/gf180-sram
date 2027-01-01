@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The exec-capable fixture directory shared by the Python tool-stub suites.
+"""The exec-capable fixture directory shared by every tool-stub suite.
 
 A suite that replaces a tool its script calls (``klt``, ``uv``, ``python3``)
 with a stub put first on PATH must keep that stub somewhere the kernel will
@@ -14,10 +14,17 @@ directory that passed the probe; the caller removes it. ``prefix`` is its
 mkdtemp prefix, and the RuntimeError raised when no candidate is executable
 names ``suite`` and ``guarded``, the script that was NOT run.
 
-The shell dispatch-contract suites keep their own copy of the same search
-and probe: scripts/ci/tests/fixture-dir.sh (issue #755). This file is a
-helper, not a suite, so its name must stay outside the ``test_*.py`` glob of
-scripts/ci/run_python_tests.py.
+The shell dispatch-contract suites (scripts/ci/tests/test-generate-dispatch.sh
+and test-verify-dispatch.sh) use the same search through the command line
+(issue #2462):
+
+    python3 scripts/ci/fixture_dir.py <suite> <prefix> <guarded>
+
+prints the directory on stdout and exits 0, or prints that error on stderr,
+nothing on stdout, and exits 1. A wrong argument count exits 2.
+
+This file is a helper, not a suite, so its name must stay outside the
+``test_*.py`` glob of scripts/ci/run_python_tests.py.
 """
 
 from __future__ import annotations
@@ -61,6 +68,20 @@ def exec_capable_dir(suite: str, prefix: str, guarded: str) -> Path:
         f"(tried TMPDIR, /tmp, /dev/shm, XDG_RUNTIME_DIR, ~/.cache); {guarded} was NOT run")
 
 
+def main(argv: list[str] | None = None) -> int:
+    """The shell suites' entry: print a new exec-capable directory."""
+    args = sys.argv[1:] if argv is None else argv
+    if len(args) != 3:
+        print("usage: fixture_dir.py <suite> <prefix> <guarded>", file=sys.stderr)
+        return 2
+    try:
+        print(exec_capable_dir(*args))
+    except RuntimeError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    return 0
+
+
 class StubToolCase(unittest.TestCase):
     """Scratch tree, shell runner and logged Python tool stubs for the runner tests."""
 
@@ -86,6 +107,11 @@ class StubToolCase(unittest.TestCase):
 
         self.log = self.tree.parent / "calls.log"
         self.log.write_text("")
+        # Checked before any stub runs: a ":" in the directory splits its PATH entry.
+        path = self.env()["PATH"]
+        for name in names:
+            self.assertEqual(shutil.which(name, path=path), str(self.bin / name),
+                             f"a PATH lookup of {name} does not reach its stub")
         # Some stubs reject "probe" after logging it. The log proves which tool ran.
         subprocess.run([str(self.bin / "klt"), "probe"], env=self.env(), capture_output=True,
                        check=False)
@@ -114,6 +140,16 @@ class StubToolCase(unittest.TestCase):
     def calls(self):
         return [rec for rec in self.records() if "tool" in rec]
 
+    def assert_no_scratch_path(self, text, msg):
+        """``text`` holds neither the tree's path as created nor its physical
+        path; the two differ when TMPDIR is a symlink."""
+        for tree in {self.tree, self.tree.resolve()}:
+            self.assertNotIn(str(tree), text, msg)
+
     def under_sim(self):
         return sorted(p.relative_to(self.tree).as_posix()
                       for p in (self.tree / "sim").rglob("*") if p.is_file())
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

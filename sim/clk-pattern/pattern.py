@@ -84,16 +84,16 @@ from klt_bench import (  # noqa: E402
     corner_units,
     corners_block,
     grade_ops_corner,
-    matrix_keys,
+    matrix_label_keys,
     measurement_values,
     ops_q_probes,
     print_variant_verdicts,
     refuse_repeated_corners,
-    report_label,
     sampled_ops,
     write_deck_and_request,
 )
 from record_markdown import (  # noqa: E402
+    PULSE_MIN,
     PULSE_RECORD,
     PULSE_RECORD_LAYOUT,
     RecordError,
@@ -129,6 +129,9 @@ PULSE_RECORDS = {
     "20ff": PULSE_RECORD,
     "layout": PULSE_RECORD_LAYOUT,
 }
+
+# Keep request units and fold output in ratified matrix order, regardless of record row order.
+CORNER_KEY_BY_LABEL = matrix_label_keys()
 
 # `phase`: (high, low after the fall) per OPS cycle; NORMAL elsewhere.
 PHASE = {
@@ -183,8 +186,6 @@ TAIL = [
 
 PASS, FAIL, OPEN = "PASS", "FAIL", "OPEN"
 
-# A record cell stating a minimum: the width, and the sweep's own floor marker.
-_MIN_CELL = re.compile(r"^(\d+) ns( \(grid floor\))?$")
 RecordedPairs = dict[str, tuple[float, float] | None]
 
 
@@ -198,22 +199,21 @@ def recorded_pairs(load: str) -> RecordedPairs:
     Each ratified corner must appear once, and every width must be a minimum
     or one of those two sentinels. Otherwise raise `RecordError`."""
     rel = PULSE_RECORDS[load]
-    expected = {report_label(p, v, t) for p, v, t in matrix_keys()}
     pairs: RecordedPairs = {}
     for label, high, _hmap, low, _lmap in pulse_result_rows((ROOT / rel).read_text(), rel):
         where = f"{rel}: {label}"
         label = label.strip("`")
-        if label not in expected or label in pairs:
+        if label not in CORNER_KEY_BY_LABEL or label in pairs:
             raise RecordError(f"{where}: not a ratified corner, or listed twice")
         widths = []
         for axis, cell, grid in (("high", high, CLK_HIGH_GRID), ("low", low, CLK_LOW_GRID)):
-            m = _MIN_CELL.match(cell)
+            m = PULSE_MIN.fullmatch(cell)
             if m:
                 widths.append(float(m.group(1)))
             elif cell not in (OPEN, f">= {max(grid):g} ns"):
                 raise RecordError(f"{where}: cannot read the {axis} width: {cell!r}")
         pairs[label] = (widths[0], widths[1]) if len(widths) == 2 else None
-    missing = sorted(expected - set(pairs))
+    missing = sorted(CORNER_KEY_BY_LABEL.keys() - pairs.keys())
     if missing:
         raise RecordError(f"{rel}: no row for {', '.join(missing)}")
     return pairs
@@ -357,7 +357,8 @@ def corners_of(tag: str, load: str = "20ff", *, pairs: RecordedPairs | None = No
     if pairs is None:
         pairs = recorded_pairs(load)
     return corner_units(
-        key for key in matrix_keys() if tag == ENVELOPE or pairs.get(report_label(*key)) == PAIRS[tag]
+        key for label, key in CORNER_KEY_BY_LABEL.items()
+        if tag == ENVELOPE or pairs.get(label) == PAIRS[tag]
     )
 
 
@@ -523,8 +524,7 @@ def fold_pairs(reports) -> int:
         by_tag[tag] = summary
     pairs = recorded_pairs(load)
     bad = open_ = 0
-    for p, vdd, t in matrix_keys():
-        label = report_label(p, vdd, t)
+    for label in CORNER_KEY_BY_LABEL:
         pair = pairs[label]
         if pair is None:
             print(f"PAIR: {label} stated=none UNSTATED (the record states no width for this corner)")

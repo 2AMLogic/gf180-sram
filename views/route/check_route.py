@@ -172,14 +172,14 @@ def _group(words: list[str], at: int) -> tuple[list[str], int]:
     return words[at + 1:end], end + 1
 
 
-def _wiring(words: list[str], at: int, special: bool) -> tuple[list[dict], int]:
+def _wiring(words: list[str], at: int, special: bool, paths: list[dict]) -> int:
     """Parse one ``ROUTED``/``FIXED``/``COVER`` wiring statement whose first
-    layer name is at ``words[at]``. Returns its paths and the index of the
-    ``+`` that ends it (or ``len(words)``). A path is ``{"layer", "points":
-    [(x, y), ...], "breaks": {index, ...}, "vias": [(x, y, name), ...]}``;
-    consecutive points are one centreline segment unless the later one's
-    index is in ``breaks`` (a ``VIRTUAL`` jump)."""
-    paths: list[dict] = []
+    layer name is at ``words[at]``, appending each of its paths to ``paths``
+    (the net's own list) as it is read. Returns the index of the ``+`` that
+    ends it (or ``len(words)``). A path is ``{"layer", "points": [(x, y),
+    ...], "breaks": {index, ...}, "vias": [(x, y, name), ...]}``; consecutive
+    points are one centreline segment unless the later one's index is in
+    ``breaks`` (a ``VIRTUAL`` jump)."""
     i = at
     while i < len(words):
         path = {"layer": words[i], "points": [], "breaks": set(), "vias": []}
@@ -197,7 +197,7 @@ def _wiring(words: list[str], at: int, special: bool) -> tuple[list[dict], int]:
                 if i + 1 < len(words) and words[i + 1] in ("SHAPE", "STYLE"):
                     i += 3
                     continue
-                return paths, i
+                return i
             if word == "(":
                 group, i = _group(words, i)
                 if len(group) not in (2, 3):
@@ -232,7 +232,7 @@ def _wiring(words: list[str], at: int, special: bool) -> tuple[list[dict], int]:
                     raise RouteCheckError(f"via '{word}' with no routing point before it")
                 path["vias"].append((last[0], last[1], word))
                 i += 1
-    return paths, i
+    return i
 
 
 def _net(words: list[str], special: bool) -> dict:
@@ -248,8 +248,7 @@ def _net(words: list[str], special: bool) -> dict:
             raise RouteCheckError(f"net {net['name']}: expected '+' at '{' '.join(words[i:i + 4])}'")
         key = words[i + 1] if i + 1 < len(words) else ""
         if key in ("ROUTED", "FIXED", "COVER"):
-            paths, i = _wiring(words, i + 2, special)
-            net["paths"] += paths
+            i = _wiring(words, i + 2, special, net["paths"])
             continue
         if key == "USE" and i + 2 < len(words):
             net["use"] = words[i + 2]
@@ -660,15 +659,21 @@ def check_record(record: dict, root: str, drc: dict | None = None,
     return errors
 
 
+def _nonempty_path(path: str) -> str:
+    if not path:
+        raise argparse.ArgumentTypeError("expected a non-empty path")
+    return path
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--def", dest="def_path", default=os.path.join(ROOT, DEF), help="the routed DEF")
     parser.add_argument("--lef", default=os.path.join(ROOT, LEF), help="the macro LEF abstract")
-    parser.add_argument("--report", default=os.path.join(ROOT, REPORT),
-                        help="the klt place-and-route report ('' to skip it)")
-    parser.add_argument("--drc", default=os.path.join(ROOT, DRC),
-                        help="klt drc report of the merged GDS ('' to skip it)")
-    parser.add_argument("--record", default=os.path.join(ROOT, RECORD), help="the run record ('' to skip it)")
+    parser.add_argument("--report", type=_nonempty_path, default=os.path.join(ROOT, REPORT),
+                        help="the klt place-and-route report")
+    parser.add_argument("--drc", type=_nonempty_path, default=os.path.join(ROOT, DRC),
+                        help="klt drc report of the merged GDS")
+    parser.add_argument("--record", type=_nonempty_path, default=os.path.join(ROOT, RECORD), help="the run record")
     parser.add_argument("--json", action="store_true", help="print the summary as JSON instead of text")
     args = parser.parse_args()
 
@@ -677,8 +682,7 @@ def main() -> int:
     def read_artifact(rel: str, path: str) -> str:
         with open(path, "rb") as handle:
             data = handle.read()
-        if args.record:
-            artifacts[rel] = (path, hashlib.sha256(data).hexdigest())
+        artifacts[rel] = (path, hashlib.sha256(data).hexdigest())
         return data.decode("utf-8")
 
     signal_pins = check_macro_pins.expected_signals()
@@ -686,26 +690,22 @@ def main() -> int:
         macro = read_lef_pins(read_artifact(LEF, args.lef))
         design = parse_def(read_artifact(DEF, args.def_path))
         errors, summary = check(design, macro, instance=INSTANCE, signal_pins=signal_pins)
-        drc = None
-        if args.drc:
-            drc = json.loads(read_artifact(DRC, args.drc))
-            errors += check_drc(drc, summary)
-        if args.report:
-            report = json.loads(read_artifact(REPORT, args.report))
+        drc = json.loads(read_artifact(DRC, args.drc))
+        errors += check_drc(drc, summary)
+        report = json.loads(read_artifact(REPORT, args.report))
+        with open(args.record, encoding="utf-8") as handle:
+            record = json.load(handle)
+        errors += check_record(record, ROOT, drc, artifacts)
+
         netlist_sha256 = None
-        if args.record:
-            with open(args.record, encoding="utf-8") as handle:
-                record = json.load(handle)
-            errors += check_record(record, ROOT, drc, artifacts)
-            inputs = record.get("inputs") if isinstance(record, dict) else None
-            if isinstance(inputs, dict) and isinstance(inputs.get(WRAPPER), str):
-                netlist_sha256 = inputs[WRAPPER]
-            # Measured by run.sh on the merged GDS, not re-measured here.
-            lateral = record.get("lateral_clearance") if isinstance(record, dict) else None
-            if isinstance(lateral, dict) and isinstance(lateral.get("left"), dict) and isinstance(lateral.get("right"), dict):
-                summary["lateral_clearance"] = lateral
-        if args.report:
-            errors += check_report(report, summary, netlist_sha256=netlist_sha256)
+        inputs = record.get("inputs") if isinstance(record, dict) else None
+        if isinstance(inputs, dict) and isinstance(inputs.get(WRAPPER), str):
+            netlist_sha256 = inputs[WRAPPER]
+        # Measured by run.sh on the merged GDS, not re-measured here.
+        lateral = record.get("lateral_clearance") if isinstance(record, dict) else None
+        if isinstance(lateral, dict) and isinstance(lateral.get("left"), dict) and isinstance(lateral.get("right"), dict):
+            summary["lateral_clearance"] = lateral
+        errors += check_report(report, summary, netlist_sha256=netlist_sha256)
     except (OSError, RouteCheckError, json.JSONDecodeError, UnicodeDecodeError) as exc:
         print(f"FAIL: {exc}")
         return 1
@@ -723,10 +723,8 @@ def main() -> int:
         print(f"signal routing inside the macro outline (measured, not graded): wire um by layer "
               f"{inside['wire_um_by_layer']}, vias {inside['vias_by_name']}, {inside['nets']} net(s), "
               f"extent in the macro's frame {inside['extent_in_macro_frame_um']}")
-    if "report" in summary:
-        print(f"report: {summary['report']}")
-    if "drc" in summary:
-        print(f"klt drc of the merged GDS: {summary['drc']}")
+    print(f"report: {summary['report']}")
+    print(f"klt drc of the merged GDS: {summary['drc']}")
     if "lateral_clearance" in summary:
         left, right = summary["lateral_clearance"]["left"], summary["lateral_clearance"]["right"]
         print("lateral clearance on the merged GDS (measured by lateral_clearance.py, recorded by run.sh; "

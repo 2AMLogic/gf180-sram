@@ -5,7 +5,7 @@ import argparse
 import hashlib
 import json
 import os
-import re
+import shlex
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -23,21 +23,27 @@ SIGMAS = {"nfet_03v3": {"vth": 0.007148, "k": 0.007008},
 KINDS = ("mm", "ctrl", "nc")
 
 
-def devices(lines=None):
-    """Use the connectivity, dimensions, and instance names of the split-gate observer."""
+def mosfets(lines=None):
+    """The six observer MOSFETs as `(line index, fields)`: name, four terminals, model, parameters."""
     if lines is None:
         lines = wm.split_cell()
-    cards = []
-    for line in lines:
+    found = []
+    for index, line in enumerate(lines):
         if line.startswith("X"):
-            fields = line.split()
-            name, model = fields[0], fields[5]
-            if model not in SIGMAS:
-                raise ValueError(f"{name}: unsupported observer device {model}")
-            cards.append((name, model))
-    if len(cards) != 6 or len({name for name, _ in cards}) != 6:
+            fields = line.split(maxsplit=6)
+            if len(fields) != 7:
+                raise ValueError(f"{fields[0]}: expected four terminals, a model and parameters")
+            if fields[5] not in SIGMAS:
+                raise ValueError(f"{fields[0]}: unsupported observer device {fields[5]}")
+            found.append((index, fields))
+    if len(found) != 6 or len({fields[0] for _, fields in found}) != 6:
         raise ValueError("expected six distinct observer MOSFETs")
-    return cards
+    return found
+
+
+def devices(lines=None):
+    """Use the connectivity, dimensions, and instance names of the split-gate observer."""
+    return [(fields[0], fields[5]) for _, fields in mosfets(lines)]
 
 
 def draw_instance(name):
@@ -75,6 +81,18 @@ def wrapper(model, pdk_text):
     return "\n".join(lines).replace("*sw_stat_mismatch", "")
 
 
+def draw_cell(lines):
+    """The split cell with every MOSFET drawing its coefficients through the wrapped model."""
+    cell = list(lines)
+    for index, fields in mosfets(lines):
+        name, model = fields[0], fields[5]
+        device = draw_instance(name)
+        arguments = " ".join(f"coeff_{parameter}='{coefficient_probe(device, parameter)}'"
+                             for parameter in SIGMAS[model])
+        cell[index] = f"{device} {' '.join(fields[1:5])} wm_{model} {arguments} {fields[6]}"
+    return "\n".join(cell).replace(wm.SPLIT, CELL)
+
+
 def overlay(model_path: Path) -> str:
     source = model_path.read_bytes()
     pin = wm.pinned_open_pdks_revision()
@@ -90,16 +108,7 @@ def overlay(model_path: Path) -> str:
 
     cell_lines = wm.split_cell()
     cards = devices(cell_lines)
-    cell = "\n".join(cell_lines).replace(wm.SPLIT, CELL)
-    for name, model in cards:
-        device = draw_instance(name)
-        arguments = " ".join(f"coeff_{parameter}='{coefficient_probe(device, parameter)}'"
-                             for parameter in SIGMAS[model])
-        cell, changed = re.subn(rf"^{name} (.+?) {model} ", rf"{device} \1 wm_{model} {arguments} ",
-                                cell, flags=re.MULTILINE)
-        if changed != 1:
-            raise ValueError(f"ambiguous observer device {name}")
-    lines.extend([cell,
+    lines.extend([draw_cell(cell_lines),
                   ".subckt wm_trial bl_src blb_src wl wlb vdd vss state",
                   f"Rbl bl_src bl {wm.RBL}", f"Rblb blb_src blb {wm.RBL}",
                   f"Xcell bl blb wl wlb vdd vss {CELL}",
@@ -130,28 +139,13 @@ def top(tag):
             f".param wmwrite=0\n.include './{wm.deck_name(tag)}'\n.include './{OVERLAY}'\n")
 
 
-def make_request(label, clock, pair, kind, count, seed, bench_dir, *, cards=None):
-    if kind not in KINDS or type(count) is not int or count <= 0:
-        raise ValueError("expected mm, ctrl or nc and a positive sample count")
-    tag = wp.variant_tag(*pair)
-    req = wm.request(tag, pair, [label])
-    req["netlist"] = str(Path(bench_dir) / deck_name(tag))
-    req["batch"] = {"job_ceiling_check": "split", "max_concurrent_jobs": 2}
-    # klt applies the declared parameter before the transient. The deck defaults
-    # to a disabled write, and the report measures the applied gate setting.
-    req["corners"]["units"][0]["params"] = {"wmwrite": int(kind != "nc")}
-    for measure in req["measurements"]:
-        if measure["name"].startswith(("pre", "end")):
-            measure["spice"] = measure["spice"].replace("FIND v(s", "FIND v(mcs")
-    req["measurements"].append({"name": "write_enabled", "unit": "1",
-                                "spice": ".meas tran write_enabled FIND v(mc_enabled) AT=1n"})
-    injected = injections(devices() if cards is None else cards)
-    for item in injected:
-        probe = coefficient_probe(item["instance"], item["parameter"])
-        req["measurements"].append({"name": probe, "unit": "1", "spice": f".meas tran {probe} FIND v({probe}) AT=1n"})
-    req["monte_carlo"] = {"n": count, "seed": derive_seed(seed, label, kind, 0, side=clock),
-                          "vary": "mismatch", "injected": injected, "injected_scale": int(kind != "ctrl")}
-    return tag, req
+def blocks(count, block=None):
+    """Sample counts of the requests that together make one population."""
+    if block is None:
+        return [count]
+    if type(block) is not int or block <= 0:
+        raise ValueError("expected a positive block size")
+    return [min(block, count - start) for start in range(0, count, block)]
 
 
 def points_from_rows(rows):
@@ -169,11 +163,68 @@ def points_from_rows(rows):
     return [(label, clock) for label, clock in rows if label in corners]
 
 
-def request_stem(label, clock, kind):
-    return f"{label.replace('/', '_')}_{clock}_{kind}"
+def request_stem(label, clock, kind, block=None):
+    return f"{label.replace('/', '_')}_{clock}_{kind}" + ("" if block is None else f"_b{block:02d}")
 
 
-def stage(out, points, counts, seed, *, nominal_reports=None):
+def population_requests(label, clock, pair, kind, count, seed, bench_dir, block=None, *, cards=None):
+    """The request of each block of one population, by stem. Without `block` it is the one unsplit request.
+
+    The blocks share one bench and one measurement list. Each block has its own seed and its own
+    injection declarations, so changing one block's declarations leaves the identity of the others alone.
+    """
+    if kind not in KINDS or type(count) is not int or count <= 0:
+        raise ValueError("expected mm, ctrl or nc and a positive sample count")
+    if cards is None:
+        cards = devices()
+    tag = wp.variant_tag(*pair)
+    common = wm.request(tag, pair, [label], observer_prefix="mcs")
+    common["netlist"] = str(Path(bench_dir) / deck_name(tag))
+    common["batch"] = {"job_ceiling_check": "split", "max_concurrent_jobs": 2}
+    # klt applies the declared parameter before the transient. The deck defaults
+    # to a disabled write, and the report measures the applied gate setting.
+    common["corners"]["units"][0]["params"] = {"wmwrite": int(kind != "nc")}
+    common["measurements"].append({"name": "write_enabled", "unit": "1",
+                                   "spice": ".meas tran write_enabled FIND v(mc_enabled) AT=1n"})
+    for item in injections(cards):
+        probe = coefficient_probe(item["instance"], item["parameter"])
+        common["measurements"].append({"name": probe, "unit": "1",
+                                       "spice": f".meas tran {probe} FIND v({probe}) AT=1n"})
+    staged = {}
+    for index, size in enumerate(blocks(count, block)):
+        draws = {"n": size, "seed": derive_seed(seed, label, kind, index, side=clock), "vary": "mismatch",
+                 "injected": injections(cards), "injected_scale": int(kind != "ctrl")}
+        staged[request_stem(label, clock, kind, None if block is None else index)] = common | {"monte_carlo": draws}
+    return staged
+
+
+JOB_BLOCKS = 2  # A job solves its blocks one after another: two rounds of the slowest clock fit the job limit.
+
+
+def shards(plan):
+    """One `fleet_mc.sh` argument list per fleet job: at most JOB_BLOCKS blocks and one block size of draws."""
+    block = plan.get("block")
+    if block is None:
+        raise ValueError("stage with --block to split the populations across fleet jobs")
+    head = [str(plan["seed"]), *(str(plan["counts"][kind]) for kind in KINDS), str(block)]
+    jobs = []
+    for label, clock in plan["points"]:
+        parts = [(size, f"{kind}:{index}") for kind in KINDS
+                 for index, size in enumerate(blocks(plan["counts"][kind], block))]
+        bins = []  # first fit, largest first: the short last blocks and the controls share a job
+        for size, name in sorted(parts, key=lambda part: -part[0]):
+            for held in bins:
+                if held[0] + size <= block and len(held[1]) < JOB_BLOCKS:
+                    held[0] += size
+                    held[1].append(name)
+                    break
+            else:
+                bins.append([size, [name]])
+        jobs.extend(shlex.join([*head, label, clock, *names]) for _, names in bins)
+    return jobs
+
+
+def stage(out, points, counts, seed, *, nominal_reports=None, block=None):
     if out.exists():
         raise ValueError(f"stage already exists: {out}")
     if nominal_reports is not None:
@@ -196,11 +247,10 @@ def stage(out, points, counts, seed, *, nominal_reports=None):
         if pair is None:
             raise ValueError(f"no offered {clock} clock at {label}")
         for kind, count in zip(KINDS, counts, strict=True):
-            _, req = make_request(label, clock, pair, kind, count, seed, bench_dir, cards=cards)
-            stem = request_stem(label, clock, kind)
-            if stem in requests:
+            staged = population_requests(label, clock, pair, kind, count, seed, bench_dir, block, cards=cards)
+            if staged.keys() & requests.keys():
                 raise ValueError(f"repeated sampling point {label} {clock}")
-            requests[stem] = req
+            requests.update(staged)
     # A stage identifies a particular campaign. Never mix stale requests from
     # an earlier selection into a batch-set glob.
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -212,6 +262,8 @@ def stage(out, points, counts, seed, *, nominal_reports=None):
         plan = {"selection": "nominal" if nominal_reports is not None else "explicit",
                 "points": points, "counts": dict(zip(KINDS, counts, strict=True)), "seed": seed,
                 "testbench_from_requests": bench_dir}
+        if block is not None:
+            plan["block"] = block
         (ready / "campaign.json").write_text(json.dumps(plan, indent=2) + "\n")
         ready.rename(out)
     return len(requests)
@@ -231,18 +283,24 @@ def main():
     build.add_argument("--samples", type=int, default=200)
     build.add_argument("--controls", type=int, default=4)
     build.add_argument("--negative", type=int, default=100)
+    build.add_argument("--block", type=int,
+                       help="split each population into independently seeded requests of at most this many draws")
     build.add_argument("out", type=Path)
+    jobs = sub.add_parser("shards", help="print one fleet_mc.sh argument list per fleet job of a --block stage")
+    jobs.add_argument("stage", type=Path)
     args = parser.parse_args()
     try:
         if args.command == "stage":
             count = stage(args.out, args.point, (args.samples, args.controls, args.negative), args.seed,
-                          nominal_reports=args.nominal)
+                          nominal_reports=args.nominal, block=args.block)
             print(f"Staged {count} requests in {args.out}")
+        elif args.command == "shards":
+            print("\n".join(shards(json.loads((args.stage / "campaign.json").read_text()))))
         else:
             (wm.TB_DIR / OVERLAY).write_text(overlay(args.model))
             for tag in wp.variants(wp.offered()):
                 (wm.TB_DIR / deck_name(tag)).write_text(top(tag))
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, KeyError) as exc:
         parser.exit(1, f"{exc}\n")
 
 

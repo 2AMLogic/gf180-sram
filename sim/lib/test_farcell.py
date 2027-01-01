@@ -218,6 +218,10 @@ def test_build_stages_pulse_per_corner():
               ideal["x_gf180_sram_adapter"]["family"] == "write-margin"
               and [d["id"] for d in ideal["decks"]] == corner_ids()
               and "campaign" not in ideal["x_gf180_sram_adapter"])
+        for unit in ideal["decks"]:
+            inc = (td / "i" / unit["deck"]).with_name("corner.inc")
+            check(f"ideal: reducer matches staged corner.inc for {unit['id']}",
+                  fc.expected_corner_inc(unit["id"]).encode() == inc.read_bytes())
         committed = json.loads((REPO / fc.EXP_DIR / "requests" / "ideal_control.json").read_text())
         check("ideal control builds the deck of record, not the live testbench (#950)",
               ideal["x_gf180_sram_adapter"]["composed_deck_sha256"]
@@ -298,6 +302,16 @@ def _report(req):
             "outdir": {"path": None, "scope": "external"}, "environment": {"engine": "ngspice", "engine_version": "47",
             "klt_version": "x", "max_workers": 2, "remote": {"job_id": "klt-sim-stub", "instance_type": "stub",
             "runner_klt_version": "0"}}}
+
+
+def test_expected_corner_inc_refuses_unratified_ids():
+    for cid in ("tt_30c_3.30v", "tt_25c_3.3v", "tt_25c_3.30v\n"):
+        try:
+            fc.expected_corner_inc(cid)
+        except ValueError as exc:
+            check("unratified corner named in error", str(exc) == f"not a corner id: {cid!r}", str(exc))
+        else:
+            check("unratified corner refused", False, repr(cid))
 
 
 def test_reduce_recorded_and_graded():
@@ -515,7 +529,7 @@ def test_ideal_control_and_rollup():
         check("ideal control compared against the committed record", reduced["ideal_control"]["compared"] == 2
               and reduced["ideal_control"]["max_abs_delta_v"] is not None, reduced["ideal_control"])
         check("per-corner rows carry the pulse and the ideal record value",
-              reduced["corners"][0]["operating_pulse"] == "5.84n"
+              reduced["corners"][0]["oper"]["pulse"] == "5.84n"
               and reduced["corners"][0]["ideal_committed_wtv"] == 1.70634)
 
         partial = td / "partial.md"

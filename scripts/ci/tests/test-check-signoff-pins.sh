@@ -105,6 +105,10 @@ copy_member() {
     mkdir -p -- "${dest%/*}" && cp -T -- "$REPO_ROOT/$member" "$dest"
 }
 
+# new_fixture builds the tree once, in section 2. Every later case shares it,
+# so a case that changes a file restores it with copy_member before the next
+# case that needs a clean tree. Section 8d leaves its rename in place: nothing
+# after it reads the pins.
 new_fixture() {
     rm -rf "$FX"
     mkdir -p "$FX"
@@ -139,7 +143,6 @@ run_gate "clean fixture passes" "$FX" 0 "3 wrappers"
 run_gate "second run on the untouched fixture still passes" "$FX" 0
 
 echo "=== 3. stale workflow pin (item 10): .github/workflows/ci.yml ==="
-new_fixture
 printf '\n      - name: pin-check drift\n        run: echo drift\n' >>"$FX/.github/workflows/ci.yml"
 run_gate "an added CI step (the PR #747 shape) fails and names file, wrapper, item and fix" "$FX" 1 \
     "STALE: .github/workflows/ci.yml is content-hash-pinned by repo-hygiene.signoff.json (T1 item 10)" \
@@ -156,7 +159,6 @@ copy_member ".github/workflows/ci.yml"
 run_gate "restoring ci.yml after the same-length edit returns the gate to success" "$FX" 0
 
 echo "=== 4. design wrapper (item 1): a changed member ==="
-new_fixture
 member_of design/design.signoff.json 0 DESIGN_MEMBER
 echo "drift" >>"$FX/$DESIGN_MEMBER"
 run_gate "changed $DESIGN_MEMBER fails and names the design wrapper" "$FX" 1 \
@@ -166,7 +168,6 @@ copy_member "$DESIGN_MEMBER"
 run_gate "restoring $DESIGN_MEMBER returns the gate to success" "$FX" 0
 
 echo "=== 5. simulation wrapper (item 9): a changed member ==="
-new_fixture
 member_of sim/testbenches.signoff.json -1 SIM_MEMBER
 drift "$FX/$SIM_MEMBER"
 run_gate "same-length edit to $SIM_MEMBER fails and names the sim wrapper" "$FX" 1 \
@@ -176,7 +177,6 @@ copy_member "$SIM_MEMBER"
 run_gate "restoring $SIM_MEMBER returns the gate to success" "$FX" 0
 
 echo "=== 6. missing member ==="
-new_fixture
 member_of sim/testbenches.signoff.json 6 GONE_MEMBER
 rm "$FX/$GONE_MEMBER"
 run_gate "deleted $GONE_MEMBER fails as MISSING and names file and wrapper" "$FX" 1 \
@@ -186,7 +186,6 @@ copy_member "$GONE_MEMBER"
 run_gate "restoring the deleted member returns the gate to success" "$FX" 0
 
 echo "=== 7. drift in two wrappers is reported in one run ==="
-new_fixture
 member_of design/design.signoff.json 1 SECOND_DESIGN_MEMBER
 drift "$FX/.github/workflows/ci.yml"
 drift "$FX/$SECOND_DESIGN_MEMBER"
@@ -196,7 +195,8 @@ run_gate "one run names both the item-10 and the item-1 member" "$FX" 1 \
     "FAILED — 2 of"
 
 echo "=== 8. malformed / missing wrapper dies (exit 2) instead of passing ==="
-new_fixture
+copy_member .github/workflows/ci.yml
+copy_member "$SECOND_DESIGN_MEMBER"
 : >"$FX/repo-hygiene.signoff.json"
 run_gate "empty wrapper exits 2 and is named" "$FX" 2 \
     "malformed wrapper" "repo-hygiene.signoff.json"
@@ -207,12 +207,12 @@ copy_member repo-hygiene.signoff.json
 echo '{}' >"$FX/design/design.signoff.json"
 run_gate "wrapper without provenance.input.paths exits 2 and is named" "$FX" 2 \
     "malformed wrapper" "design/design.signoff.json"
-new_fixture
+copy_member design/design.signoff.json
 rm "$FX/sim/testbenches.signoff.json"
 run_gate "deleted wrapper exits 2 and is named" "$FX" 2 \
     "wrapper not found" "sim/testbenches.signoff.json"
 
-new_fixture
+copy_member sim/testbenches.signoff.json
 cat "$FX/design/design.signoff.json" "$FX/design/design.signoff.json" >"$SCRATCH/two-documents"
 cp "$SCRATCH/two-documents" "$FX/design/design.signoff.json"
 run_gate "wrapper holding two JSON documents exits 2 and is named" "$FX" 2 \
@@ -241,7 +241,7 @@ JSON
 run_gate "a lone surrogate in a member path exits 2" "$FX" 2 "malformed wrapper" "design/design.signoff.json"
 
 echo "=== 8c. one parse per wrapper and a wrapper read error ==="
-new_fixture
+copy_member design/design.signoff.json
 # Instrument the system JSON reader only for these gate invocations.
 mkdir "$SCRATCH/probe"
 cat >"$SCRATCH/probe/sitecustomize.py" <<'PY'
@@ -281,7 +281,6 @@ cp "$SCRATCH/renamed.json" "$FX/$wrapper"
 run_gate "the pin matches the file with a tab and newline in its name" "$FX" 0
 
 echo "=== 9. usage / root errors ==="
-new_fixture
 rc=0
 "$GATE" "$FX" extra >"$OUT" 2>&1 || rc=$?
 if (( rc == 2 )) && grep -qF "usage:" "$OUT"; then

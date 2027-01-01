@@ -124,6 +124,7 @@ Consumers import via the `sys.path.insert` sibling-import pattern
     corner_key(corner)                              # a report corner's identity
     matrix_key_ids()                                # every ratified corner's key -> id
     matrix_keys()                                   # every ratified corner's
+    matrix_label_keys()                             # every ratified corner's label -> key
     index_corners(corners)                          # a report's corners, grouped
     refuse_repeated_corners(tag, corners)           # one row per corner_id, or DuplicateCornerError
     report_label(process, vdd, temp)                # a report corner's label
@@ -164,7 +165,7 @@ def corners_block() -> dict:
     axes as JSON numbers, so they are converted here, at the shared consumer
     boundary (each bench previously did the conversion itself)."""
     return {
-        "process": [{"name": p, "sections": [LIB_SECTION[p]]} for p in PROCESSES],
+        "process": [_process_descriptor(p) for p in PROCESSES],
         "supply_v": {"vvdd": [float(v) for v in VDDS]},
         "temperature_c": [int(t) for t in TEMPS],
     }
@@ -172,13 +173,17 @@ def corners_block() -> dict:
 
 def corner_units(keys) -> dict:
     """Serialize (process, numeric VDD, numeric temperature) keys as request units in caller order."""
-    processes = {p["name"]: p for p in corners_block()["process"]}
+    processes = {p: _process_descriptor(p) for p in PROCESSES}
     return {
         "units": [
             {"process": processes[p], "supply_v": {"vvdd": v}, "temperature_c": t}
             for p, v, t in keys
         ]
     }
+
+
+def _process_descriptor(name: str) -> dict:
+    return {"name": name, "sections": [LIB_SECTION[name]]}
 
 
 def base_request(
@@ -322,7 +327,9 @@ def measurement_values(
 
     By default only finite values are available. Names in `allow_nonfinite`
     also retain infinities and NaNs for callers that grade them as failures.
-    With `as_decimal`, retain the reported decimals for exact threshold checks.
+    With `as_decimal`, retain the reported decimals for exact threshold checks:
+    a value the JSON decoder already produced as a `Decimal` is kept as is, and
+    any other number is converted through its text.
     A dictionary passed as `not_reached` maps each unique name reported with
     that status to True if its row has an explicit null value, False otherwise.
     """
@@ -343,7 +350,12 @@ def measurement_values(
             vals[name] = None
             continue
         try:
-            value = Decimal(str(raw)) if as_decimal else float(raw)
+            if not as_decimal:
+                value = float(raw)
+            elif type(raw) is Decimal:
+                value = raw
+            else:
+                value = Decimal(str(raw))
             vals[name] = value if math.isfinite(value) or name in allow_nonfinite else None
         except (TypeError, ValueError, ArithmeticError):
             vals[name] = None
@@ -491,6 +503,16 @@ def matrix_keys() -> list:
     """The keys of `matrix_key_ids()`, in matrix order: the keys a complete
     report carries."""
     return list(matrix_key_ids())
+
+
+def matrix_label_keys() -> dict:
+    """`{report_label: corner_key}` of every ratified corner, in matrix order:
+    the one correspondence between the label a report or record row carries
+    and the key it is joined on. A bench that selects corners by label builds
+    this once and iterates it, so its selection stays in matrix order whatever
+    order the labels arrive in, and no call formats the labels again (#2424).
+    A new dict on each call: a bench owns the one it keeps."""
+    return {report_label(*key): key for key in matrix_keys()}
 
 
 def index_corners(corners) -> dict:

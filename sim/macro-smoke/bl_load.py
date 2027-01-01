@@ -805,9 +805,10 @@ PATH_TABLE_HEAD = [
 ]
 
 
-def _vspan(values) -> str:
-    values = [v for v in values if v is not None]
-    return f"{min(values):.3f}..{max(values):.3f}" if values else "uncollected"
+def _vspan(ends) -> str:
+    """`min..max` of a `[lowest, highest]` voltage pair, in V; `uncollected`
+    if no voltage was seen."""
+    return "uncollected" if ends is None else f"{ends[0]:.3f}..{ends[1]:.3f}"
 
 
 def path_cells(r) -> list:
@@ -820,21 +821,25 @@ def path_cells(r) -> list:
     if not path["collected"]:
         return [f"uncollected ({path['missing']} probes without a value)"] * (len(PATH_TABLE_HEAD) - 2)
     roll = _path_rollup(path)
-    low_at = [[], []]
-    at_sen = [[], []]
+    # Per stored polarity, over the bit-reads in report order: the [lowest,
+    # highest] stored-bit side at `q_clk`, and the smallest signed differential
+    # at `s_en` as (volts, op, bit) -- the first one where several tie.
+    low_at = [None, None]
+    at_sen = [None, None]
     for op, read in path["reads"].items():
         for bit, row in read["bits"].items():
-            data = row["data"]
-            low_at[data].append(row["low_at_qclk"])
-            if row["sen"] is not None:
-                at_sen[data].append((op, bit, row["sen"]))
-    sen = []
-    for d, samples in enumerate(at_sen):
-        if not samples:
-            sen.append(f"stored {d} -")
-            continue
-        op, b, v = min(samples, key=lambda x: x[2][0])
-        sen.append(f"stored {d} {_mv(v)} (op{op} bit {b})")
+            data, v, sen = row["data"], row["low_at_qclk"], row["sen"]
+            if v is not None:
+                ends = low_at[data]
+                if ends is None:
+                    low_at[data] = [v, v]
+                else:
+                    if v < ends[0]:
+                        ends[0] = v
+                    if v > ends[1]:
+                        ends[1] = v
+            if sen is not None and (at_sen[data] is None or sen[0] < at_sen[data][0]):
+                at_sen[data] = (sen[0], op, bit)
     return [
         roll["wlen_sen"],
         roll["sen_qclk"],
@@ -842,7 +847,7 @@ def path_cells(r) -> list:
         _vspan(low_at[0]),
         _vspan(low_at[1]),
         ", ".join(f"{n} of {total}" for n, total in roll["above_half"]),
-        " / ".join(sen),
+        " / ".join(f"stored {d} {_mv(e)}{_where(e)}" for d, e in enumerate(at_sen)),
         ", ".join(f"stored {d}: {x}" for d, x in enumerate(roll["half"])),
         "; ".join(f"stored {d}: {x}" for d, x in enumerate(roll["cls"])),
         "; ".join(f"stored {d}: {x}" for d, x in enumerate(roll["end"])),

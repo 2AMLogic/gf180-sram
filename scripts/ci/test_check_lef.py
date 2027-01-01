@@ -39,7 +39,11 @@ routed-net check uses as well (issue #875); ``views/check_lef.py`` imports
 ``parse_lef`` and ``LefError`` from it, and keeps its own checks. ``LefSyntax``
 below reads that module alone, with no klayout: floats by default, the
 written text as ``Decimal`` on request, and the OBS left out for a reader
-that grades only the pins.
+that grades only the pins. It splits the text into lines a batch at a time
+(issue #2350): the lines are ``str.splitlines()``'s wherever a batch ends,
+and a read that skips the OBS holds a few batches, not the file's lines. A
+statement complete on one line -- every one of both delivered LEFs -- is
+yielded from the line, not buffered and joined (issue #2458).
 
 Each failing case changes one thing and leaves the rest consistent, so the
 one error reported is the rule's own.
@@ -50,9 +54,11 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import itertools
 import os
 import sys
 import tempfile
+import tracemalloc
 import unittest
 from contextlib import redirect_stdout
 from decimal import Decimal
@@ -236,6 +242,33 @@ def mutated(*replacements: tuple[str, str], text: str = LEF) -> str:
 # two Metal1 pieces as OBS besides.
 ANTENNA_LEF = mutated(*ANTENNA_PINS)
 ANTENNA_FULL_LEF = mutated(ANTENNA_OBS, *ANTENNA_PINS)
+
+# Every line ending ``str.splitlines()`` splits at, so every one a batch of
+# the reader's lines may end with (issue #2350).
+ENDINGS = ("\n", "\r", "\r\n", "\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029")
+
+
+def cut_at(text: str, marker: str, shift: int = 0, ending: str = "\n") -> str:
+    """``text`` behind one comment line long enough that the reader's first
+    batch of lines (issue #2350) is cut ``shift`` characters into ``marker``."""
+    pad = lef_syntax._BATCH_CHARS - text.index(marker) - shift
+    return "#" * (pad - len(ending)) + ending + text
+
+
+def peak_allocation(call, *args, **kwargs):
+    """``(bytes, result)``: the most ``call(*args, **kwargs)`` held at once
+    above what was held before it, and what it returned."""
+    started = not tracemalloc.is_tracing()
+    if started:
+        tracemalloc.start()
+    try:
+        tracemalloc.reset_peak()
+        before = tracemalloc.get_traced_memory()[0]
+        result = call(*args, **kwargs)
+        return tracemalloc.get_traced_memory()[1] - before, result
+    finally:
+        if started:
+            tracemalloc.stop()
 
 
 def vss_moved_to(y_dbu: int):
@@ -872,6 +905,41 @@ class Antenna(unittest.TestCase):
         with self.assertRaisesRegex(antenna.AntennaError, "on no drawn metal of a net: \\[\\'A\\[0\\]\\'\\]"):
             antenna.measure(antenna._read(self.gds), top=TOP)
 
+    def test_a_label_over_a_via_with_no_metal_is_refused(self):
+        # Via1 on Metal1, no Metal2 over it: probe_net() finds a net there.
+        boxes = {(34, 0): [(0, 0, 1000, 1000)], (35, 0): [(400, 400, 600, 600)]}
+        write_gds(self.gds, boxes=boxes, labels={(36, 10): [("PIN", 500, 500)]})
+        layout = antenna._read(self.gds)
+        with self.assertRaisesRegex(antenna.AntennaError, r"on no drawn metal of a net: \['PIN'\]"):
+            antenna.measure(layout, top=TOP)
+        write_gds(self.gds, boxes={**boxes, (36, 0): [(0, 0, 1000, 1000)]}, labels={(36, 10): [("PIN", 500, 500)]})
+        self.assertEqual(antenna.measure(antenna._read(self.gds), top=TOP)["PIN"]["metal"]["Metal1"]["area"], 1.0)
+
+    def test_a_label_touching_two_polygons_is_refused(self):
+        # Two Metal2 boxes 2 dbu apart with the label between them; Metal1
+        # and Via1 put both on one net in the second layout.
+        apart = {(36, 0): [(0, 0, 1000, 1000), (1002, 0, 2000, 1000)]}
+        joined = {**apart, (34, 0): [(0, 0, 2000, 1000)], (35, 0): [(400, 400, 600, 600), (1400, 400, 1600, 600)]}
+        for boxes in (apart, joined):
+            with self.subTest(layers=sorted(boxes)):
+                write_gds(self.gds, boxes=boxes, labels={(36, 10): [("PIN", 1001, 500)]})
+                with self.assertRaisesRegex(antenna.AntennaError, "label PIN touches 2 Metal2 polygons"):
+                    antenna.measure(antenna._read(self.gds), top=TOP)
+
+    def test_a_via_of_another_net_beside_the_label_is_never_measured(self):
+        # Metal2 touches the probe at one corner. A Via1 with no Metal2 over
+        # it, on another net, touches the opposite corner, and klayout
+        # 0.30.14's probe_net() answers with the via's net.
+        boxes = {(36, 0): [(0, 0, 1000, 1000)], (34, 0): [(-1000, -1000, -2, -2)], (35, 0): [(-200, -200, -2, -2)]}
+        write_gds(self.gds, boxes=boxes, labels={(36, 10): [("PIN", -1, -1)]})
+        try:
+            areas = antenna.measure(antenna._read(self.gds), top=TOP)
+        except antenna.AntennaError as exc:
+            self.assertEqual(str(exc), "label PIN: the net probed there is not the one of the Metal2 polygon under it")
+        else:  # a probe_net() that answers with the Metal2's net is right as well
+            self.assertEqual(areas["PIN"]["metal"]["Metal2"], {"area": 1.0, "side": 2.16})
+            self.assertEqual(areas["PIN"]["metal"]["Metal1"], {"area": 0.0, "side": 0.0})
+
 
 @unittest.skipUnless(HAS_KLAYOUT, "klayout not installed")
 class MacroPlacement(unittest.TestCase):
@@ -1003,6 +1071,90 @@ class LefSyntax(unittest.TestCase):
         for skip_obs in (False, True):
             self.assertEqual(lef_syntax.parse_lef(wrapped, skip_obs=skip_obs),
                              lef_syntax.parse_lef(LEF, skip_obs=skip_obs))
+
+    def test_batched_lines_are_the_lines_of_splitlines(self):
+        # the reader's first batch is cut before, inside and after each pair
+        # of endings: "\r\n" stays one ending, and nothing else ends a batch
+        size = lef_syntax._BATCH_CHARS
+        rest = "".join(sorted(set(map(chr, range(0x3000))) - set(ENDINGS)))
+        texts = ["", "no ending", "x" * (2 * size + 1), "\r" * (size - 1) + "\r\n\r\n\r", "a\r\n" * size]
+        for first, second in itertools.product(ENDINGS, repeat=2):
+            texts += ["h" * (size + offset) + first + second + rest + second + "t"
+                      for offset in range(-3, 2)]
+        for text in texts:
+            if list(lef_syntax._lines(text)) != text.splitlines():
+                self.fail(f"lines differ with {text[size - 4:size + 4]!r} around the cut of {len(text)} characters")
+
+    def test_a_statement_reads_the_same_across_a_batch_of_lines(self):
+        # the first batch is cut in a wrapped statement's comment, at the
+        # line break inside it, in a block's name and between two blocks, with
+        # each ending a file may be written with
+        wrapped = mutated(("POLYGON 3.0000 5.0000", "POLYGON  # first ; vertices\n  3.0000 5.0000"))
+        for ending in ("\n", "\r\n", "\r"):
+            text = wrapped.replace("\n", ending)
+            for marker, shifts in (("POLYGON  #", (0, 7, 15)), (f"{ending}  3.0000 5.0000", (0, 1, 2)),
+                                   ("PIN Q[0]", (2, 5)), (f"{ending}END tiny", (0, 1, 2))):
+                for shift in shifts:
+                    cut = cut_at(text, marker, shift, ending)
+                    with self.subTest(ending=ending, marker=marker, shift=shift):
+                        self.assertEqual(list(lef_syntax._lines(cut)), cut.splitlines())
+                        for number in (float, Decimal):
+                            for skip_obs in (False, True):
+                                self.assertEqual(lef_syntax.parse_lef(cut, number=number, skip_obs=skip_obs),
+                                                 lef_syntax.parse_lef(LEF, number=number, skip_obs=skip_obs))
+
+    def test_an_unfinished_last_statement_is_quoted_whole_across_a_batch(self):
+        for ending in ("\n", "\r\n", "\r"):
+            text = f"MACRO tiny{ending}  SIZE 20.0000  # width{ending}\tBY 30.0000   # height ;"
+            for marker, shift in (("SIZE", 2), (f"{ending}\tBY", 0), (f"{ending}\tBY", len(ending)), ("BY", 1)):
+                for skip_obs in (False, True):
+                    with self.subTest(ending=ending, marker=marker, shift=shift, skip_obs=skip_obs):
+                        with self.assertRaises(lef_syntax.LefError) as caught:
+                            lef_syntax.parse_lef(cut_at(text, marker, shift, ending), skip_obs=skip_obs)
+                        self.assertEqual(str(caught.exception), "unterminated statement 'SIZE 20.0000 BY 30.0000'")
+
+    def test_a_read_without_the_obstructions_holds_batches_not_the_files_lines(self):
+        # what the route check and the Liberty generator read: 48 batches of
+        # obstructions nobody keeps, and a CR-only file is batched like the
+        # rest. The read holds a batch, its lines and the list of them, about
+        # three batches in bytes; the lines of the whole text are near 100.
+        size = lef_syntax._BATCH_CHARS
+        shape = "        RECT 14.0000 6.0000 18.0000 6.5000 ;\n"
+        for ending in ("\n", "\r\n", "\r"):
+            text = mutated((shape, shape * (48 * size // len(shape)))).replace("\n", ending)
+            self.assertGreater(len(text), 48 * size)
+            with self.subTest(ending=ending):
+                peak, macros = peak_allocation(lef_syntax.parse_lef, text, number=Decimal, skip_obs=True)
+                self.assertEqual(macros, lef_syntax.parse_lef(LEF, number=Decimal, skip_obs=True))
+                self.assertLess(peak, 8 * size)
+
+    def test_a_statement_on_one_line_never_goes_through_the_buffer(self):
+        # what klt lef-abstract emits: every statement of both delivered LEFs
+        # ends on its own line, so none is buffered to be joined back alone
+        # (#2458). Each statement is one line of its file: that premise is
+        # checked first, so a LEF rewritten with wrapped statements fails as
+        # that, and only a one-line statement joined again fails as a join.
+        joins = []
+        code = lef_syntax._statements.__code__
+
+        def profile(frame, event, arg):
+            if event == "c_call" and frame.f_code is code and getattr(arg, "__name__", None) == "join":
+                joins.append(len(frame.f_locals["pending"]))
+
+        for name in ("sram_256x32.lef", "sram_256x32_array.lef"):
+            with open(os.path.join(ROOT, "views", name), encoding="utf-8") as f:
+                text = f.read()
+            lines = {raw.split("#", 1)[0].strip() for raw in text.splitlines()}
+            joins.clear()
+            sys.setprofile(profile)
+            try:
+                statements = list(lef_syntax._statements(text))
+            finally:
+                sys.setprofile(None)
+            with self.subTest(lef=name):
+                self.assertGreater(len(statements), 1000)
+                self.assertEqual([s for s in statements if s not in lines and s + ";" not in lines], [])
+                self.assertEqual(joins, [])
 
 
 if __name__ == "__main__":

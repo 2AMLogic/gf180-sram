@@ -22,9 +22,15 @@ def read_overlay(include_shas):
     return io.TextIOWrapper(io.BytesIO(raw)).read()  # Decodes as read_text() does.
 
 
-def expected_samples(request, overlay_text=None):
-    """Replay klt's draw generator for this single-PVT, mismatch-only request.
+SEED_FIELDS = ("sample_index", "seed", "mismatch_seed", "process_seed")
 
+
+def seed_replay(request, overlay_text=None):
+    """Replay klt's seeds for this single-PVT, mismatch-only request.
+
+    Returns a new seed row for each requested draw, and a function giving the complete
+    record klt publishes for one row. Only that function draws device coefficients.
+    The observer declarations are resolved here, once, whether or not any row is replayed.
     `overlay_text` is the observer include a caller has already read; without it the file is read here."""
     from klayout_tools import sim_injected
     from klayout_tools.sim_monte_carlo import derive_mc_seed
@@ -35,13 +41,26 @@ def expected_samples(request, overlay_text=None):
         overlay_text = (wm.TB_DIR / mc.OVERLAY).read_text()
     resolved = sim_injected.resolve(declarations, [overlay_text])
     proc = derive_mc_seed(spec["seed"], "process", 0, "fixed")
+    rows = []
     for index in range(spec["n"]):
         mismatch = derive_mc_seed(spec["seed"], "mismatch", 0, index)
-        draws = sim_injected.draw(resolved, mismatch, scale)
+        rows.append({"sample_index": index, "seed": derive_mc_seed(spec["seed"], "rndseed", proc, mismatch) or 1,
+                     "mismatch_seed": mismatch, "process_seed": proc})
+
+    def sample(row):
+        draws = sim_injected.draw(resolved, row["mismatch_seed"], scale)
         # These are the fields klt publishes in corners[].monte_carlo.injected.
         injected = [{k: v for k, v in draw.items() if k not in ("param", "scale")} for draw in draws]
-        yield {"sample_index": index, "seed": derive_mc_seed(spec["seed"], "rndseed", proc, mismatch) or 1,
-               "mismatch_seed": mismatch, "process_seed": proc, "injected": injected}
+        return {k: row[k] for k in SEED_FIELDS} | {"injected": injected}
+
+    return rows, sample
+
+
+def expected_samples(request, overlay_text=None):
+    """Every draw of the request as klt publishes it in corners[].monte_carlo."""
+    rows, sample = seed_replay(request, overlay_text)
+    for row in rows:
+        yield sample(row)
 
 
 def summarize(row, *, nominal=False):
@@ -69,13 +88,35 @@ def population_record(draws, report_sha256):
     return {"report_sha256": report_sha256, "draws": draws, "counts": counts}
 
 
-def read_population(path, label, pair, tag, req, *, include_shas, overlay_text):
-    """Grade one returned population. `include_shas` is verify_netlist()'s per-invocation cache.
+def find_report(reports, stem):
+    """A `klt sim --batch-set` member's report, or the one finished `repo-script` job output that holds the stem.
 
-    `overlay_text` comes from the same read as that cache's observer digest."""
-    expected = list(expected_samples(req, overlay_text))
-    draws = [{**{k: v for k, v in sample.items() if k != "injected"},
-              "status": wm.OPEN, "why": "not collected"} for sample in expected]
+    The partial output of an interrupted, timed-out or failed job is passed over: its block is not collected."""
+    direct = reports / stem / "report.json"
+    if direct.exists():
+        return direct
+    found = [path for path in reports.rglob(f"{stem}/report.json")
+             if "files" in path.relative_to(reports).parts and wm.job_finished(path)]
+    if len(found) > 1:
+        raise ValueError(f"{stem}: collected more than once: {', '.join(map(str, sorted(found)))}")
+    return found[0] if found else direct
+
+
+def join_blocks(parts):
+    """One population from its independently seeded blocks. Block and sample index identify a draw."""
+    draws = [{"block": block, **draw} for block, part in enumerate(parts.values()) for draw in part["draws"]]
+    return population_record(draws, {stem: part["report_sha256"] for stem, part in parts.items()})
+
+
+def read_population(path, label, pair, tag, req, *, include_shas, overlay_text, digests=None):
+    """Grade one returned request. `include_shas` is verify_netlist()'s per-invocation cache.
+
+    `overlay_text` comes from the same read as that cache's observer digest.
+    `digests` is repo_script_job()'s cache of collected output digests.
+    Every requested draw keeps its seeds. Device coefficients are replayed only for a row that ran."""
+    draws, sample = seed_replay(req, overlay_text)
+    for draw in draws:
+        draw.update(status=wm.OPEN, why="not collected")
     if not path.exists():
         return population_record(draws, None)
 
@@ -86,7 +127,7 @@ def read_population(path, label, pair, tag, req, *, include_shas, overlay_text):
         raise ValueError(f"{path}: expected {deck}")
     wp.verify_netlist(report, deck, include_shas, extra_includes=(wm.deck_name(tag), mc.OVERLAY, wm.ROW_DUT))
     env = report["environment"]
-    jobs = wm.verify_request(report, deck, req, batch_only=True)
+    jobs = wm.verify_request(report, deck, req, batch_only=True, producer=wm.repo_script_job(path, digests))
     spec = req["monte_carlo"]
     for key in ("seed", "n", "vary", "injected_scale"):
         if (env.get("monte_carlo") or {}).get(key) != spec[key]:
@@ -94,19 +135,18 @@ def read_population(path, label, pair, tag, req, *, include_shas, overlay_text):
 
     unit, = req["corners"]["units"]
     enabled = unit["params"]["wmwrite"]
-    remaining = {f"{label}/params:wmwrite={enabled}/mc{i}": i for i in range(len(expected))}
+    remaining = {f"{label}/params:wmwrite={enabled}/mc{i}": draw for i, draw in enumerate(draws)}
     windows = wm.timing(*pair)["windows"]
     for corner in report["corners"]:
         cid = corner.get("corner_id")
-        index = remaining.pop(cid, None)
-        if index is None:
+        result = remaining.pop(cid, None)
+        if result is None:
             raise ValueError(f"{path}: unexpected or repeated corner {cid}")
-        result = draws[index]
         if reason := wm.unrun_reason(corner):
             result["why"] = reason
             continue
         # Compare decimal readings with the exact JSON representation of klt's floats.
-        want = json.loads(json.dumps(expected[index]), parse_float=Decimal)
+        want = json.loads(json.dumps(sample(result)), parse_float=Decimal)
         if corner.get("monte_carlo") != want:
             raise ValueError(f"{path}: seed or injected device draw differs for {cid}")
         result["job_id"] = jobs[cid]
@@ -210,7 +250,10 @@ def check_campaign(plan, requests, nominal):
     elif selection not in ("explicit", "unrecorded"):
         raise ValueError(f"unknown campaign selection {selection!r}")
 
-    expected = {f"{mc.request_stem(label, clock, kind)}.json" for label, clock in points for kind in mc.KINDS}
+    block = plan.get("block")
+    expected = {f"{mc.request_stem(label, clock, kind, None if block is None else index)}.json"
+                for label, clock in points for kind in mc.KINDS
+                for index in range(len(mc.blocks(plan["counts"][kind], block)))}
     staged = {path.name for path in requests.glob("*.json")}
     if staged != expected:
         raise ValueError(f"staged requests differ from campaign: missing {sorted(expected - staged)}, "
@@ -226,22 +269,27 @@ def reduce_campaign(stage, reports, nominal_reports):
     cards = mc.devices()
     points, measurements = [], []
     include_shas = {}  # One digest per include across every population of this reduction.
+    digests = {}  # One digest per collected job output.
     overlay_text = None
+    block = plan.get("block")
     for label, clock in plan["points"]:
         row = nominal[label, clock]
         pair = row["pair"]
         anchor = summarize(row, nominal=True)
         populations = {}
+        tag = wp.variant_tag(*pair)
         for kind in mc.KINDS:
-            tag, req = mc.make_request(label, clock, pair, kind, plan["counts"][kind], plan["seed"],
-                                       plan["testbench_from_requests"], cards=cards)
-            stem = mc.request_stem(label, clock, kind)
-            if json.loads((stage / "requests" / f"{stem}.json").read_text()) != req:
-                raise ValueError(f"{stem}: staged request differs from the campaign")
-            if overlay_text is None:
-                overlay_text = read_overlay(include_shas)
-            populations[kind] = read_population(reports / stem / "report.json", label, pair, tag, req,
-                                                include_shas=include_shas, overlay_text=overlay_text)
+            staged = mc.population_requests(label, clock, pair, kind, plan["counts"][kind], plan["seed"],
+                                            plan["testbench_from_requests"], block, cards=cards)
+            parts = {}
+            for stem, req in staged.items():
+                if json.loads((stage / "requests" / f"{stem}.json").read_text()) != req:
+                    raise ValueError(f"{stem}: staged request differs from the campaign")
+                if overlay_text is None:
+                    overlay_text = read_overlay(include_shas)
+                parts[stem] = read_population(find_report(reports, stem), label, pair, tag, req,
+                                              include_shas=include_shas, overlay_text=overlay_text, digests=digests)
+            populations[kind] = join_blocks(parts) if block is not None else parts[stem]
 
         mm, nc = populations["mm"], populations["nc"]
         anchored = controls_match_nominal(populations["ctrl"]["draws"], anchor)
@@ -259,10 +307,84 @@ def reduce_campaign(stage, reports, nominal_reports):
     return {"campaign": plan, "nominal_report_sha256": nominal_hashes, "points": points}, {"measurements": measurements}
 
 
+KIND_NAMES = {"mm": "mismatch", "ctrl": "mismatch off", "nc": "write disabled"}
+
+
+def limiting_cases(draw):
+    """The cases that set a passing draw's headroom, or the ones that kept it from passing."""
+    cases = draw.get("cases", {})
+    if "headroom_mv" in draw:
+        return [key for key, case in cases.items() if case["headroom_mv"] == draw["headroom_mv"]]
+    return [key for key, case in cases.items() if case["status"] != wm.PASS]
+
+
+def summary(draws, yield_report=None):
+    """Markdown tables of the reduction: coverage, `klt yield` figures, and every collected draw."""
+    reported = {m["name"]: m for m in (yield_report or {}).get("measurements", [])}
+    points = draws["points"]
+    out = ["| Corner | Clock | CLK high / low (ns) | Population | Requested | PASS | FAIL | OPEN (not measured) | "
+           "Headroom >= min / median / max (V) |", "|---|---|---|---|---|---|---|---|---|"]
+    for point in points:
+        high, low = point["high_low_ns"]
+        for kind, population in point["populations"].items():
+            counts = population["counts"]
+            values = sorted(d["headroom_mv"] for d in population["draws"] if "headroom_mv" in d)
+            spread = "-"
+            if values:
+                median = (values[(len(values) - 1) // 2] + values[len(values) // 2]) / 2000
+                spread = f"{values[0] / 1000:.3f} / {median:.4f} / {values[-1] / 1000:.3f}"
+            out.append(f"| `{point['corner']}` | {point['clock']} | {high:g} / {low:g} | {KIND_NAMES[kind]} | "
+                       f"{len(population['draws'])} | {counts[wm.PASS]} | {counts[wm.FAIL]} | {counts[wm.OPEN]} | {spread} |")
+
+    out += ["", "| Corner | Clock | Mismatch-off controls match nominal | Disabled write fails | `klt yield` measurement | "
+            "Degradation detected |", "|---|---|---|---|---|---|"]
+    for point in points:
+        name = point["yield_measurement"]
+        out.append(f"| `{point['corner']}` | {point['clock']} | {'yes' if point['controls_match_nominal'] else 'no'} | "
+                   f"{'yes' if point['disabled_write_failed'] else 'no'} | "
+                   f"{f'`{name}`' if name else 'none: ' + point['yield_unavailable_reason']} | "
+                   f"{ {True: 'yes', False: 'no', None: '-'}[point.get('negative_control_detected')] } |")
+
+    if reported:
+        out += ["", "| `klt yield` measurement | N | Failed | Not measured | Mean (V) | Std dev (V) | Min (V) | "
+                "Empirical yield | 95 % interval (Clopper-Pearson) | Cpk (95 % interval) | Sigma to limit | "
+                "Sample size | Disabled-write control: N, yield, verdict |", "|" + "---|" * 13]
+        for name, m in reported.items():
+            dist, cap, control = m.get("distribution") or {}, m.get("capability") or {}, m["negative_control"]
+            empirical = m["yield"]["empirical"]
+            interval = empirical["confidence_interval"]
+
+            def number(value, digits=4):
+                return "-" if value is None else f"{value:.{digits}f}"
+
+            cpk = number(cap.get("cpk"), 2)
+            if cap.get("cpk_confidence_interval"):
+                cpk += f" ({number(cap['cpk_confidence_interval']['low'], 2)} to {number(cap['cpk_confidence_interval']['high'], 2)})"
+            out.append(f"| `{name}` | {m['n']} | {m['failed_unmeasurable']} | {m['errored']} | {number(dist.get('mean'))} | "
+                       f"{number(dist.get('stddev'))} | {number(dist.get('min'), 3)} | {number(empirical['estimate'])} | "
+                       f"{number(interval['low'])} to {number(interval['high'])} | {cpk} | "
+                       f"{number(cap.get('sigma_to_spec'), 1)} | {m['sample_size']['verdict']} | "
+                       f"{control['n']}, {number(control['yield']['empirical']['estimate'])}, {control['verdict']} |")
+
+    out += ["", "| Corner | Clock | Population | Block | Sample | klt seed | Mismatch seed | Verdict | Headroom >= (V) | "
+            "Limiting or failed writes | Macro readback | Job |", "|" + "---|" * 12]
+    for point in points:
+        for kind, population in point["populations"].items():
+            for draw in population["draws"]:
+                if "job_id" not in draw:
+                    continue
+                headroom = f"{draw['headroom_mv'] / 1000:.3f}" if "headroom_mv" in draw else "-"
+                out.append(f"| `{point['corner']}` | {point['clock']} | {KIND_NAMES[kind]} | {draw.get('block', '-')} | "
+                           f"{draw['sample_index']} | {draw['seed']} | {draw['mismatch_seed']} | {draw['status']} | "
+                           f"{headroom} | {', '.join(limiting_cases(draw)) or '-'} | {draw.get('readback_status') or '-'} | "
+                           f"`{draw['job_id'][-20:]}` |")
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("stage", type=Path)
-    ap.add_argument("reports", type=Path, help="batch-set output directory")
+    ap.add_argument("reports", type=Path, help="batch-set output directory, or collected repo-script groups")
     ap.add_argument("--nominal", nargs="+", type=Path, required=True, help="corrected nominal fleet reports")
     ap.add_argument("--out", type=Path, required=True, help="new output directory")
     ap.add_argument("--klt", default="klt", help="klt executable with the yield extra")
@@ -275,24 +397,30 @@ def main():
         with TemporaryDirectory(dir=args.out.parent) as tmp:
             ready = Path(tmp) / "results"
             ready.mkdir()
-            verdicts = {}
+            verdicts, yield_report = {}, None
             if samples["measurements"]:
                 from mint_records import run_klt_yield
-                payload = json.dumps(samples, indent=2) + "\n"
-                (ready / "samples").mkdir()
-                (ready / "samples/samples.json").write_text(payload)
                 klt = shutil.which(args.klt)
                 if klt is None:
                     raise ValueError(f"cannot find klt yield executable {args.klt}")
-                json_report, text_report = run_klt_yield(str(Path(klt).resolve()), "samples.json", payload)
+                staged = Path(tmp) / "samples/samples.json"
+                staged.parent.mkdir()
+                staged.write_text(json.dumps(samples, indent=2) + "\n", encoding="utf-8")
+                json_report, text_report = run_klt_yield(str(Path(klt).resolve()), staged)
+                (ready / "samples").mkdir()
+                staged.rename(ready / "samples" / staged.name)
                 (ready / "yield-reports").mkdir()
                 (ready / "yield-reports/yield.json").write_text(json_report)
                 (ready / "yield-reports/yield.txt").write_text(text_report)
+                yield_report = json.loads(json_report)
                 verdicts = {m["name"]: m["negative_control"]["degradation_detected"]
-                            for m in json.loads(json_report)["measurements"]}
+                            for m in yield_report["measurements"]}
             for point in draws["points"]:
                 point["negative_control_detected"] = verdicts.get(point["yield_measurement"])
-            (ready / "draws.json").write_text(json.dumps(draws, indent=2) + "\n")
+            with (ready / "draws.json").open("w") as handle:
+                json.dump(draws, handle, indent=2)
+                handle.write("\n")
+            (ready / "summary.md").write_text("\n".join(summary(draws, yield_report)) + "\n")
             ready.rename(args.out)
     except (ValueError, OSError, KeyError, ImportError) as exc:
         ap.exit(1, f"{exc}\n")

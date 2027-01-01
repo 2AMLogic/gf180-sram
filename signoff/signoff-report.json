@@ -33,18 +33,18 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:b6982bbb5c54a74e04f2ac4bd0a115981317316a51cceb54688cb1d915d4d12c",
+        "content_hash": "sha256:c28b6e1ee27124eef8e50ce11e6feca2308c9e7ac3b89ccb799c23e4eb13c65c",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 1,
           "path": null,
-          "content_hash": "sha256:b6982bbb5c54a74e04f2ac4bd0a115981317316a51cceb54688cb1d915d4d12c",
+          "content_hash": "sha256:c28b6e1ee27124eef8e50ce11e6feca2308c9e7ac3b89ccb799c23e4eb13c65c",
           "input_verified": true,
           "members": [
             {
               "path": "design/README.md",
-              "content_hash": "sha256:dcd20da4b23b905bf839df995ff798d550fe3331c655a2500fa8d97575791010",
+              "content_hash": "sha256:381b27007192c631377bb9f851d77722544481a4c0fdf44e64657909a3d1e8c0",
               "status": "verified"
             },
             {
@@ -288,11 +288,11 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "sim/read-snm/mc/yield-reports/20260921-124232-cf5e975.relpath.json",
+        "file": "sim/read-snm/mc/yield-reports/20261117-124156-3aa0490.json",
         "command": null,
         "kind": "yield",
         "check_status": "reported",
-        "content_hash": "sha256:d4b9192d41c569cb6283886ede1a26285c4b554b785ecf299868ac7ba98f255a",
+        "content_hash": "sha256:cb1dfe441e2ac7143a9f8600b1feba77fdf21508b57eeac1d084cb747f25aefe",
         "input_verified": true,
         "exit_status": 0,
         "yield_campaign": {
@@ -372,7 +372,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:5a0b2bdd84d22efa68dfb6b0a3086dffac163a35c7311e8a83b09d47cf8b1147",
+        "content_hash": "sha256:0db27b6ba2289074d83cb555c1ead09e15ec0c09e2ffba1778830e404ebd6099",
         "input_verified": null,
         "exit_status": 0
       }
@@ -392,18 +392,18 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:8e161141924afe972b114845f5b7fc7f45780f6dc597ec8b531215d2bc91bebe",
+        "content_hash": "sha256:bbfb41aa4c07844ee1e3f70351f7e3c119f9e7038455212b8e0d4f6b0f90aad6",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 9,
           "path": null,
-          "content_hash": "sha256:8e161141924afe972b114845f5b7fc7f45780f6dc597ec8b531215d2bc91bebe",
+          "content_hash": "sha256:bbfb41aa4c07844ee1e3f70351f7e3c119f9e7038455212b8e0d4f6b0f90aad6",
           "input_verified": true,
           "members": [
             {
               "path": "sim/README.md",
-              "content_hash": "sha256:450c54580201b81894e15843884a085ead44e16dc99d0158675017935be80abe",
+              "content_hash": "sha256:079dbfa324a675f93d4392fcbc2937a10f19aa69b6315ddb9348579d343bcaf2",
               "status": "verified"
             },
             {
@@ -483,7 +483,7 @@
             },
             {
               "path": "sim/lib/deck_adapter.py",
-              "content_hash": "sha256:c0cfb79591524e384da43340d4007a3b9d4426c657b026ce0ff99f15c39b5af4",
+              "content_hash": "sha256:a7f477f8b4cbaf9e03c63d4bf9f6d3b84d250396f85023c11931daecd1544313",
               "status": "verified"
             },
             {
@@ -936,18 +936,18 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:dba42aeb723fd20ec7e87061540690adbb5d53b143e874fcd6c6b13b7ad1b491",
+        "content_hash": "sha256:2dda78f659b829b76bc4c3f27d4e199b67c36d6a0da9349fca7dc37a8cb7f04f",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 10,
           "path": null,
-          "content_hash": "sha256:dba42aeb723fd20ec7e87061540690adbb5d53b143e874fcd6c6b13b7ad1b491",
+          "content_hash": "sha256:2dda78f659b829b76bc4c3f27d4e199b67c36d6a0da9349fca7dc37a8cb7f04f",
           "input_verified": true,
           "members": [
             {
               "path": "README.md",
-              "content_hash": "sha256:cd59fcfcc977a8d1a83eaafd430fc543e5452503e2c9bfac46f182777c21ac90",
+              "content_hash": "sha256:93836ff29e1b768a1ddfa669130dad398fbcd72a6c6e536070be01867fdc242b",
               "status": "verified"
             },
             {
@@ -957,7 +957,7 @@
             },
             {
               "path": ".github/workflows/ci.yml",
-              "content_hash": "sha256:abc21a23cc8e3dd79e6d0274d52e0b88cca6d149d15a3cfb26c7e5b0d0d96cae",
+              "content_hash": "sha256:43e4c6300ef4e60dfd7df1ca5dbe660e6c3f1a14a747df5cb11a136fd12ceaef",
               "status": "verified"
             }
           ],

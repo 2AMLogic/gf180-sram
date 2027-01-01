@@ -9,6 +9,7 @@ Run: python3 sim/lib/test_write_margin_delivered.py   (or via `npm run test`)
 """
 from __future__ import annotations
 
+import io
 import json
 import re
 import shutil
@@ -16,7 +17,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr
 from copy import deepcopy
+from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
 from unittest import mock
@@ -361,6 +364,8 @@ class UnrunRows(unittest.TestCase):
             with self.subTest(sharded=sharded):
                 report = resumed_report(sharded)
                 output = self.check_klt(report, 1)
+                # PASS, FAIL and OPEN rows: the CLI prints the grader's table, then the result line.
+                self.assertEqual(output.splitlines()[:-1], wm.table(fold_report(report)))
                 self.assertIn("| `ff/2.970V/-40C` | liberty | 6 / 4 | **FAIL**", output)
                 self.assertIn("readback FAIL", output)
                 self.assertIn("RESULT: PASS=2 FAIL=1 OPEN=51", output)
@@ -537,14 +542,13 @@ def pass_report(*, corner_id=None, **changed):
 
 
 class CreditedRows(unittest.TestCase):
-    def cli_row(self, report, corner_id):
-        with tempfile.TemporaryDirectory() as work:
-            path = Path(work) / "report.json"
-            path.write_text(json.dumps(report))
-            run = subprocess.run([sys.executable, wm.__file__, "check-klt", str(path)],
-                                 check=False, capture_output=True, text=True)
-        self.assertEqual(run.stderr, "")
-        line, = (x for x in run.stdout.splitlines() if x.startswith(f"| `{corner_id}` | liberty | 6 / 4 |"))
+    def table_row(self, report, corner_id):
+        """One published row, folded from the report file as check-klt reads it."""
+        stderr = io.StringIO()
+        with redirect_stderr(stderr):
+            table = wm.table(fold_report(report))
+        self.assertEqual(stderr.getvalue(), "")
+        line, = (x for x in table if x.startswith(f"| `{corner_id}` | liberty | 6 / 4 |"))
         # verdict, headroom, limiting write, floor, DUT low-line minimum, reason
         cells = [x.strip() for x in line.split("|")[1:-1]]
         return [cells[i] for i in (3, 4, 5, 6, 7, 10)]
@@ -554,7 +558,7 @@ class CreditedRows(unittest.TestCase):
         for vdd, verdict in ((supply + 0.0005, "**PASS**"), (supply + 0.66, "**OPEN**"),
                              (supply - 0.002, "**OPEN**")):
             with self.subTest(vdd=vdd):
-                row = self.cli_row(*pass_report(vdd_v=vdd)[:2])
+                row = self.table_row(*pass_report(vdd_v=vdd)[:2])
                 self.assertEqual(row[0], verdict)
                 if verdict == "**OPEN**":
                     self.assertEqual(row[1], "-")
@@ -565,7 +569,7 @@ class CreditedRows(unittest.TestCase):
         top = wm.FLOORS[5] * supply  # passing_samples writes the first six floors
         for headroom, want in ((0.0004, ["**OPEN**", "-"]), (0.0012, ["**PASS**", "0.001"])):
             with self.subTest(headroom=headroom):
-                row = self.cli_row(*pass_report(vmin1d0=top - headroom)[:2])
+                row = self.table_row(*pass_report(vmin1d0=top - headroom)[:2])
                 self.assertEqual(row[:3], [*want, "op 1d0"])
 
     def test_rail_tolerance_includes_exactly_one_millivolt_on_both_sides(self):
@@ -575,7 +579,7 @@ class CreditedRows(unittest.TestCase):
         for rail, verdict in ((3.299, "**FAIL**"), (3.301, "**FAIL**"),
                               (3.2989999999, "**OPEN**"), (3.3010000001, "**OPEN**")):
             with self.subTest(rail=rail):
-                row = self.cli_row(*pass_report(corner_id=corner, q0_op3=wrong, vdd_v=rail)[:2])
+                row = self.table_row(*pass_report(corner_id=corner, q0_op3=wrong, vdd_v=rail)[:2])
                 self.assertEqual(row[0], verdict)
                 if verdict == "**OPEN**":
                     self.assertIn(f"measured VDD {rail} V", row[5])
@@ -587,7 +591,7 @@ class CreditedRows(unittest.TestCase):
                                      (0.9055000005, "**PASS**", "0.001"),
                                      (0.9055000000, "**PASS**", "0.002")):
             with self.subTest(vmin=vmin):
-                row = self.cli_row(*pass_report(corner_id="ff/3.300V/25C", vmin1d0=vmin)[:2])
+                row = self.table_row(*pass_report(corner_id="ff/3.300V/25C", vmin1d0=vmin)[:2])
                 self.assertEqual(row[:3], [verdict, bound, "op 1d0"])
 
     def test_fold_preserves_the_decimal_literal_in_the_report(self):
@@ -601,17 +605,28 @@ class CreditedRows(unittest.TestCase):
         self.assertEqual(row["status"], wm.OPEN)
         self.assertIn("below the 1 mV publication resolution", row["why"])
 
+    def test_grade_reuses_the_decoded_decimal_below_the_publication_resolution(self):
+        report, _, _ = pass_report(corner_id="ff/3.300V/25C", vmin1d0="minimum")
+        # The same literal: headroom is 1e-31 V short of 1 mV.
+        text = json.dumps(report).replace('"minimum"', "0.9065000000000000000000000000001")
+        corner, = (c for c in json.loads(text, parse_float=Decimal)["corners"] if c["status"] == "pass")
+        decoded, = (m["value"] for m in corner["measurements"] if m["name"] == "vmin1d0")
+        row = wm.grade(corner, 6, 4)
+        self.assertIs(row["cases"]["1d0"]["vmin"], decoded)
+        self.assertEqual(row["status"], wm.OPEN)
+        self.assertIn("below the 1 mV publication resolution", row["why"])
+
     def test_failed_write_names_the_failing_case(self):
         report, corner_id, _ = pass_report()
         preset = {m["name"]: m["value"] for m in report["corners"][0]["measurements"]}
         finals = {f"end5d1from0f{j}": preset[f"pre5d1from0f{j}"] for j in range(len(wm.FLOORS))}
-        row = self.cli_row(*pass_report(**finals, vmin5d1from0=0.012)[:2])
+        row = self.table_row(*pass_report(**finals, vmin5d1from0=0.012)[:2])
         self.assertEqual(row[:5], ["**FAIL**", "-", "op 5d1from0", "-", "0.012"])
 
     def test_readback_failure_names_no_write_case(self):
         report, corner_id, supply = pass_report()
         good = {m["name"]: m["value"] for m in report["corners"][0]["measurements"]}
-        row = self.cli_row(*pass_report(q0_op3=supply - good["q0_op3"])[:2])
+        row = self.table_row(*pass_report(q0_op3=supply - good["q0_op3"])[:2])
         self.assertEqual(row[:5], ["**FAIL**", "-", "-", "-", "-"])
 
 

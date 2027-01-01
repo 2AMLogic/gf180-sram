@@ -117,7 +117,7 @@ class ControlFlow(Scratch):
         sim = [c["argv"] for c in self.calls() if c["tool"] == "klt"][0]
         stage = f".artifact-scratch/{BENCH}-{RUN_ID}"
         self.assertEqual(sim, [
-            "sim", str(self.tree / REQUEST),
+            "sim", str((self.tree / REQUEST).resolve()),  # the wrapper passes its realpath
             "--backend", "batch", "--wait-for-capacity", "600",
             "-o", f"{stage}/out", "--report-out", f"{stage}/klt-sim-report.json",
             "--format", "json",
@@ -127,7 +127,7 @@ class ControlFlow(Scratch):
         self.assertEqual(store[4], "--skip-committed")
         self.assertEqual(store[-2:], ["--note", "the control-block pulse re-collected"])
         self.assertIn("klt_sim_stored.sh", store[6])
-        self.assertNotIn(str(self.tree), " ".join(store), "no host path in the note")
+        self.assert_no_scratch_path(" ".join(store), "no host path in the note")
         self.assertEqual(self.staged(), [["klt-sim-report.json", "out/tt_25c_3.30v/deck.spice",
                                           "out/tt_25c_3.30v/stdout.bin", "request.json"]])
         self.assertIn(f"stored: manifests/artifacts/{BENCH}-{RUN_ID}.manifest.json", run.stdout)

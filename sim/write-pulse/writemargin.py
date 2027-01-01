@@ -216,7 +216,7 @@ def split_cell() -> list[str]:
             *cell.rstrip("\n").split("\n"), ".ends"]
 
 
-def margin_measures(windows: dict[int, tuple[float, float]]) -> list[dict]:
+def margin_measures(windows: dict[int, tuple[float, float]], *, observer_prefix: str = "s") -> list[dict]:
     out = [{"name": "vdd_v", "unit": "V", "spice": ".meas tran vdd_v FIND v(VDD) AT=1n"}]
 
     def add(name: str, unit: str, text: str, **policy: str) -> None:
@@ -232,8 +232,10 @@ def margin_measures(windows: dict[int, tuple[float, float]]) -> list[dict]:
         for edge in ("rise", "fall"):
             add(f"far{edge}{key}", "s", f"WHEN v(d50_far{row})=0 {edge.upper()}=1 {span}", on_unreached="null")
         for j in range(len(FLOORS)):
-            add(f"pre{key}f{j}", "V", f"FIND v(s{key}f{j}) AT={start:g}n")
-            add(f"end{key}f{j}", "V", f"FIND v(s{key}f{j}) AT={end:g}n")
+            trial = f"{key}f{j}"
+            node = f"{observer_prefix}{trial}"
+            add(f"pre{trial}", "V", f"FIND v({node}) AT={start:g}n")
+            add(f"end{trial}", "V", f"FIND v({node}) AT={end:g}n")
     return out
 
 
@@ -241,11 +243,14 @@ def deck_name(tag: str) -> str:
     return f"tb_wrmargin_{tag}.klt.spice"
 
 
-def request(tag: str, pair: tuple[float, float], labels: list[str], *, tm: dict | None = None) -> dict:
+def request(
+    tag: str, pair: tuple[float, float], labels: list[str], *,
+    tm: dict | None = None, observer_prefix: str = "s",
+) -> dict:
     if tm is None:
         tm = timing(*pair)
     req = wp.readback_request(deck_name(tag), tm, labels)
-    req["measurements"].extend(margin_measures(tm["windows"]))
+    req["measurements"].extend(margin_measures(tm["windows"], observer_prefix=observer_prefix))
     req["options"]["ngspice_init"] = list(INIT_LINES)
     return req
 
@@ -397,18 +402,95 @@ def committed_request(deck: str) -> dict:
     return json.loads((REQ_DIR / f"wrmargin_{tag}.json").read_text())
 
 
+def tree_digest(root: Path) -> str:
+    """The fleet's content digest of a collected `repo-script` output directory:
+    sha256sum's line for every regular file, in C-locale path order."""
+    files = sorted(
+        (b"./" + path.relative_to(root).as_posix().encode(), path)
+        for path in root.rglob("*") if path.is_file() and not path.is_symlink()
+    )
+    if any(path.is_symlink() for path in root.rglob("*")):
+        raise ValueError(f"{root}: a collected output holds a symbolic link")
+    tree = hashlib.sha256()
+    for name, path in files:
+        with path.open("rb") as src:
+            digest = hashlib.file_digest(src, "sha256").hexdigest()
+        tree.update(digest.encode() + b"  " + name + b"\n")
+    return tree.hexdigest()
+
+
+def collected_shard(path: Path) -> Path | None:
+    """The collected job directory whose `files/` holds this path, if any."""
+    return next((parent.parent for parent in path.parents
+                 if parent.name == "files" and (parent.parent / "run.json").is_file()), None)
+
+
+def job_finished(report_path: Path) -> bool:
+    """Whether the collected job around this report ran to its end."""
+    shard = collected_shard(Path(report_path).resolve())
+    status = shard / "status.json" if shard else None
+    return bool(status and status.is_file() and json.loads(status.read_text()).get("state") == "done")
+
+
+def repo_script_job(report_path: Path, digests: dict[Path, str] | None = None) -> str | None:
+    """The `repo-script` fleet job whose collected output holds this report.
+
+    A `local-parallel` report names no job. `repo-script-submit.py` collects
+    each job as `<shard>/{run.json,status.json,files/<output>/...}`, and
+    `run.json` records the digest of each output the job wrote. The report
+    counts as that job's product when the output tree around it still has that
+    digest. Returns None outside such a collection. `digests` caches one digest
+    per output tree."""
+    path = Path(report_path).resolve()
+    shard = collected_shard(path)
+    if shard is None:
+        return None
+    where = f"{shard}/run.json"
+    run = json.loads((shard / "run.json").read_text())
+    status = json.loads((shard / "status.json").read_text())
+    job = status.get("job_id")
+    if status.get("state") != "done":
+        # An interrupted, timed-out or failed job is run again from scratch.
+        raise ValueError(f"{where}: the job ended {status.get('state')!r}, so its partial output is not evidence")
+    if (run.get("kind") != "repo-script" or status.get("tool") != "repo-script"
+            or not isinstance(job, str) or not job.endswith(f"-{run.get('shard')}")):
+        raise ValueError(f"{where}: not the record of one repo-script job")
+    if not isinstance(run.get("commit"), str) or not isinstance(run.get("image_id"), str):
+        raise ValueError(f"{where}: missing commit or image")
+    relative = path.relative_to(shard / "files")
+    provenance = (run.get("outputs") or {}).get("provenance") or {}
+    output = next((name for name in provenance if relative.is_relative_to(name)), None)
+    entry = provenance.get(output) or {}
+    if entry.get("status") != "new" or not isinstance(entry.get("sha256"), str):
+        raise ValueError(f"{where}: no output written by the job holds {relative}")
+    root = shard / "files" / output
+    digests = {} if digests is None else digests
+    if root not in digests:
+        digests[root] = tree_digest(root)
+    if digests[root] != entry["sha256"]:
+        raise ValueError(f"{where}: {output} differs from the output the job recorded")
+    return job
+
+
 def verify(
     report: dict, deck: str, include_shas: dict[str, str] | None = None, *, batch_only=False,
+    producer: str | None = None,
 ) -> None:
     wp.verify_netlist(report, deck, include_shas, extra_includes=(ROW_DUT,))
     # the netlist digests do not cover the `.meas` cards, which the request holds
-    verify_request(report, deck, committed_request(deck), batch_only=batch_only)
+    verify_request(report, deck, committed_request(deck), batch_only=batch_only, producer=producer)
 
 
-def verify_request(report: dict, deck: str, req: dict, *, batch_only=False) -> dict:
-    """Bind the measurements and model selections to their executing jobs."""
+def verify_request(report: dict, deck: str, req: dict, *, batch_only=False, producer: str | None = None) -> dict:
+    """Bind the measurements and model selections to their executing jobs.
+
+    `batch_only` admits fleet evidence only: a `klt sim --backend batch`
+    report, or a `local-parallel` report with the `repo-script` job that
+    `repo_script_job()` verified as its `producer`."""
     env = report["environment"]
-    if batch_only and env.get("backend", {}).get("resolved") != "batch":
+    resolved = env.get("backend", {}).get("resolved")
+    in_job = resolved == "local-parallel" and "remote" not in env and producer is not None
+    if batch_only and resolved != "batch" and not in_job:
         raise ValueError(f"{deck}: campaign evidence must come from the batch fleet")
     if env.get("request_identity") != request_identity(req):
         raise ValueError(f"{deck}: missing or mismatched environment.request_identity for the committed request")
@@ -456,6 +538,9 @@ def verify_request(report: dict, deck: str, req: dict, *, batch_only=False) -> d
     if not selections:
         return {}
     jobs = verify_workers(env, selections, producers, sections, model_files, deck)
+    if in_job:
+        # The instance of the job is the executing host of every corner.
+        jobs = dict.fromkeys(selections, producer)
     if batch_only:
         for cid in selections:
             job = jobs.get(cid)
@@ -594,6 +679,7 @@ def fold(reports, *, batch_only=False, report_hashes: dict[str, str] | None = No
     by_variant = wp.variants(bounds)
     decks = {deck_name(t): t for t in by_variant}
     include_shas: dict[str, str] = {}
+    digests: dict[Path, str] = {}
     windows_by_pair = {}
     out = {
         (label, src): {"pair": pair, "status": OPEN, "why": "not collected", "cases": {}}
@@ -608,7 +694,8 @@ def fold(reports, *, batch_only=False, report_hashes: dict[str, str] | None = No
         tag = decks.pop(deck, None)  # a variant is accepted once
         if tag is None:
             raise ValueError(f"{path}: not a write-margin variant, or repeated")
-        verify(rep, deck, include_shas, batch_only=batch_only)
+        verify(rep, deck, include_shas, batch_only=batch_only,
+               producer=repo_script_job(path, digests) if batch_only else None)
         corners = wp.index_report(tag, rep["corners"], by_variant[tag][1])
         if report_hashes is not None:
             report_hashes[deck] = hashlib.sha256(raw).hexdigest()

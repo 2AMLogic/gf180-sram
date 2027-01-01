@@ -68,7 +68,8 @@ export PDK
 PDK_ROOT="$(dirname "$GF180_VARIANT_DIR")"
 PDK="$(basename "$GF180_VARIANT_DIR")"
 
-LAYOUT="$ROOT/layout/bitcell/sram_bitcell_6t.gds"
+# Checkout-relative: `klt pex` is handed it behind $to_root (below).
+LAYOUT="layout/bitcell/sram_bitcell_6t.gds"
 REPORTS_DIR="$SELF_DIR/reports"
 TESTBENCH_DIR="$SELF_DIR/testbench"
 BENCHES=(write-access-time read-access-time)
@@ -83,7 +84,8 @@ BENCHES=(write-access-time read-access-time)
 #            are the committed records, so they are never staged for the
 #            store (a stored object's bytes must not also be committed)
 run_id="$(date -u +%Y%m%d-%H%M%S)-$(git -C "$ROOT" rev-parse --short HEAD)"
-run_dir="$ROOT/.artifact-scratch/pex-access-time-$run_id"
+run_rel=".artifact-scratch/pex-access-time-$run_id"
+run_dir="$ROOT/$run_rel"
 [ ! -e "$run_dir" ] || { echo "$run_dir already exists: run ids are append-only" >&2; exit 1; }
 mkdir -p "$run_dir/reports" "$run_dir/store/requests"
 installed=0
@@ -121,20 +123,24 @@ trap 'if [ "$installed" -eq 1 ]; then rm -rf "$run_dir"; else echo "run director
 # finding 2, since fixed and closed) -- was removed in issue #492: the
 # committed report is now exactly the bytes `klt pex` wrote, and the
 # summary step below only ever reads it.
-relpath() { python3 -c "import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))" "$1" "$2"; }
+#
+# The layout and the extracted netlist are both reached through the
+# checkout, so they share one prefix -- the way back to it from that cwd --
+# computed once here and put in front of their checkout-relative names. The
+# request is a sibling of that cwd and needs no more than `../requests/`.
+to_root="$(python3 -c 'import os, sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$ROOT" "$TESTBENCH_DIR")"
 
 for name in "${BENCHES[@]}"; do
   echo "=== 1/3: klt pex: $name ==="
-  request="$SELF_DIR/requests/${name}.request.json"
+  request="${name}.request.json"
   # Staged, not reports/<name>.pex.json: the report is installed only once
   # the store has taken the run (step 3/3), so a failed store leaves the
   # committed report as it is.
   report="$run_dir/reports/${name}.pex.json"
-  artifacts="$run_dir/store/klt-pex-artifacts/${name}"
-  mkdir -p "$artifacts"
-  layout_rel="$(relpath "$LAYOUT" "$TESTBENCH_DIR")"
-  request_rel="$(relpath "$request" "$TESTBENCH_DIR")"
-  out_netlist_rel="$(relpath "$artifacts/extracted-netlist.spice" "$TESTBENCH_DIR")"
+  # Checkout-relative, the one name for this bench's staged output: relative
+  # behind $to_root for the echoed `-o`, absolute under $ROOT for `--outdir`.
+  artifacts="$run_rel/store/klt-pex-artifacts/${name}"
+  mkdir -p "$ROOT/$artifacts"
   status=0
   # -o: redirect klt extract's own written netlist into this run's staging
   # tree -- klt pex's default (`<layout>` with its extension replaced by
@@ -150,10 +156,10 @@ for name in "${BENCHES[@]}"; do
   # of the leaking echoed fields (`layout`/`netlist`/`reference_netlist`/
   # `request`/`schematic_netlist` -- see the report's own fields below), so
   # keeping it absolute does not reintroduce the leak issue #109 fixed.
-  (cd "$TESTBENCH_DIR" && klt pex "$layout_rel" "$request_rel" --deck gf180mcu \
+  (cd "$TESTBENCH_DIR" && klt pex "$to_root/$LAYOUT" "../requests/$request" --deck gf180mcu \
     --pdk "$PDK" --pdk-root "$PDK_ROOT" \
-    -o "$out_netlist_rel" \
-    --outdir "$artifacts" \
+    -o "$to_root/$artifacts/extracted-netlist.spice" \
+    --outdir "$ROOT/$artifacts" \
     --format json) >"$report" || status=$?
   # Exit 0 (all delta rows pass) and 3 (a delta row failed its declared
   # limits, none declared here -- so not expected in practice) both mean
@@ -183,7 +189,7 @@ print('pin_count_mismatch:', 'null' if pcm is None else pcm)
   fi
   # The request as run: a committed input, so the store lists it in the
   # summary rather than storing a second copy (--skip-committed below).
-  cp "$request" "$run_dir/store/requests/${name}.request.json"
+  cp "$SELF_DIR/requests/$request" "$run_dir/store/requests/$request"
 done
 
 echo "=== 2/3: store the run's raw output (issue #262) ==="

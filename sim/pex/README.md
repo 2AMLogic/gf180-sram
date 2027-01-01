@@ -87,9 +87,10 @@ documented inline, in the file that makes the tradeoff):
 `access-time/requests/{read,write}-access-time.request.json` -- the `klt
 sim` request documents: full 3x3x3 process/temperature/supply matrix
 (`ff`/`typical`/`ss` bundled as `ff`/`tt`/`ss`, matching this repo's
-vocabulary), `models.lib` resolved via `$PDK_ROOT`/`$PDK` (env-var
-expansion, matching this repo's existing PDK-pin convention -- portable,
-no machine-specific path committed).
+vocabulary). `models` names the PDK variant and a path inside it, because the
+batch fleet refuses a path expanded from `$PDK_ROOT` (#497). The capacity wait
+is set here too, because `klt pex` in the pinned klt 0.8.0 has no
+`--wait-for-capacity` flag.
 
 `access-time/generate.sh` runs `klt pex layout/bitcell/sram_bitcell_6t.gds
 <request> --deck gf180mcu --pdk $PDK --pdk-root $PDK_ROOT` for both
@@ -106,36 +107,16 @@ store and stays exactly as it is.
 
 ### `.options rshunt` -- a new finding beyond #23's own three
 
-Running the extracted leg for real surfaced a **fourth** structural gap,
-not identified during #23: `klt extract --parasitics` lands every net's
-substrate-coupling capacitance on an internal net named `vsubs`, which is
-**not** exposed as a `.SUBCKT` pin -- it is a private, per-instantiation
-net inside the extracted `.SUBCKT`. With no DC path to any external
-reference, ngspice's DC/transient solve on the extracted leg hits a
-singular matrix on that node at *every* corner:
+`klt extract --parasitics` puts every net's substrate capacitance on `vsubs`,
+a net inside the extracted `.SUBCKT` that is not a pin. Under klt 0.2.0 it had
+no DC path, so ngspice reported a singular matrix at every corner, and two
+`print` passes in one run disagreed on the recovered operating point.
+`.options rshunt=1e12` in both testbenches cleared the warning. It leaves the
+schematic leg's measured values byte-identical.
 
-```
-Warning: singular matrix:  check node xdut.vsubs
-Warning: singular matrix:  check node xdut.vsubs
-Warning: Dynamic gmin stepping failed
-...
-```
-
-ngspice's own gmin-stepping recovery sometimes produces *a* result anyway,
-but the recovered operating point was observed to be inconsistent between
-two different `print` passes in the same run during this issue's own
-investigation -- not trustworthy evidence. `.options rshunt=1e12` (a large
-resistor from every node to ground, ngspice's own documented remedy for
-exactly this floating-node-singularity class) clears the warning entirely
-and produces a stable, reproducible operating point; declared
-unconditionally in both PEX-native testbench bodies (confirmed
-byte-identical measured values with/without it on the schematic leg, which
-has no floating nodes). This is worth its own klayout-tools friction
-report (generic, no design-specific detail) as a follow-up to
-klayout-tools#1255 -- filed as **klayout-tools#1263**, "`klt extract
---parasitics`: substrate-coupling net not exposed as a pin or globally
-tied, causing a singular-matrix DC solve on every simulated corner of the
-extracted netlist."
+klt now ties the net itself (klayout-tools#1263), and the extracted netlists
+behind the current reports carry that tie, `Rvsubs_dctie vsubs 0 1e+12`. The
+testbenches still set the option, and the current reports were taken with it.
 
 ### Verification of the `.ic` simplification
 
@@ -150,34 +131,20 @@ row and no diagnostic naming a convergence anomaly -- inspect any
 
 ### Results
 
-**Current (post-issue-#103 bitcell, re-run by issue #106 and regenerated at
-report schema 2 under klt 0.9.0 by issue #498 -- same geometry, same 27/27
-`pass` verdicts; extracted series R decreased between klt 0.2.0 and
-0.8.0/0.9.0, nudging `extracted_value` and `delta_pct` slightly at all 27
-corners while the 3-sig-fig `tt/3.300V/25C` examples and summary bands
-below still hold; see the #498 freshness section below):**
+All 27 corners pass on both benches (klt 0.9.0, #498):
 
-`write-access-time`: extracted access time is consistently **~32-46%
-slower** than schematic across the matrix (e.g. `tt/3.300V/25C`: schematic
-70.9ps, extracted 98.4ps, `delta_pct: +38.8`) -- expected, since the write
-path routes current through the extracted netlist's series-R/ground-C on
-`BL`/`BLB`/`Q`/`QB` that the schematic leg has none of. 27/27 corners
-`status: pass`.
+| Bench | Extracted against schematic | `tt/3.300V/25C` |
+|---|---|---|
+| `write-access-time` | 32.2 to 46.4 % slower | 70.9 ps to 98.4 ps (+38.8 %) |
+| `read-access-time` | 2.9 to 5.3 % slower | 25.8 ps to 26.8 ps (+3.8 %) |
 
-`read-access-time`: extracted is **~3-5% slower** (e.g. `tt/3.300V/25C`:
-schematic 25.8ps, extracted 26.8ps) -- a smaller relative delta than write
-access time because the read proxy metric (bit-line sensing differential)
-is dominated by the 20fF bit-line capacitance placeholder both legs share,
-not by the bitcell's own extracted parasitics. 27/27 corners `status: pass`.
+The write path drives current through the extracted series R and ground C on
+`BL`/`BLB`/`Q`/`QB`, which the schematic leg does not have. The read delta is
+smaller because the 20 fF bit-line placeholder that both legs share dominates
+the measured bit-line differential.
 
 Full per-corner data: `access-time/reports/write-access-time.pex.json`,
 `access-time/reports/read-access-time.pex.json`.
-
-No corner's `pass`/`fail` verdict moved relative to the pre-issue-#103
-baseline preserved at `pre-issue-103/access-time/reports/*.pex.json`
-(both directions were `27/27 pass` before and after the bitcell fix) -- the
-shift is confined to the `delta_pct` magnitudes above, from the wider
-`CO_ENC_M1` M1 straps.
 
 ### Stored evidence for new runs (issue #262)
 
@@ -283,10 +250,11 @@ leg at `tt_25c_3.30v` through `generate.sh`'s own step-2 command line, and
 both legs reproduce the launcher-era record exactly -- `write_trip_voltage_v`
 `1.91003` schematic / `1.8778` extracted, 4/4 record metrics, zero delta,
 each leg running its own staged DUT. The equivalence claim is bounded to
-that corner: it is not a full-grid receipt, `generate.sh` has still not been
-run end to end (its 27-corner grid and mint are unexercised), and the
-extracted leg ran the committed klt-0.2.0-era `dut/extracted-netlist.spice`,
-not a re-extraction -- see the receipt's Limits.
+that corner: it is not a full-grid receipt, and the extracted leg ran the
+committed klt-0.2.0-era `dut/extracted-netlist.spice`, not a re-extraction --
+see the receipt's Limits. The #950 pair below has since taken the 27-corner
+grid and the mint through the same commands. `generate.sh` itself has still
+not been run end to end.
 
 **Bitcell VSS tie (#950).** Both legs connect the DUT's `VSS` pin to a
 top-level net that no source drove, so until #950 the cell's NMOS sources
@@ -359,22 +327,8 @@ bench (`sim/vss-tie/`): against their untied priors both legs read 0.24-0.46 V
 lower at every `ss` corner, lower at every `tt` corner and at four `ff`
 corners, and up to 0.18 V higher at the other five `ff` corners.
 
-**Superseded (bitcell VSS untied; post-issue-#103 bitcell, re-run by issue
-#106):**
-
-Extracted write trip voltage is consistently **~0.2-2.9% lower** than
-schematic across all 27 corners (e.g. `tt_25c_3.30v`: schematic 1.910V,
-extracted 1.878V, `delta_pct: -1.687`) -- physically sensible: bit-line and
-internal-node parasitic loading from the extracted layout makes the write
-path slightly weaker, so the weakest '0' the driver can still successfully
-write is slightly closer to 0V (a smaller trip voltage) than the ideal
-schematic case. 27/27 corners `status: pass`. Full per-corner table:
-`write-margin/delta/20260822-093425-fc6ce30_vs_20260822-093435-fc6ce30.md`.
-
-No corner's `pass`/`fail` verdict moved relative to the pre-issue-#103
-baseline (`write-margin/delta/20260821-085734-b56cc29_vs_20260821-085745-b56cc29.md`,
-also `27/27 pass`) -- the shift is confined to the `delta_pct` magnitudes,
-from the wider `CO_ENC_M1` M1 straps.
+The two earlier pairs, taken with `VSS` untied, also passed at all 27 corners.
+Their tables are still in `write-margin/delta/`.
 
 ## `read-snm`/`hold-snm`: no PEX-compatible path
 
@@ -442,172 +396,36 @@ extraction, then diff" resolution.
 
 ## Freshness: re-extracted against the issue #103 bitcell revision (issue #106)
 
-Every parasitic number under `sim/pex/` was originally extracted from the
-bitcell GDS **as it stood before issue #103** (`provenance.input.content_hash`
-`sha256:6b90b7d6...`). Issue #103 fixed 21 real native-deck DRC violations in
-`layout/bitcell/generate.py`, which changed the drawn geometry — most
-relevantly the Metal1 cross-couple strap width (0.28µm -> 0.36µm, from
-`CO_ENC_M1` 0.03 -> 0.07) and the row pitch (5.39µm -> 5.40µm). Issue #106
-re-ran every `generate.sh` in this directory against the post-#103 GDS
-(`sha256:53d2b7aa...`, matching the currently-committed
-`layout/bitcell/sram_bitcell_6t.gds`):
-
-- `extract-report.json` / `extracted-netlist/sram_bitcell_6t.spice` --
-  re-extracted; `provenance.input.content_hash` now equals
-  `sha256sum layout/bitcell/sram_bitcell_6t.gds`.
-- `access-time/reports/{read,write}-access-time.pex.json` -- re-run,
-  `27/27 pass` both directions, same as pre-#103 (see "Results" above).
-- `write-margin/` -- new record pair
-  `20260822-093425-fc6ce30` (schematic) /`20260822-093435-fc6ce30`
-  (extracted), new delta `write-margin/delta/20260822-093425-fc6ce30_vs_20260822-093435-fc6ce30.md`,
-  `27/27 pass`, same as pre-#103.
-
-**No PASS/FAIL verdict moved** in either the access-time or write-margin
-27-corner deltas -- the wider M1 straps shifted `delta_pct` magnitudes by a
-small amount (see each subdirectory's "Results" section above) but did not
-flip any corner. `sim/signoff-summary.md` and
-`measurements/characterization-report.md` were therefore left unchanged
-(neither file cites `sim/pex/`'s PEX-native deltas at all -- both roll up
-the ratified `sim/{read-snm,hold-snm,write-margin,access-time}/` schematic
-records directly, which this issue did not touch).
-
-Per `CLAUDE.md`, `sim/` is append-only evidence — the pre-#103 records were
-never overwritten or back-dated. Because `sim/pex/generate.sh` and
-`access-time/generate.sh` (unlike `write-margin/`'s own
-`sim/lib/run_corner_sweep.sh`-based records) write to a single fixed path
-rather than minting a per-run record ID, issue #106 first snapshotted their
-pre-#103 output byte-for-byte into `pre-issue-103/` (see that directory's
-own `README.md`) before re-running them -- so the pre-fix evidence stays
-directly readable in the tree, not just recoverable via `git log`.
+The first numbers here came from the bitcell GDS as it was before #103, which
+widened the Metal1 cross-couple strap from 0.28 to 0.36 um and the row pitch
+from 5.39 to 5.40 um. #106 re-extracted the cell and re-ran every bench on the
+current GDS (`sha256:53d2b7aa...`). No corner changed verdict. The fixed-path
+files it replaced are in [`pre-issue-103/`](pre-issue-103/README.md).
 
 ## Freshness: regenerated under report schema 2 (issue #498)
 
-Issue #492 removed `access-time/generate.sh`'s post-hoc DUT-path rewrite
-(obsolete since klt 0.8.0), which left the **committed** reports one klt
-generation behind what the generator emits: schema 1 with a plain-string
-`reference_netlist`, while klt >= 0.8.0 writes report schema 2
-(klayout-tools#1261) with `reference_netlist`/`testbenches[].netlist`/
-`schematic_netlist` in the committable `{path, scope: "repo"}` shape. Issue
-#498 regenerated both benches so the evidence matches the generator
-(`access-time/generate.sh`, unchanged except its header comments), and
-re-graded the signoff manifest in the same change so
-`scripts/ci/check-signoff-freshness.sh` stays green.
+#498 re-ran both access-time benches on the same GDS under klt 0.9.0, because
+the committed reports still had the klt 0.2.0 format. Every schematic value is
+unchanged and every corner still passes. The extracted leg moved a little:
 
-- **Same geometry and verdicts; extracted R and per-corner values shifted
-  from the `klt 0.2.0` (#106) baseline.** The bitcell GDS is untouched
-  (`provenance.input.content_hash` still `sha256:53d2b7aa...`, the
-  post-#103 revision), `schematic_value` is unchanged at all 27 corners of
-  both benches, and both benches again report `status: pass` over 27/27
-  corners with 27 passing delta rows -- the parity #492 left
-  undemonstrated. The regenerated `extracted-netlist.spice` for both
-  benches did change relative to the #106 (`klt 0.2.0`) artifacts archived
-  under [`pre-issue-498/`](pre-issue-498/):
-  - **Observed netlist diff** (`pre-issue-498/` vs live, identical in both
-    benches): all 10 `Q`/`QB` terminal star resistors scaled by **x0.700**
-    (`RQ_t0`/`RQB_t0` `19.5605550824` -> `13.6875065396` ohm,
-    `RQ_t1`/`RQB_t2` `20.1080678035` -> `14.0706287935` ohm,
-    `RQ_t2`/`RQB_t1` `24.5260897033` -> `17.162141452` ohm,
-    `RQ_t3`/`RQB_t3` `23.9573630229` -> `16.7641747213` ohm,
-    `RQ_t4`/`RQB_t4` `13.616924388` -> `9.52844849363` ohm); both
-    word-line star resistors (`RWL_t0`, `RWL_t1`) scaled by **x0.837**
-    (`102.29785` -> `85.64375` ohm); `BL`/`BLB`/`VDD`/`VSS` resistors and
-    every capacitance (substrate and coupling, e.g. `CQ Q vsubs
-    7.83841e-16`) are byte-identical; and extraction now emits `.GLOBAL
-    vsubs` plus `Rvsubs_dctie vsubs 0 1e+12` (with a header line
-    documenting `--substrate-tie-ohms`, the upstream fix for
-    klayout-tools#1263).
-  - **Observed per-corner shift** (54 changed fields per bench: all 27
-    `extracted_value` and all 27 `delta_pct` rows moved slightly faster):
-    `read-access-time` `extracted_value` shifted by `-17.1` to `-23.1` fs
-    (`-0.044%` to `-0.133%`) and `delta_pct` by `-0.045` to `-0.140`
-    percentage points (range `2.984-5.418%` -> `2.939-5.278%`; e.g.
-    `ff/2.970V/-40C` `1.73739e-11` -> `1.73522e-11` s, `delta_pct` `5.36`
-    -> `5.229`; `tt/3.300V/25C` `2.68356e-11` -> `2.68147e-11` s,
-    `delta_pct` `3.863` -> `3.782`). `write-access-time` `extracted_value`
-    shifted by `-16.1` to `-24.0` fs (`-0.015%` to `-0.024%`) and
-    `delta_pct` by `-0.022` to `-0.034` percentage points (range
-    `32.184-46.432%` -> `32.156-46.409%`; e.g. `ff/2.970V/25C`
-    `8.83278e-11` -> `8.83064e-11` s, `delta_pct` `41.873` -> `41.839`;
-    `tt/3.300V/25C` `9.83804e-11` -> `9.83603e-11` s, `delta_pct` `38.803`
-    -> `38.775`). At 3 significant figures, the `tt/3.300V/25C` examples
-    in "Results" above still round to 70.9ps/98.4ps write and
-    25.8ps/26.8ps read.
-  - **Attribution (measured: `0.2.0` -> `0.8.0`, not `0.8.0` -> `0.9.0`).**
-    A single-corner local run (`KLT_SIM_BACKEND=local`, `tt/3.300V/25C`)
-    under throwaway `klayout-tools==0.8.0` and `klayout-tools==0.9.0`
-    environments (`uvx`) produced **byte-identical**
-    `extracted-netlist.spice` files (`diff -u` exit 0 against each other
-    and against the committed `reports/klt-pex-artifacts/*/extracted-netlist.spice`:
-    `0.8.0` already emits `RQ_t0 = 13.6875065396` ohm, `RWL_t0 = 85.64375`
-    ohm, and `Rvsubs_dctie vsubs 0 1e+12`) and **value-identical**
-    `delta[0]` rows on both benches (`read_access_time`:
-    `2.58375e-11` / `2.68147e-11` s, `delta_pct: 3.782`;
-    `write_access_time`: `7.08776e-11` / `9.83603e-11` s,
-    `delta_pct: 38.775`, matching the committed `0.9.0` fleet rows
-    digit-for-digit). So the `klt extract` R-model and `vsubs` DC-tie
-    changes landed between `klt 0.2.0` (which minted the #106 reports,
-    deck `sha256:6a323622...`) and `klt 0.8.0` (deck `sha256:0eb6df1b...`;
-    `0.9.0` deck `sha256:cf44de63...` leaves this cell's extracted netlist
-    untouched), and the repo's pinned `klayout-tools==0.8.0` reproduces
-    the committed extraction and per-corner values identically.
-  - The schema-1 bytes this run replaced are preserved byte-for-byte under
-    [`pre-issue-498/`](pre-issue-498/) (see that directory's own
-    `README.md`), per the append-only rule and the `pre-issue-103/`
-    precedent.
-- **Requests are now PDK-relative (batch-submittable).** The two request
-  documents' `models` block changed from the env-expanded
-  `{"lib": "$PDK_ROOT/$PDK/libs.tech/ngspice/sm141064.ngspice"}` to
-  `{"pdk": "gf180mcuD", "lib": "libs.tech/ngspice/sm141064.ngspice"}`,
-  and each request gained `batch.capacity_wait_s: 600` (the
-  `--wait-for-capacity` equivalent; `klt pex` has no such CLI flag, so
-  the request field is the only path). The old shape resolved only on a
-  host with `PDK_ROOT`/`PDK` exported to a matching install, and the
-  batch fleet refused it outright (`models_lib_pdk_unresolved`, issue
-  #497): the runner exports `$PDK` only from a declared `models.pdk`.
-  The PDK-relative shape resolves through klt's own PDK discovery on
-  whichever box runs a leg -- on the fleet runner it resolved
-  `/opt/pdk/gf180mcuD`, whose `open_pdks f6eeac7...` stamp matches this
-  repo's `sim/lib/pdk_pin.txt` pin (`pdk_stamp_comparison: match` in each
-  report's `environment.remote`).
-- **Fleet execution and the runner version gate (disclosed).** The
-  27-corner grid ran on the Spot batch fleet, one job per bench per side
-  (job ids and full receipts in each report's
-  `testbenches[].sides.<side>.environment.remote`, plus per-side
-  `batch-receipt.json` under `reports/klt-pex-artifacts/`). The fleet
-  runner image runs klt 0.9.0 and its runner-side version gate compares
-  major.minor and refused the repo's pinned klt 0.8.0 `klt pex` client --
-  measured, not assumed: a 0.8.0 full-grid attempt errored 27/27 with
-  `batch_job_failed` (job command exited 87, "the fleet runner runs klt
-  0.9.0 but the submitting client is 0.8.0"; filed as
-  klayout-tools#7857). The grid therefore ran under the released
-  `klayout-tools==0.9.0` PyPI wheel in a throwaway venv. Both report-shape
-  and extracted-value parity between the 0.8.0 pin and the 0.9.0 wheel
-  were verified locally at `tt/3.300V/25C` (`KLT_SIM_BACKEND=local`, see
-  above): key-for-key schema-2 envelope parity, byte-identical
-  `extracted-netlist.spice`, and identical `delta[0]` numbers, while the
-  graded signoff report is still produced by the pinned 0.8.0 grader
-  (`signoff/regenerate.sh`, `check-signoff-freshness.sh` green).
-- **New in the schema-2 envelope (grading-relevant).** The reports now
-  carry a `body_bias` block (`status: biased`, 0 unbiased devices/nets --
-  the signoff item-7 citation's "no body-bias statement" disclosure is
-  retired accordingly), and the 0.8.0 grader now verifies and echoes
-  `pex_inputs` sha256 pins for the request, netlist, and DUT references.
-- **Host-path echoes (disclosed).** Unlike the archived schema-1
-  `*.pex.json` reports (which contained no `/home/...` strings), the
-  regenerated batch reports echo
-  `sides.<side>.environment.client_ngspice_binary`
-  (`"/home/ubuntu/.local/bin/ngspice"`, the submitting host's binary path).
-  That upstream batch-report echo is tracked by `klayout-tools#7381`
-  (closed after the released `klayout-tools==0.9.0` wheel was cut, adding
-  portable batch-report output that omits `client_ngspice_binary`), so it
-  is expected to be eliminable on a future klt pin bump. Separately, the
-  regenerated `klt-pex-artifacts/**` swapped-request copies embed the
-  generating worktree's absolute `--outdir` path (though `models` is now
-  PDK-relative and no longer embeds a host `.volare` path) -- the same
-  scratch-artifact class `pre-issue-103/` and `pre-issue-498/` already
-  carry; CI's provenance-hygiene gate covers `layout/` and `views/`, not
-  `sim/` testbench-run evidence. Since issue #262 a new run stores those
-  copies instead of committing them ("Stored evidence for new runs" above).
+- The extracted `Q` and `QB` resistors are 0.700 of their klt 0.2.0 values and
+  the wordline ones 0.837. Capacitances are unchanged. The change came between
+  klt 0.2.0 and 0.8.0. At `tt/3.300V/25C`, 0.8.0 and 0.9.0 give the same
+  netlist and the same delays.
+- Extracted access times fell by 16 to 24 fs, at most 0.13 %.
+
+Two things to know when reading or re-running these reports:
+
+- The grid ran under 0.9.0 rather than the pinned 0.8.0 because the fleet
+  refused a 0.8.0 client (klayout-tools#7857, since closed).
+- The reports contain the submitting host's `ngspice` path
+  (`client_ngspice_binary`). klayout-tools#7381 fixed that after 0.9.0.
+  The request copies under `klt-pex-artifacts/` contain the path of the
+  worktree that ran them.
+
+The replaced reports are in [`pre-issue-498/`](pre-issue-498/README.md). The
+full before-and-after figures are in
+[this file at `bd60dadf`](https://github.com/2AMLogic/gf180-sram/blob/bd60dadf/sim/pex/README.md#freshness-regenerated-under-report-schema-2-issue-498).
 
 ## `generate.sh` / `extracted-netlist/` / `extract-report.json`
 
@@ -621,6 +439,12 @@ superseded for simulation purposes by
 `access-time/dut/bitcell_6t_subckt.spice`'s klt-pex-native extraction and
 `write-margin/dut/extracted-netlist.spice`'s `--pdk`-bound one).
 
+`./generate.sh` overwrites both files in place. They are klt 0.2.0 output and
+are cited by [`../../spec/clock-pulse-bound-decision.md`](../../spec/clock-pulse-bound-decision.md)
+and [`bitline-load/README.md`](bitline-load/README.md). The pinned klt 0.8.0
+writes different `Q`, `QB` and wordline resistances, so archive the current
+pair before a re-run, as `pre-issue-103/` does.
+
 ```bash
 ./sim/pex/generate.sh                 # regenerates extract-report.json + extracted-netlist/ (unbound, R/C-summary only)
 ./sim/pex/access-time/dut/generate.sh # regenerates the schematic SUBCKT DUT wrapper
@@ -630,94 +454,24 @@ superseded for simulation purposes by
 
 ## What was tried against the #24 testbenches themselves (original #23 findings, preserved)
 
-All three findings below were reproduced directly against this repo's own
-committed layout and testbenches during #23, not hypothesized, and remain
-true today: `klt pex` still cannot run any of the five ratified #24
-testbenches *unmodified*. #95's own new artifacts above work around each
-one without touching those files, per #95's own guardrails.
+`klt pex` still cannot run any of the five ratified #24 testbenches
+*unmodified*. It needs exactly one `.include` line, and that line must name a
+DUT netlist with the same `.SUBCKT` interface as the extracted one. #23 found
+three ways the testbenches miss that, and the pinned klt 0.8.0 names each one:
 
-### 1. `write-margin`/`access-time` testbenches: `klt pex` refuses up front
+| Testbench | Why it does not fit | `klt pex` 0.8.0 |
+|---|---|---|
+| 1. write margin, read and write access time | Two `.include` lines: `./corner.inc` and the DUT | Refuses, exit 1 |
+| 2. The same three with `corner.inc` folded in, so the DUT is the only `.include` | The DUT, `design/netlist/bitcell_6t.spice`, is flat, and the testbench drives `Q` and `QB` as top-level nets. The extracted cell is a `.SUBCKT` that nothing instantiates | `status: error` with `flat_dut_mismatch`, exit 4 |
+| 3. read SNM, hold SNM | No DUT file at all: the devices are written in the testbench, and the one `.include` is `./corner.inc` | Refuses, exit 1 |
 
-Each of these four testbenches `.include`s **two** files: its own
-`./corner.inc` (PVT parameter/model selection, generated by the sweep
-runner before each run -- `sim/lib/run_corner_sweep.sh` at the time,
-`sim/lib/deck_adapter.py` since the #230 cutover; see `sim/README.md`) and
-the DUT (`design/netlist/bitcell_6t.spice`). `klt pex` requires **exactly
-one** `.include`/`.inc` line per testbench (a deliberate, documented
-restriction -- see `docs/cli/pex.md` "Exactly one `.include`/`.inc` line is
-required", the fix for klayout-tools#1030) and refuses when it sees two,
-naming both lines:
+When #23 ran them in August 2026, case 2 failed inside ngspice with an `.ic`
+syntax error, and case 3 returned `status: pass` with an empty `delta[]`.
+Both were reported as klayout-tools#1255 and are fixed.
 
-```
-$ klt pex layout/bitcell/sram_bitcell_6t.gds <write-margin-request>.json --deck gf180mcu
-testbench netlist has 2 `.include`/`.inc` directives (line 30: `.include
-'./corner.inc'`; line 55: `.include
-'@@REPO_ROOT@@/design/netlist/bitcell_6t.spice'`) -- klt pex swaps exactly
-one of them for the extracted netlist and cannot tell which one is the DUT
-...
-```
-
-### 2. Even with exactly one `.include` line, the extracted-side leg fails in ngspice
-
-Folding `corner.inc`'s contents inline (so exactly one `.include` line
-remains, pointing at the DUT) clears check 1 -- but the extracted-side run
-then fails inside `ngspice`, not at `klt pex`'s own validation. The reason
-is a real structural mismatch between the two sides' DUT netlists:
-
-- `design/netlist/bitcell_6t.spice` is netlisted **flat** -- its own
-  `.subckt`/`.ends` wrapper is commented out by xschem's batch netlister
-  (see `sim/README.md` "Why two of the testbenches don't `.include` the
-  DUT"), so `.include`ing it exposes `Q`, `QB`, and every other internal
-  node as an ordinary top-level net. Every testbench that reads/drives
-  `Q`/`QB` directly (`tb_write_margin.spice`, both `tb_*_access_time.spice`)
-  depends on exactly this.
-- `klt extract`'s output is **always** `.SUBCKT <top> <pins> ... .ENDS`
-  wrapped (see `layout/reports/extract-bitcell.json`'s underlying
-  `.spice`). `klt pex`'s `.include` swap re-points the one `.include` line
-  at this file but does not add a matching `X`-instantiation, so on the
-  extracted side `Q`/`QB`/etc. are **not** top-level nodes at all.
-
-The read-access-time testbench's `.ic v(Q)=0 v(QB)=...` card (needed to
-avoid a cross-coupled pair's DC solve landing on the unstable metastable
-point -- see that testbench's own header) then targets a node that does
-not exist on the extracted side:
-
-```
-Warning : IC on non-existent node - q, ignored
-Warning : IC on non-existent node - qb, ignored
-Error on line 156 or its substitute:
-  .ic v(Q)=0 v(QB)=    3.300000000000000e+00
- Error: .ic syntax error.
-    Simulation interrupted due to error!
-```
-
-`klt pex`'s own `pin_count_mismatch` diagnostic does not fire here -- it
-only compares pin counts when *both* sides declare a `.SUBCKT`; the
-schematic side here never does. Filed as klayout-tools#1255 ("Gap 2"). #95's
-`access-time/dut/bitcell_6t_subckt.spice` is the direct fix: a `.SUBCKT`
-wrapper on the schematic side too, so both legs declare the same interface.
-
-### 3. `read-snm`/`hold-snm` testbenches: silently accepted, vacuous result
-
-These two testbenches don't `.include` the DUT at all -- they build a
-device-level replica of one storage inverter instead, the documented
-workaround for sweeping SNM on a bistable cell with no port to break its
-feedback loop from outside (see `sim/README.md`). Their only `.include`
-line is `./corner.inc`. `klt pex`'s "exactly one `.include`" check is
-satisfied -- by the wrong file:
-
-```
-$ klt pex layout/bitcell/sram_bitcell_6t.gds <read-snm-request>.json --deck gf180mcu
-{ "status": "pass", "reference_netlist": ".../sim/read-snm/testbench/corner.inc", "delta": [], ... }
-```
-
-`status: pass` with `delta: []` and `reference_netlist` naming a PVT
-parameter file, not the DUT -- a silent, vacuous result, not an error.
-Filed as klayout-tools#1255 ("Gap 1"). #95 confirmed (see "read-snm/hold-snm:
-no PEX-compatible path" above) that this pair has no fix at all, DUT-swap
-convention or otherwise -- the *tool*-side gap klayout-tools#1255 tracks
-(a silent vacuous pass rather than a loud refusal) is still worth fixing
-upstream, independent of this repo-side conclusion.
+`access-time/dut/bitcell_6t_subckt.spice` is this repo's answer to cases 1
+and 2. Case 3 has none (see "`read-snm`/`hold-snm`: no PEX-compatible path"
+above).
 
 ## `bitline-load/` -- the load on one macro bit line (issue #851)
 
@@ -733,32 +487,12 @@ passes and what the lumped model leaves out.
 
 ## Follow-up
 
-- **klayout-tools#1255** -- the two structural `klt pex` gaps in
-  "What was tried against the #24 testbenches themselves" above, filed
-  during #23, still open.
-- **klayout-tools#1263** -- the `.options rshunt` / floating `vsubs`
-  substrate-coupling-node finding above, filed during #95.
-- **klayout-tools#1376** (closed) -- klt 0.2.0 exposed the absolute
-  `--pdk-root` path in the extract report (#109). For an external PDK,
-  klt 0.8.0 writes `pdk.root` as `{"path": null, "scope": "external"}`,
-  so `write-margin/dut/generate.sh` preserves the report as emitted.
-- **klayout-tools#1378** (closed) -- two `klt pex` findings from #109: (1) a
-  relative `--outdir` containing a `../` segment corrupts `klt pex`'s own
-  internal intermediate-artifact path join and the run fails outright, so
-  `access-time/generate.sh` keeps `--outdir` absolute as a workaround; (2)
-  `reference_netlist`/`testbenches[].schematic_netlist` were always echoed
-  absolute regardless of whether every other path argument was passed
-  relative, so `access-time/generate.sh` rewrote that one known value back
-  to its repo-relative equivalent after the fact. Finding (2) is fixed as
-  of klt 0.8.0 (report schema 2, per klayout-tools#1261: those fields are
-  emitted in the repo-relative `{path, scope}` shape
-  `env_provenance.repo_relative_path` defines, never an absolute path), so
-  the rewrite was removed in #492 and the committed report is exactly the
-  bytes `klt pex` wrote (see that script's own comments for both).
-- **klayout-tools#10207** -- a parasitic pass cannot be scoped to an
-  unlabelled net in one run (the `$N` placeholder is only known after an
-  extraction), so `bitline-load/generate.sh` extracts twice. Filed during
-  #851; the cost of the unscoped pass it avoids is klayout-tools#9372.
-- **gf180-sram#106** -- re-extract and re-run everything in this directory
-  against the issue #103 bitcell revision. **Done** -- see "Freshness"
-  above.
+Every tool gap filed from this directory is closed upstream. Two of the fixes
+leave something to know here:
+
+- **klayout-tools#1263** (floating `vsubs`): extraction now ties the net to
+  ground through 1 Tohm. `write-margin/dut/extracted-netlist.spice` predates
+  that, so its testbench still needs `.options rshunt`.
+- **klayout-tools#10207** (scoping a parasitic pass to unlabelled nets): a
+  `--probe` name can now select the net in the same run, but not in the
+  pinned klt 0.8.0, so `bitline-load/generate.sh` still extracts twice.

@@ -7,7 +7,8 @@ the run record. ``check_route.py`` is what says the DEF routes the macro's
 pins and the reports carry the verdict the record states. These tests pin
 that, with no PDK, no klt, no klayout and no OpenROAD:
 
-* the committed evidence passes, through the same command CI runs;
+* the committed evidence passes through the same command CI runs, and
+  empty paths cannot switch off report or record checks;
 * **a signal pin's net removed from a copy of the committed DEF fails**, and
   the failure names the pin (issue #855, "How to verify"); so does a net left
   without wiring, and wiring that no longer reaches the pin once the macro is
@@ -20,7 +21,8 @@ that, with no PDK, no klt, no klayout and no OpenROAD:
   read, and a duplicate ``PIN``, a missing ``SIZE``, malformed nesting, a
   ``PORT`` that is not ``RECT``s and an off-grid coordinate each fail;
 * the DEF reader on a block small enough to read: ``*`` coordinates, a taper
-  rule, a patch rectangle, a ``VIRTUAL`` jump, a via array, special wiring;
+  rule, a patch rectangle, a ``VIRTUAL`` jump, a via array, special wiring,
+  and a net whose wiring is split over more than one clause;
 * the measurement of signal routing inside the macro outline: a wire is
   clipped to the outline, a wire ending on the boundary is outside, a via
   strictly inside is counted;
@@ -273,6 +275,26 @@ class TinyBlock(unittest.TestCase):
         _, summary = tiny(text)
         self.assertEqual(summary["signal_routing_inside_macro_outline"]["wire_um_by_layer"], {"Metal2": 1.0})
 
+    def test_a_second_wiring_clause_appends_after_the_first(self):
+        # the last path of a net and of a special net, each moved into a clause of its own
+        text = rewritten(TINY_DEF,
+                         ("NEW Metal1 ( 12200 11000 ) Via1_VV ;", "+ WEIGHT 2 + FIXED Metal1 ( 12200 11000 ) Via1_VV ;"),
+                         ("NEW Metal3 0 + SHAPE STRIPE ( 12000 5000 )", "+ COVER Metal3 0 + SHAPE STRIPE ( 12000 5000 )"))
+        split, whole = check_route.parse_def(text), check_route.parse_def(TINY_DEF)
+        self.assertEqual([path["layer"] for path in split["nets"]["a_m"]["paths"]], ["Metal2", "Metal1"])
+        self.assertEqual([path["layer"] for path in split["specialnets"]["VDD"]["paths"]], ["Metal4", "Metal3", "Metal3"])
+        for section in ("nets", "specialnets"):
+            self.assertEqual(split[section], whole[section])
+        self.assertEqual(tiny(text), tiny())
+
+    def test_wiring_that_fails_in_a_later_clause_is_a_named_error(self):
+        # a_m's first clause and the first path of its second are read before the via with no point
+        text = rewritten(TINY_DEF, ("NEW Metal1 ( 12200 11000 ) Via1_VV ;",
+                                    "+ FIXED Metal1 ( 12200 11000 ) NEW Metal2 Via1_VV ;"))
+        with self.assertRaises(check_route.RouteCheckError) as caught:
+            check_route.parse_def(text)
+        self.assertEqual(str(caught.exception), "NETS: a_m: via 'Via1_VV' with no routing point before it")
+
     def test_routing_inside_the_outline_is_measured(self):
         _, summary = tiny()
         self.assertEqual(summary["signal_routing_inside_macro_outline"], {
@@ -382,7 +404,7 @@ class TinyBlock(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "bad.def"
             path.write_text(DEF.read_text().replace("END NETS", "- dangling ( u_sram D[5] )\nEND NETS", 1))
-            result = run_check("--def", str(path), "--report", "", "--record", "", "--drc", "")
+            result = run_check("--def", str(path))
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertEqual(result.stdout, "FAIL: NETS: the last entry is not closed by ';'\n")
         self.assertEqual(result.stderr, "")
@@ -449,7 +471,7 @@ class LefReader(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "bad.lef"
             path.write_text(rewritten(LEF.read_text(), ("END sram_256x32\n", "")))
-            result = run_check("--lef", str(path), "--record", "")
+            result = run_check("--lef", str(path))
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertEqual(result.stdout, "FAIL: LEF: unclosed block at the end of the file\n")
         self.assertEqual(result.stderr, "")
@@ -493,12 +515,10 @@ class CommittedRoute(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def check_copy(self, text: str) -> subprocess.CompletedProcess:
-        """The CLI on a changed copy of the DEF alone (the reports and the
-        record describe the committed DEF, so they are left out)."""
-        path = self.dir / "copy.def"
-        path.write_text(text)
-        return run_check("--def", str(path), "--report", "", "--record", "", "--drc", "")
+    def check_def(self, text: str) -> tuple[list[str], dict]:
+        """Check pin access independently of the hashes and placement in the reports."""
+        design = check_route.parse_def(text)
+        return check_route.check(design, self.macro, instance="u_sram", signal_pins=SIGNALS)
 
     def summary(self) -> dict:
         errors, summary = check_route.check(self.design, self.macro, instance="u_sram", signal_pins=SIGNALS)
@@ -515,6 +535,14 @@ class CommittedRoute(unittest.TestCase):
                       "and lands the grid on 2 supply straps", result.stdout)
         self.assertNotIn("FAIL", result.stdout)
 
+    def test_empty_paths_cannot_disable_checks(self):
+        for option in ("--report", "--drc", "--record"):
+            with self.subTest(option=option):
+                result = run_check(option, "")
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn(f"{option}: expected a non-empty path", result.stderr)
+                self.assertEqual(result.stdout, "")
+
     def test_every_signal_pin_and_both_straps(self):
         summary = self.summary()
         self.assertEqual(len(SIGNALS), 107)
@@ -529,6 +557,7 @@ class CommittedRoute(unittest.TestCase):
         summary = json.loads(result.stdout)
         self.assertEqual(summary["errors"], [])
         self.assertEqual(summary["signal_pins_on_a_routed_net"], 107)
+        self.assertEqual(summary["report"]["status"], "ok")
         self.assertEqual(summary["report"]["timing_status"], "constrained")
         self.assertEqual(summary["report"]["route_drc_violation_count"], 0)
         self.assertEqual(summary["report"]["unrouted_net_count"], 0)
@@ -540,21 +569,17 @@ class CommittedRoute(unittest.TestCase):
                       result.stdout)
 
     def test_a_lef_whose_statements_are_wrapped_passes(self):
-        # the committed abstract with SIZE and one PORT RECT broken across two lines:
-        # the record is left out only because its hash binds the original bytes
-        path = self.dir / "wrapped.lef"
-        path.write_text(rewritten(
+        # Wrapping SIZE and one PORT RECT changes the hash but preserves the geometry.
+        wrapped = rewritten(
             LEF.read_text(),
             ("  SIZE 676.5300 BY 611.6250 ;", "  SIZE 676.5300\n    BY 611.6250 ;"),
             ("        RECT 307.3400 0.0000 307.6900 16.3000 ;\n",
-             "        RECT 307.3400 0.0000\n          307.6900 16.3000 ;\n")))
-        self.assertEqual(check_route.read_lef_pins(path.read_text()), self.macro)
-        for lef in (LEF, path):
-            result = run_check("--lef", str(lef), "--record", "")
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn("PASS: views/route/sram_256x32_wrap.def routes all 107 signal pins", result.stdout)
-        self.assertEqual(run_check("--lef", str(path), "--record", "", "--json").stdout,
-                         run_check("--lef", str(LEF), "--record", "", "--json").stdout)
+             "        RECT 307.3400 0.0000\n          307.6900 16.3000 ;\n"))
+        macro = check_route.read_lef_pins(wrapped)
+        self.assertEqual(macro, self.macro)
+        errors, summary = check_route.check(self.design, macro, instance="u_sram", signal_pins=SIGNALS)
+        self.assertEqual(errors, [])
+        self.assertEqual(summary, self.summary())
 
     def test_pin_coordinates_are_decimals_of_the_written_text(self):
         # Q[14]'s left edge is one of five committed pin coordinates that leave the
@@ -571,27 +596,33 @@ class CommittedRoute(unittest.TestCase):
     def test_a_pin_whose_net_is_removed_fails(self):
         entry = net_entry(self.def_text, "( u_sram D[5] )")
         text = self.def_text[:entry.start()] + self.def_text[entry.end():]
-        result = self.check_copy(text)
-        self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("FAIL: D[5]: on 0 nets of the DEF (none), expected exactly one", result.stdout)
+        errors, summary = self.check_def(text)
+        self.assertEqual(errors, ["D[5]: on 0 nets of the DEF (none), expected exactly one"])
+        self.assertEqual(summary["signal_pins_on_a_routed_net"], 106)
+
+        # The command must report both the missing pin and the changed DEF hash.
+        path = self.dir / "copy.def"
+        path.write_text(text)
+        result = run_check("--def", str(path))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(f"FAIL: {errors[0]}", result.stdout)
+        self.assertIn(f"FAIL: record: {check_route.DEF} being graded from {path} is sha256", result.stdout)
         self.assertIn("106 of 107 signal pins on a routed net that reaches the pin", result.stdout)
         self.assertNotIn("PASS", result.stdout)
-        self.assertEqual(result.stdout.count("FAIL"), 1, result.stdout)
+        self.assertEqual(result.stdout.count("FAIL"), 2, result.stdout)
 
     def test_a_pin_whose_net_lost_its_wiring_fails(self):
         entry = net_entry(self.def_text, "( u_sram Q[3] )")
         unrouted = entry.group(0)[:entry.group(0).index("\n")] + " ;\n"
-        result = self.check_copy(self.def_text[:entry.start()] + unrouted + self.def_text[entry.end():])
-        self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("FAIL: Q[3]: net q_m[3] has no routed wiring", result.stdout)
-        self.assertEqual(result.stdout.count("FAIL"), 1, result.stdout)
+        errors, _ = self.check_def(self.def_text[:entry.start()] + unrouted + self.def_text[entry.end():])
+        self.assertEqual(errors, ["Q[3]: net q_m[3] has no routed wiring"])
 
     def test_the_clock_pin_is_found_on_whatever_net_cts_left_it(self):
         # CTS renames the net: the check goes by the terminal, not by a name
         entry = net_entry(self.def_text, "( u_sram CLK )")
         self.assertNotIn("- clk_i ", entry.group(0))
-        result = self.check_copy(self.def_text[:entry.start()] + self.def_text[entry.end():])
-        self.assertIn("FAIL: CLK: on 0 nets of the DEF (none), expected exactly one", result.stdout)
+        errors, _ = self.check_def(self.def_text[:entry.start()] + self.def_text[entry.end():])
+        self.assertEqual(errors, ["CLK: on 0 nets of the DEF (none), expected exactly one"])
 
     def test_routing_does_not_reach_a_macro_moved_one_row(self):
         # every route ends within 1.68 um of the macro's bottom edge (the
@@ -599,14 +630,13 @@ class CommittedRoute(unittest.TestCase):
         self.assertLess(self.summary()["signal_routing_inside_macro_outline"]["extent_in_macro_frame_um"][3], 5.04)
         placed = "- u_sram sram_256x32 + FIXED ( 131040 221760 ) N ;"
         self.assertIn(placed, self.def_text)
-        result = self.check_copy(self.def_text.replace(placed, placed.replace("221760", "231840")))
-        self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("FAIL: D[5]: net d_m[5] is routed, but no routed point or via on Metal2 lies on the pin's "
-                      "PORT rectangle", result.stdout)
-        self.assertIn("0 of 107 signal pins on a routed net that reaches the pin", result.stdout)
+        errors, summary = self.check_def(self.def_text.replace(placed, placed.replace("221760", "231840")))
+        self.assertIn("D[5]: net d_m[5] is routed, but no routed point or via on Metal2 lies on the pin's "
+                      "PORT rectangle", errors)
+        self.assertEqual(summary["signal_pins_on_a_routed_net"], 0)
         # ... and the grid vias no longer sit on its two straps either
-        self.assertIn("supply-strap landings: {'VDD': 0, 'VSS': 0}", result.stdout)
-        self.assertEqual(result.stdout.count("FAIL"), 109, result.stdout[-400:])
+        self.assertEqual(summary["supply_strap_landings"], {"VDD": 0, "VSS": 0})
+        self.assertEqual(len(errors), 109, errors)
 
     def test_a_strap_whose_grid_vias_are_gone_fails(self):
         design = copy.deepcopy(self.design)
@@ -624,17 +654,16 @@ class CommittedRoute(unittest.TestCase):
         self.assertEqual(summary["supply_strap_landings"]["VDD"], 0)
         self.assertGreaterEqual(summary["supply_strap_landings"]["VSS"], 1)
 
-    def test_a_missing_supply_pin_fails_without_the_record(self):
+    def test_a_missing_supply_pin_fails(self):
         lef = LEF.read_text()
-        path = self.dir / "copy.lef"
         for pin in ("VDD", "VSS"):
             with self.subTest(pin=pin):
                 changed, count = re.subn(rf"^  PIN {pin}\n.*?^  END {pin}\n", "", lef, flags=re.S | re.M)
                 self.assertEqual(count, 1)
-                path.write_text(changed)
-                result = run_check("--lef", str(path), "--record", "")
-                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                self.assertIn(f"FAIL: {pin}: the LEF has no such PIN", result.stdout)
+                macro = check_route.read_lef_pins(changed)
+                errors, summary = check_route.check(self.design, macro, instance="u_sram", signal_pins=SIGNALS)
+                self.assertEqual(errors, [f"{pin}: the LEF has no such PIN"])
+                self.assertEqual(summary["supply_strap_landings"][pin], 0)
 
     def test_a_misclassified_supply_pin_fails(self):
         for pin, expected, wrong in (("VDD", "POWER", "GROUND"), ("VSS", "GROUND", "SIGNAL")):
@@ -911,19 +940,6 @@ class CommittedRoute(unittest.TestCase):
         record["inputs"]["views/route/absent.def"] = "0" * 64
         self.assertEqual(check_route.check_record(record, str(ROOT)),
                          ["record: views/route/absent.def is recorded but not in the checkout"])
-
-    def test_disabled_record_skips_snapshot_hashes(self):
-        out = io.StringIO()
-        with mock.patch.object(sys, "argv", [str(CHECK), "--record", "", "--json"]), \
-                mock.patch.object(check_route.hashlib, "sha256") as digest, redirect_stdout(out):
-            rc = check_route.main()
-        self.assertEqual(rc, 0, out.getvalue())
-        summary = json.loads(out.getvalue())
-        self.assertEqual(summary["errors"], [])
-        self.assertEqual(summary["signal_pins_on_a_routed_net"], 107)
-        self.assertEqual(summary["report"]["status"], "ok")
-        self.assertEqual(summary["drc"]["status"], "clean")
-        self.assertEqual(digest.call_count, 0)
 
     def test_the_default_run_reads_each_graded_artifact_once(self):
         opened = collections.Counter()

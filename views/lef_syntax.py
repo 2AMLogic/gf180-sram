@@ -48,11 +48,23 @@ Standard library only, so the route check stays plain Python.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import re
+from collections.abc import Callable, Iterator
 from decimal import Decimal
 from typing import TypeVar
 
 _BLOCKS = ("MACRO", "PIN", "PORT", "OBS", "END")
+# The text is split into lines a batch at a time (#2350): up to this many
+# characters, then the rest of the line they end in and that line's whole
+# ending, so a batch never ends inside a line or between the two characters
+# of a CRLF. The endings are the ones ``str.splitlines()`` splits at: the
+# lines are the same ones, and a file written with any of them is read in
+# batches. A batch runs past this size only to finish its last line.
+_BATCH_CHARS = 65536
+_LINE_BATCH = re.compile(
+    rf".{{1,{_BATCH_CHARS}}}.*?(?:\r\n|[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]|\Z)",
+    re.DOTALL,
+)
 # The antenna statements of a PIN this reader keeps, and no other.
 ANTENNA = ("ANTENNAGATEAREA", "ANTENNADIFFAREA")
 _N = TypeVar("_N", float, Decimal)
@@ -62,27 +74,45 @@ class LefError(ValueError):
     """The text is not the LEF subset ``klt lef-abstract`` emits."""
 
 
+def _lines(text: str) -> Iterator[str]:
+    """The lines of ``text.splitlines()``, in order, without the list of
+    them all: a batch of complete lines is split once the one before it is
+    used up. The macro abstract is tens of thousands of lines, and a read
+    that keeps only its pins or its ``SIZE`` held little else (#2350)."""
+    for batch in _LINE_BATCH.finditer(text):
+        yield from batch[0].splitlines()
+
+
 def _statements(text: str):
     """Split LEF text into statements, each its complete text, left for the
     reader to split into words if it reads it. A block keyword
     (``MACRO n``, ``PIN n``, ``PORT``, ``OBS``, ``END [n]``) is a statement on
     its own; any other statement runs to its ``;`` across line breaks. ``#``
-    starts a comment. A ``;`` with nothing before it is refused."""
+    starts a comment. A ``;`` with nothing before it is refused.
+
+    A statement that ends on its own line is yielded from that line, and only
+    the lines before a ``;`` on a later one are joined to it (#2458): what
+    ``klt lef-abstract`` emits is complete on one line, and each of the
+    abstract's tens of thousands of statements was buffered only to be joined
+    back alone."""
     pending: list[str] = []
-    for raw in text.splitlines():
+    for raw in _lines(text):
         line = raw.split("#", 1)[0].strip()
         if not line:
             continue
         if not pending and line.split(None, 1)[0].upper() in _BLOCKS:
             yield line
             continue
-        pending.append(line)
         if line.endswith(";"):
-            statement = " ".join(pending)[:-1]
+            if pending:
+                line = f"{' '.join(pending)} {line}"
+                pending = []
+            statement = line[:-1]
             if not statement:
                 raise LefError("empty statement: ';' terminates nothing")
             yield statement
-            pending = []
+        else:
+            pending.append(line)
     if pending:
         raise LefError(f"unterminated statement '{' '.join(pending)}'")
 

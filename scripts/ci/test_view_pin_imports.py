@@ -33,14 +33,21 @@ These tests pin the regular import, with no PDK and no klt:
   it). ``views/check_lef.py``'s own import is exercised by ``npm run
   test:lef``;
 * no file under ``views/`` loads ``design/check_macro_pins.py`` by path
-  again, and neither standalone checker imports ``layout.common``: the
-  generators keep it for its own sake, the checkers need nothing from it;
-* both standalone checkers pass when run by path from an export of the
-  tracked source -- no ``.git``, from a directory outside it, so the LEF
-  checker's default paths resolve against its own root -- with the PASS lines
-  a checkout gives. With ``CLK`` removed, each reports the missing pin and
-  the correct path, including when invoked through a symlink to the export
-  with a relative input path (needs klayout, skipped without it).
+  again, and neither standalone checker imports ``layout.common``, nor does
+  the ``views/antenna.py`` the LEF checker measures with: the generators keep
+  it for its own sake, the checkers need nothing from it;
+* both standalone checkers run by path from an export of the tracked source
+  -- no ``.git``, from a directory outside it. The GDS checker passes there
+  with the PASS line a checkout gives. The LEF checker is run on its default
+  paths with ``CLK`` removed from the export's own LEF, so it fails only if
+  those paths resolve against its own root: the checkout's LEF still has the
+  pin. With ``CLK`` removed, each reports the missing pin and the correct
+  path, including when invoked through a symlink to the export with a
+  relative input path (needs klayout, skipped without it). A missing pin
+  fails before the antenna measurement, so the export never runs it (issue
+  #2428): the LEF checker's full pass is ``npm run test:lef`` on the
+  checkout, and the import check above is what keeps ``layout.common`` out
+  of the measurement.
 
 The LEF reader has the same shape (issue #875). ``views/lef_syntax.py`` is
 the one reader of the delivered LEF -- ``views/check_lef.py`` and
@@ -197,15 +204,17 @@ class NoPathLoadOfThePinChecker(unittest.TestCase):
         by_name = re.compile(
             r"^\s*(?:from\s+layout\.common\b|import\s+layout\.common\b)", re.MULTILINE
         )
+        # views/antenna.py is the LEF checker's: the export run below fails on
+        # a missing pin before measure(), so an import inside it shows only here.
         offenders = sorted(
             rel
-            for rel in ("layout/macro/check_pins.py", "views/check_lef.py")
+            for rel in ("layout/macro/check_pins.py", "views/antenna.py", "views/check_lef.py")
             if by_name.search((ROOT / rel).read_text(encoding="utf-8"))
         )
         self.assertEqual(
             offenders, [],
-            "a standalone pin checker derives ROOT from its own location; layout.common's "
-            ".git assertion fails a source export",
+            "a standalone pin checker derives ROOT from its own location, and the antenna "
+            "measurement needs none; layout.common's .git assertion fails a source export",
         )
 
 
@@ -292,12 +301,6 @@ class StandaloneCheckersNeedNoGit(unittest.TestCase):
             "on the top edge; no missing, extra or duplicate label\n",
         )
 
-    def test_lef_checker_passes_on_its_default_paths(self):
-        rc, out, err = self.run_checker("views/check_lef.py")
-        self.assertEqual(rc, 0, err)
-        self.assertTrue(out.startswith("PASS: MACRO sram_256x32, SIZE "), out)
-        self.assertIn("109 pins, exactly the #198 list", out)
-
     def test_gds_checker_reports_a_missing_label_by_its_export_relative_path(self):
         gone = self.export / "no-clk.gds"
         ly = kdb.Layout()
@@ -323,23 +326,24 @@ class StandaloneCheckersNeedNoGit(unittest.TestCase):
                 )
 
     def test_lef_checker_reports_a_missing_pin_by_its_export_relative_path(self):
-        lines = (self.export / "views/sram_256x32.lef").read_text(
-            encoding="utf-8"
-        ).splitlines(keepends=True)
+        rel = "views/sram_256x32.lef"
+        lef = self.export / rel
+        text = lef.read_text(encoding="utf-8")
+        lines = text.splitlines(keepends=True)
         start = [i for i, line in enumerate(lines) if line.strip() == "PIN CLK"]
         end = [i for i, line in enumerate(lines) if line.strip() == "END CLK"]
         self.assertEqual((len(start), len(end)), (1, 1))
-        gone = self.export / "no-clk.lef"
-        gone.write_text("".join(lines[: start[0]] + lines[end[0] + 1 :]), encoding="utf-8")
-        for through_symlink, path in ((False, str(gone)), (True, gone.name)):
+        # Over the export's own LEF, so the default path is the one read: the
+        # checkout's copy still has CLK and would pass. Put back for the class.
+        self.addCleanup(lef.write_text, text, encoding="utf-8")
+        lef.write_text("".join(lines[: start[0]] + lines[end[0] + 1 :]), encoding="utf-8")
+        for through_symlink, args in ((False, ()), (True, ("--lef", rel))):
             with self.subTest(through_symlink=through_symlink):
                 rc, out, err = self.run_checker(
-                    "views/check_lef.py", "--lef", path, through_symlink=through_symlink
+                    "views/check_lef.py", *args, through_symlink=through_symlink
                 )
                 self.assertEqual(rc, 1, err)
-                self.assertRegex(
-                    out, rf"(?m)^FAIL: \d+ problem\(s\) in {re.escape(gone.name)}$"
-                )
+                self.assertRegex(out, rf"(?m)^FAIL: \d+ problem\(s\) in {re.escape(rel)}$")
                 self.assertIn("  missing pins: ['CLK']", out.splitlines())
 
 

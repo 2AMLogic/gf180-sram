@@ -56,7 +56,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 import deck_adapter as da  # noqa: E402
 import mint_corner_records as mcr  # noqa: E402
 import threshold_campaign as tc  # noqa: E402
-from corner_matrix import VDDS, corner_id, corner_ids  # noqa: E402
+from corner_matrix import VDDS, corner_axes, corner_id, corner_ids  # noqa: E402
 from render_signoff_table import measured_values, parse_record_text  # noqa: E402
 from repo_root import find_repo_root  # noqa: E402
 
@@ -518,18 +518,13 @@ def build_request(variant, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corn
 # --------------------------------------------------------------------------
 
 
-CORNER_ID_RE = re.compile(r"^(ff|tt|ss)_(-?\d+)c_([0-9.]+)v$")
-
-
 def expected_corner_inc(cid: str) -> str:
     """The launcher's `corner.inc` for one ratified corner, `$PDK_ROOT`-relative
     (what `deck_adapter.build_request` stages when `--pdk-dir` is not given)."""
-    m = CORNER_ID_RE.match(cid)
-    if not m:
+    axes = corner_axes().get(cid)
+    if axes is None:
         raise ValueError(f"not a corner id: {cid!r}")
-    return da.compose_corner_inc(
-        m.group(1), m.group(2), m.group(3), f"$PDK_ROOT/{da.DESIGN_INC_REL}", f"$PDK_ROOT/{da.MODEL_REL}"
-    )
+    return da.compose_corner_inc(*axes, f"$PDK_ROOT/{da.DESIGN_INC_REL}", f"$PDK_ROOT/{da.MODEL_REL}")
 
 
 def reduce_variant(variant: str, request: dict, report: dict, outdir) -> dict:
@@ -652,11 +647,10 @@ def reduce_collection(parts: dict[str, dict], *, repo_root=REPO_ROOT, cids=None)
     reduced = {v: reduce_variant(v, parts[v]["request"], parts[v]["report"], parts[v]["outdir"])
                for v in VARIANTS}
     cids = list(corner_ids() if cids is None else cids)
-    widths = operating_widths(repo_root)
     ideal_record = parse_ideal_record(repo_root)
     corners = []
     for cid in cids:
-        row = {"corner_id": cid, "operating_pulse": widths[cid]}
+        row = {"corner_id": cid}
         for v in VARIANTS:
             uid = unit_id(v, cid) if v != "ideal" else cid
             row[v] = reduced[v]["units"].get(uid, {"status": "open", "values": {}, "errors": ["no unit"], "pulse": None})
@@ -682,12 +676,7 @@ def reduce_collection(parts: dict[str, dict], *, repo_root=REPO_ROOT, cids=None)
     ideal_delta = [abs(c["ideal"]["values"][WTV_KEY] - c["ideal_committed_wtv"]) for c in corners
                    if c["ideal"]["status"] == "recorded" and c["ideal_committed_wtv"] is not None]
     return {
-        "campaign": CAMPAIGN,
         "record_source": MACRO_SMOKE_RECORD,
-        "ideal_record": IDEAL_RECORD,
-        "rscale": RSCALE,
-        "r_ohm_sq": {"nominal": R_NOM / 1000, "high_end": R_HIGH / 1000},
-        "floor_pulse_ns": FLOOR_NS,
         "variants": {v: {k: val for k, val in reduced[v].items() if k != "units"} for v in VARIANTS},
         "corners": corners,
         "verdict": verdict,

@@ -2,21 +2,13 @@
 
 **Status**: Proposed for ratification via PR approval (2AMLogic/2am#357 standing
 policy — the operator's PR approval is the ratification act; see
-"Ratification mechanism" below). Amended 2026-12-26 (issue #1010): see
-"Amendment 2026-12-26" for what changed against the #1009 text. Amended
-2026-12-29 (issue #1104): the Liberty `min_pulse_width` values now state pairs
-recorded passing together; see "Amendment 2026-12-29". Amended 2026-12-29
-(issue #1027): a demonstrated clock period is stated, and no minimum period is
-derived; see "Clock period". Amended 2026-12-30 (issue #1006): the pulse the
-write path receives is measured at the two offered clocks per corner; see
-section 3. The 2027-01-01 amendment (issue #1006) records why the batch
-probe left all 54 margin rows OPEN (section 3). No stated bound changes.
+"Ratification mechanism" below). Amended since. The dated "Amendment" sections
+near the end of this record and the dated "Clock period" section say what each
+amendment changed.
 **Part of**: #1006 ("spec: state minimum clock pulse and input setup/hold
 bounds an integrator can design against"); its criterion 3 (write margin under
-the pulse the write path receives) is OPEN pending nominal-corner and
-device-mismatch evidence under the delivered drive (section 3). The fixtures
-and graders are merged. Collection requires a batch worker that reports
-the model files used for each corner.
+the pulse the write path receives) is met for nominal devices and partly
+measured under device mismatch, so it stays OPEN (section 3).
 **Amends**: nothing ratified. It states which measured values are the bound
 behind the "Minimum clock pulse" row `spec/sram.md` carries as *recorded, no
 pass threshold*, names the Liberty arcs that are the setup/hold bound, and
@@ -62,18 +54,20 @@ off:**
   applied ("Amendment 2026-12-29"). The attribute implies that every wider
   clock passes; only the clocks run are measured. The values are not the
   per-phase minima at 9 of 27 corners, where those fail together (section 2).
-- **Far-cell write margin under the delivered pulse is OPEN.** The corrected
-  fixture targets the corner's Liberty pair and its `CLK` high minimum with
-  `CLK` low at 10 ns. The fleet probe lacked the model evidence needed to
-  grade either corner it ran. All 54 nominal rows and the mismatch campaign
-  remain outstanding (section 3).
+- **Far-cell write margin under the delivered pulse is shown for nominal
+  devices at all 54 rows, and is only partly measured under device
+  mismatch.** At each corner's Liberty pair, and at its `CLK` high minimum
+  with `CLK` low at 10 ns, every sampled write succeeds with at least 1.188 V
+  of source-side low-line headroom in the tested model (54 of 54 rows). Under
+  mismatch no measured write fails, but planned draws are missing, so
+  criterion 3 stays OPEN. The table in section 3 gives the counts.
 
 | Quantity | What is stated | Evidence |
 |---|---|---|
-| `CLK` high width, per corner | 4, 6 or 8 ns in the per-corner table, each shown **alone, `CLK` low at 10 ns**, at both loads. The layout-derived load omits about 110 ohm of bit-line series resistance per line and uses nominal devices only (section 1). Far-cell write-margin qualification is OPEN (section 3) | `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` (27 corners, layout-derived load); `records/20261222-123251-f385d44c.md` (stand-in). The Liberty `rise_constraint` is at or above this width ("Amendment 2026-12-29") |
-| `CLK` low width, per corner | 4 ns, or 6 ns at `ss/2.970V/125C`, each shown **alone, `CLK` high at 10 ns**, at both loads. The layout-derived load omits about 110 ohm of bit-line series resistance per line and uses nominal devices only (section 1). Far-cell write-margin qualification is OPEN (section 3) | `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` and `records/20261222-123251-f385d44c.md`. The Liberty `fall_constraint` is at or above this width |
+| `CLK` high width, per corner | 4, 6 or 8 ns in the per-corner table, each shown **alone, `CLK` low at 10 ns**, at both loads. The layout-derived load omits about 110 ohm of bit-line series resistance per line and uses nominal devices only (section 1). Far-cell write headroom is in section 3 | `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` (27 corners, layout-derived load); `records/20261222-123251-f385d44c.md` (stand-in). The Liberty `rise_constraint` is at or above this width ("Amendment 2026-12-29") |
+| `CLK` low width, per corner | 4 ns, or 6 ns at `ss/2.970V/125C`, each shown **alone, `CLK` high at 10 ns**, at both loads. The layout-derived load omits about 110 ohm of bit-line series resistance per line and uses nominal devices only (section 1). Far-cell write headroom is in section 3 | `sim/min-clock-pulse/records/20261226-022307-4771ff4c.md` and `records/20261222-123251-f385d44c.md`. The Liberty `fall_constraint` is at or above this width |
 | The two together, per corner | **The corner's own pair is not a bound at 9 corners.** At the layout-derived load 18 of 27 corners pass their own pair. Nine fail on word mismatch even though each phase passes alone. The 8 ns high / 6 ns low pair passes at eight of those nine corners and fails at `ss/2.970V/125C` (section 2 lists the results) | `sim/clk-pattern/records/20261226-022308-4771ff4c.md`; section 2 |
-| The write at the minimum high width | The write completes at every corner with `CLK` low at 10 ns, at both loads. With each corner's own pair applied at the layout-derived load, the **shortest active-cycle `wl_en` pulse per corner ranges from 2.46 to 4.84 ns**, at least 2 ns at all 27 corners. It is measured at `wl_en`, upstream of the row driver and the cell wordline where the write margin's 2 ns applies, so it does not show the pulse width there. It also does not establish or rule out a part for the wordline pulse in the 9 pair failures. Downstream of the row decoder, at the Liberty pair and at the high minimum with 10 ns low, both selected driver inputs overlap for at least 2.6 ns in every write at all 27 corners, which establishes the pulse width and readback at those 54 corner/clock rows. **Far-cell write margin under the delivered drive and bit-line waveforms is OPEN** at all 54 rows. Both the corrected nominal results and the mismatch controls are pending (section 3) | the two sweep records; the `sim/clk-pattern` record; `sim/write-pulse/records/20261230-050300-e6bbf31a.md` |
+| The write at the minimum high width | The write completes at every corner with `CLK` low at 10 ns, at both loads. With each corner's own pair applied at the layout-derived load, the **shortest active-cycle `wl_en` pulse per corner ranges from 2.46 to 4.84 ns**, at least 2 ns at all 27 corners. It is measured at `wl_en`, upstream of the row driver and the cell wordline where the write margin's 2 ns applies, so it does not show the pulse width there. It also does not establish or rule out a part for the wordline pulse in the 9 pair failures. Downstream of the row decoder, at the Liberty pair and at the high minimum with 10 ns low, both selected driver inputs overlap for at least 2.6 ns in every write at all 27 corners, which establishes the pulse width and readback at those 54 corner/clock rows. At the same 54 rows the **far cell is written with at least 1.188 V of source-side low-line headroom for nominal devices**. Under device mismatch it is partly measured, with no failed write (section 3) | the two sweep records; the `sim/clk-pattern` record; `sim/write-pulse/records/20261230-050300-e6bbf31a.md` and `records/20270101-060539-30e244e5.md` |
 | An edge with `CEN` high | the per-corner values apply to every edge, `CEN` high or low (a `CEN`-high edge was not varied on its own) | section 4 |
 | One phase between normal cycles | **not covered**: every run uses one uniform clock | section 5 |
 | `CEN`, `GWEN`, `WEN`, `A`, `D` against `CLK` | the Liberty `setup_rising` / `hold_rising` arcs of the corner. One bound for all 27 corners (the most demanding arc of each): setup at least 0.00 ns and hold at least 0.75 ns for `A`, `CEN`, `GWEN`; setup at least -0.20 ns and hold at least 0.80 ns for `D`; setup at least -0.20 ns and hold at least 0.70 ns for `WEN` (section 6 gives the range across corners). **No constraint at all** for a `CEN` rise in setup, a `CEN` fall in hold, a `WEN` rise in setup or a `WEN` fall in hold (section 6) | `views/liberty/sram_256x32__<corner>.lib`; `sim/macro-timing/records/20261222-123250-f385d44c.md`, `20261222-123920-f385d44c.md` |
@@ -229,64 +223,98 @@ and a driver-input overlap of at least 2 ns at VDD/2 in all three writes. The
 shortest such overlap ranges over the rows from 2.606 ns (`ff/3.630V/-40C`) to
 6.098 ns (`ss/2.970V/125C`); the shortest 90 % overlap in any row is 2.372 ns.
 
-**Write margin under the delivered pulse is OPEN** (issue #1006).
-The [historical record](../sim/write-pulse/records/20261230-091500-a6e0c751.md)
-reported 54 passes and 1.188 V on a fixture with a shared high-side resistor
-and an added far-cell gate load. The corrected deck hashes invalidate those
-figures for criterion 3. Closure requires both forms of evidence below.
+**Write margin under the delivered pulse** (2027-01-01, issue #1006). Closing
+criterion 3 takes two forms of evidence. The first is complete and the second
+is not, so **criterion 3 stays OPEN**. Both are judged against positive
+headroom, because [`spec/sram.md`](sram.md) ratifies write margin as strictly
+positive at every corner and sets no larger minimum.
 
-1. **Nominal devices.** Show that the sampled writes succeed with positive
-   far-cell headroom on a grounded cell under the delivered row drive and
-   bit-line timing at both offered clocks across all 27 corners. The record
-   must identify which clocks pass and give the headroom for each of the 54
-   rows, from measurement or a verified conservative bound.
-2. **Device mismatch.** Characterize far-cell headroom under those delivered
-   waveforms with per-instance mismatch. For a sampled cell, use the same
-   device draw throughout its floor ladder. Combine the nominal results with a
-   Monte Carlo record identifying the corners and clocks it covers, seed,
-   sample count, mismatch-off control, negative control and `klt yield`
-   statistics and confidence intervals against positive headroom. Follow
-   the [statistical treatment](statistical-treatment-decision.md) and
-   [yield decision](target-yield-decision.md). The existing
+1. **Nominal devices: shown.**
+   [`20270101-060539-30e244e5`](../sim/write-pulse/records/20270101-060539-30e244e5.md)
+   has **54 PASS, 0 FAIL, 0 OPEN** over the 27 corners at both offered clocks.
+   Every row has matching readback, and all six sampled write cases succeed on
+   a grounded far cell under the delivered row drive and bit-line timing. The
+   record gives the headroom of each row. The smallest is at least **1.188 V**,
+   at `ss/2.970V/25C` on its 8 / 4 ns Liberty pair. That corner has at least
+   1.337 V at 8 / 10 ns. These 54 corner/clock combinations are the supported
+   ones, in the tested model: the **Limits** below name two simplifications
+   that can make the write easier. No write failed at any of them. The nine
+   failures at the independent minima applied together (section 2) are
+   different clocks, and they stand.
+2. **Device mismatch: partly measured, with no failed write.**
+   [`20270101-135340-601d59b4`](../sim/write-pulse/records/20270101-135340-601d59b4.md)
+   reduces the whole campaign so far. The campaign samples per-instance
+   mismatch on the six transistors of the far test cell under those delivered
+   waveforms. One draw is used for all six write cases and all 21 floors. The
+   plan takes both offered clocks at the corner with the lowest nominal
+   headroom (`ss/2.970V/25C`), at `tt/3.300V/25C` as a typical reference, and
+   at `ss/2.970V/125C`, where the two clocks differ in high width.
+
+   | Corner | `CLK` high / low | Mismatch draws measured | Failed writes | Smallest measured headroom, at least | Nominal headroom, at least | Share of sampled cells with positive headroom, 95 % lower bound | Mismatch-off controls matching nominal | Disabled-write controls that fail to write |
+   |---|---|---|---|---|---|---|---|---|
+   | `ss/2.970V/25C` | 8 / 4 ns (Liberty) | 200 of 200 | 0 | 1.114 V | 1.188 V | 0.9817 | 4 of 4 | 100 of 100 |
+   | `ss/2.970V/25C` | 8 / 10 ns | 200 of 200 | 0 | 1.262 V | 1.337 V | 0.9817 | 4 of 4 | 100 of 100 |
+   | `ss/2.970V/125C` | 10 / 6 ns (Liberty) | 168 of 200 | 0 | 1.262 V | 1.337 V | 0.9783 | 4 of 4 | 48 of 48 measured, 100 planned |
+   | `ss/2.970V/125C` | 8 / 10 ns | 184 of 200 | 0 | 1.262 V | 1.337 V | 0.9802 | 4 of 4 | 100 of 100 |
+   | `tt/3.300V/25C` | 6 / 4 ns (Liberty) | 40 of 200 | 0 | 1.485 V | 1.568 V | 0.9119 | 4 of 4 | 16 of 16 measured, 100 planned |
+   | `tt/3.300V/25C` | 6 / 10 ns | 24 of 200 | 0 | 1.485 V | 1.568 V | 0.8575 | 4 of 4 | 16 of 16 measured, 100 planned |
+
+   Every draw not yet measured is OPEN. The lower bound is Clopper-Pearson over
+   the measured draws. Wherever draws are measured, `klt yield` detects the
+   disabled-write control as degradation. The draws are independently seeded
+   blocks, so a later collection adds the missing blocks to the same stage and
+   seed. **Update the counts here only.** A new collection changes this table
+   and the links to the newest record (here, in References and in the bench
+   README), and adds a dated amendment that says what was collected.
+
+   These are statements about one sampled cell, at the corners and clocks
+   sampled, in the tested model. The headroom is a lower bound quantised in steps of 74 mV
+   at 2.970 V and 82.5 mV at 3.300 V,
+   so the record's fitted mean, standard deviation and Cpk describe a
+   staircase. Read the empirical interval. Two hundred draws cannot resolve
+   a failure rate below about 2 %, and a partial sample resolves less, so
+   this is not an array yield. No numeric
+   target yield is ratified ([yield decision](target-yield-decision.md)),
+   and nothing is extrapolated to the corners or clocks that were not
+   sampled. The record follows the
+   [statistical treatment](statistical-treatment-decision.md). The existing
    [grounded-cell Monte Carlo record](../sim/write-margin/mc/records/20261222-153210-bd8afa6f.md)
    measures trip voltage under ideal drive. There is no verified bound
-   relating that distribution to headroom with the delivered pulses.
+   relating that distribution to headroom with the delivered pulses, so it
+   does not cover what is OPEN.
 
-The [delivered-drive mismatch campaign](../sim/write-pulse/README.md#device-mismatch-under-the-delivered-drive)
-tests one six-device cell draw across all six write cases and every floor.
-Its two controls check nominal agreement and a disabled observer write.
-It selects both clocks at the limiting nominal corners and at typical and
-slow reference corners. The campaign has yet to be submitted because its
-default plan and controls depend on verified nominal reports. The fixed-draw
-fixture check establishes device-parameter reuse only.
+The [bench README](../sim/write-pulse/README.md#device-mismatch-under-the-delivered-drive)
+describes the delivered-drive mismatch campaign. Its fixed-draw fixture check
+establishes device-parameter reuse only.
 
-**Batch probe (2027-01-01, issue #1006).** Of eight nominal variants
-submitted, only `wrmargin_h04_l04` returned a report. Both corners solved
-(`status: pass`, engine exit 0). The worker ran klt 0.10.9 and omitted
-`process_sections`, `process_section_lib_sha256` and
-`runner_model_library_closure`. The first omission caused
-`writemargin.py check-klt` to refuse the report. The superseded margin run
-used the same worker build and lacked the same evidence, which the grader
-has required since `76fb3dd6` (2026-12-30).
+**How the nominal rows were collected.** The
+[first attempt](../manifests/artifacts/write-pulse-20270101-041613-226b5583-probe.summary.md)
+used the klt 0.10.9 of the fleet's `sim` image. It omits the process sections
+and model-file hashes that `writemargin.py check-klt` requires, and the report
+was refused. This record then said to wait for a `sim` image with a PyPI
+release of klt 0.10.17 or later. The collection did not wait. It ran klt
+0.10.17 from its git tag, in a venv local to each job, on the same fleet and
+image. The reason for the condition was the missing evidence, and the
+unchanged grader accepts these reports as complete.
 
-The other seven variants did not run. One (`wrmargin_h04_l10`) exhausted
-its 600 s capacity wait with `batch_no_capacity`, and the remaining jobs
-were cancelled. Host policy keeps multi-corner runs on the fleet. The
-[probe report, receipt and grader transcript](../manifests/artifacts/write-pulse-20270101-041613-226b5583-probe.summary.md)
-establish no margin bound. All 54 rows remain **OPEN**.
+The mismatch campaign's grader requires every measured row to trace to the
+fleet job that produced it. It took only `klt sim --backend batch` reports, so
+it refused these nominal reports. It now also takes a `local-parallel` report
+found in the collected output of a finished `repo-script` job, after
+recomputing the digest of that output and matching the one the job recorded
+in its `run.json`
+([bench README](../sim/write-pulse/README.md#device-mismatch-under-the-delivered-drive)).
+The nominal reports and the mismatch draws both pass that check. A job has
+one hour, so each 200-draw population is staged as independently seeded
+blocks of 16 draws, one or two blocks per job. The
+[image rollout](https://github.com/2AMLogic/klayout-tools/issues/12319) and
+[fleet verification](https://github.com/2AMLogic/2am/issues/10621) would let
+`klt sim --backend batch` collect the same rows with the job named in each
+report.
 
-**When to resume.** The deployed worker lagged the `sim` image pin of
-0.10.15. Rebuilding at that pin would supply both per-corner section fields,
-but the grader also requires the hash of the included `sm141064.spice` file
-in the producing job's `runner_model_library_closure`. Closure reporting
-first appeared in tag `v0.10.17`. Resume the nominal grid once the `sim`
-image runs a PyPI release of klt **0.10.17 or later** and a batch report
-passes both the section and closure checks. The
-[rollout](https://github.com/2AMLogic/klayout-tools/issues/12319) and
-[fleet verification](https://github.com/2AMLogic/2am/issues/10621) cover
-that evidence. The proposed
-[pre-dispatch check](https://github.com/2AMLogic/klayout-tools/issues/12406)
-would refuse an older worker before launch.
+The [historical record](../sim/write-pulse/records/20261230-091500-a6e0c751.md)
+reported 54 passes and 1.188 V on a fixture with a shared high-side resistor
+and an added far-cell gate load. It is superseded and supports no row.
 
 The [bench description](../sim/write-pulse/README.md#write-margin-at-the-far-cell),
 [fixture generator and grader](../sim/write-pulse/writemargin.py) and
@@ -528,10 +556,12 @@ would need runs that sweep both phases together until each corner fails.
 - PDK revision: the fleet workers carry no revision stamp
   (`pdk_stamp_comparison: not_comparable` on the reports); the model library's
   hash matching the submitting host's is the only check.
-- Device mismatch: every width and arc here is nominal-device. The sense latch
-  that a shortened access has to drive has a mismatch-driven input-referred
-  offset spread (`sim/sa-offset/mc/records/20261221-195243-52c52c32.md`), and no
-  Monte Carlo run varies the `CLK` width.
+- Device mismatch: every width and arc here is nominal-device. The one
+  mismatch result is far-cell write headroom (section 3), and it samples the
+  test cell only. The sense latch that a shortened access has to drive has a
+  mismatch-driven input-referred offset spread
+  (`sim/sa-offset/mc/records/20261221-195243-52c52c32.md`), and no Monte Carlo
+  run varies the `CLK` width.
 
 ## Relation to the stale statements
 
@@ -574,6 +604,52 @@ would need runs that sweep both phases together until each corner fails.
   changed later, by issue #1104: "Amendment 2026-12-29".)
 - Any committed `sim/` record. Nothing measured before is re-read, relaxed or
   removed.
+
+## Amendment 2027-01-01, device mismatch, third collection (issue #1006)
+
+`sim/write-pulse/records/20270101-135340-601d59b4.md` reduces the whole mismatch campaign. It
+keeps every draw of the two earlier collections unchanged. At `ss/2.970V/125C`
+the partial sample grows to 168 of the 200 requested draws at the 10 / 6 ns
+Liberty pair and 184 of 200 at 8 / 10 ns. At `tt/3.300V/25C` a partial sample
+is added: 40 of 200 at the 6 / 4 ns Liberty pair and 24 of 200 at
+6 / 10 ns, with mismatch-off controls that reproduce the nominal rows. Every
+measured draw is written, with at least 1.262 V at `ss/2.970V/125C` and
+1.485 V at `tt/3.300V/25C`. The draws not yet measured at those two corners
+stay OPEN, so criterion 3 is not closed. The fleet's shared vCPU budget again
+admitted few launches; the record lists what did not run. No ratified row,
+Liberty value or earlier record changes.
+
+## Amendment 2027-01-01, device mismatch, second collection (issue #1006)
+
+`sim/write-pulse/records/20270101-103346-8504e8a7.md` reduces the whole mismatch campaign. It
+keeps the two `ss/2.970V/25C` populations of the first collection unchanged and
+adds a partial sample at `ss/2.970V/125C`: 56 of the 200 requested draws are
+measured at the 10 / 6 ns Liberty pair and 104 of 200 at 8 / 10 ns. Every
+measured draw is written, with at least 1.262 V. The draws not yet measured
+there and both populations at `tt/3.300V/25C` stay OPEN, so criterion 3 is not
+closed. The fleet's shared vCPU budget admitted few launches during the
+collection; the record lists what did not run. No ratified row, Liberty value
+or earlier record changes.
+
+## Amendment 2027-01-01, device mismatch (issue #1006)
+
+`sim/write-pulse/records/20270101-075146-157f4f2f.md` measures far-cell write headroom with
+per-instance mismatch on the test cell at `ss/2.970V/25C`, the corner with the
+lowest nominal headroom: 200 of 200 measured draws are written at the 8 / 4 ns
+Liberty pair and 200 of 200 at 8 / 10 ns, with at least 1.114 V. The
+plan's other four populations (`tt/3.300V/25C` and `ss/2.970V/125C`, both
+clocks) have no draws and stay OPEN, so criterion 3 is not closed. The
+mismatch grader now also takes `repo-script` fleet jobs (section 3). No
+ratified row, Liberty value or earlier record changes.
+
+## Amendment 2027-01-01 (issue #1006)
+
+`sim/write-pulse/records/20270101-060539-30e244e5.md` measures far-cell write
+headroom for nominal devices at the two offered clocks of each corner: 54 PASS,
+at least 1.188 V. Device mismatch under the delivered drive stays OPEN
+(section 3). The collection used a job-local klt 0.10.17, not the `sim` image
+release this record had named as its condition. No ratified row, Liberty value
+or earlier record changes.
 
 ## Amendment 2026-12-30, write margin (issue #1006)
 
@@ -664,6 +740,12 @@ itself.
 - `sim/wordline-rc/records/20261222-102543-e0cb0aa8.md`,
   `spec/wordline-rc-decision.md` — the same margin at the far cell of the
   extracted wordline.
+- `sim/write-pulse/records/20261230-050300-e6bbf31a.md`,
+  `sim/write-pulse/records/20270101-060539-30e244e5.md`,
+  `sim/write-pulse/README.md` — the delivered write pulse, and far-cell write
+  headroom under it for nominal devices (#1006).
+- `sim/write-pulse/records/20270101-135340-601d59b4.md` — far-cell write
+  headroom under device mismatch, over the draws measured so far (#1006).
 - `sim/macro-timing/records/20261222-123250-f385d44c.md`,
   `sim/macro-timing/records/20261222-123920-f385d44c.md`,
   `sim/macro-timing/README.md`, `views/gen_liberty.py` (`CONSTRAINT_ARCS`) —

@@ -27,129 +27,24 @@ cite: relative to the repository root inside the checkout, absolute for a
 scratch record outside it, so the checker follows the citations to the
 records the generator actually read (issue #940).
 
-## Why this reads the records and not the raw reports
+Every number comes from the append-only evidence records named by the
+``*_RECORD`` constants below and by ``PULSE_RECORD`` and
+``PULSE_RECORD_LAYOUT`` in ``sim/lib/record_markdown.py``. Grading raw
+``klt sim`` reports is the benches' job, not this generator's. A record
+whose shape, corner set or circuit is not the one relied on fails the run,
+and a value that was not measured is listed in the coverage report, never
+back-filled.
 
-Every number comes from the append-only evidence records: the timing record
-``sim/macro-timing/records/20261207-161405-0f6deee1.md`` (issue #559), the
-graded form of the ``klt sim`` reports, for the CLK-to-Q delays and the
-setup / hold brackets; the transition record
-``sim/macro-timing/records/20261221-161745-b8267667.md`` (issue #838) for the
-``Q`` output transition times; and the CLK pulse-width sweep
-``sim/min-clock-pulse/records/20261115-010427-185a422.md`` (issue #328) that
-the timing record reuses, and from the record of the ``arc_d_zero`` deck
-``sim/macro-timing/records/20261221-162319-8bb55827.md`` (issue #840: the
-``D`` polarities the first two collections did not exercise). Re-grading the
-raw reports is ``sim/macro-timing/timing.py``'s job, not a view generator's.
-Each record is parsed defensively: a table whose shape is not the one relied
-on, a corner that appears twice or not at all, a summary line that disagrees
-with its own table, a pulse table that is not exactly the ratified matrix
-(#585), a transition record whose circuit is not the timing record's, all fail
-the run; nothing is dropped silently. The ``arc_d_zero`` record must also
-state the DUT revision and reduced array of the timing record, so a bracket
-measured on another circuit is never written beside the others. The header
-names the bit-line load of the pulse widths (issue #1095) as the selected pulse
-record states it (:func:`pulse_load`). Only when that record is, byte for byte,
-the committed ``record_markdown.PULSE_RECORD`` (the 20 fF lumped stand-in) is
-the same sweep at the layout-derived load --
-``record_markdown.PULSE_RECORD_LAYOUT`` (issue #1010), whose ``Result`` rows
-are that record's -- cited as a cross-check: not as their source, and not as
-covering bit-line series resistance or the two minima applied together.
-
-## The CLK widths are one pair, run together (issue #1104)
-
-A timing tool reads a ``min_pulse_width`` group's two values as usable
-together, and each per-phase minimum was swept with the other phase at 10 ns.
-So the pair written is one recorded PASS with both phases applied
-(:func:`choose_pair`): the corner's two minima where ``sim/clk-pattern``'s
-record grades them PASS, else that record's 8 ns / 6 ns run where it passes,
-else a point of the sweep at the layout-derived load. A pair the record grades
-FAIL is never written. Only the clocks run are measured; that every wider
-clock passes is what the attribute implies, not what was shown.
-
-## Which corners ship
-
-A corner ships only when every deck the #200 acceptance criteria need --
-``clkq_c20`` and ``clkq_c100`` (clock-to-Q at the two measured ``Q`` loads),
-the eight ``arc_*`` setup/hold decks and, since #838, the two transition decks
-``clkq_slew_c20`` and ``clkq_slew_c100`` -- carries a *clean* PASS row for
-it: a complete sweep whose bracket has no note, a CLK-to-Q row with every arc
-timed and no glitch, a transition row with every edge paired and no ambiguous
-or missing edge. Every other ratified corner is written to the coverage
-report as omitted with the record's own text for each deck it lacks, so
-nothing is back-filled.
-
-The ``arc_d_zero`` deck is not one of those: it was measured after the views
-first shipped, and a corner does not stop shipping for lacking it. A shipped
-corner whose ``arc_d_zero`` row is a clean PASS carries that deck's two
-tables beside ``arc_d``'s; any other shipped corner carries neither, and its
-coverage entry lists both under ``unmeasured`` with the cells of its own row,
-so a reader of the coverage report sees which brackets a file lacks and why.
-The ``arc_d`` values are written from the timing record either way.
-
-## Which end of a bracket is written
-
-The record gives ``-0.40 < T_su <= -0.30 ns`` for a setup sweep and
-``+0.30 < T_h <= +0.40 ns`` for a hold sweep. The closed end is the measured
-pass bound and is the conservative choice for both: for setup the latest
-arrival that passed (a larger ``T_su`` asks more of the input), for hold the
-earliest departure that passed (a larger ``T_h`` asks more). The open end is
-the first failing grid point and claims more than was measured. Clock-to-Q
-is the last 50 % crossing delay, the slowest over every ``Q`` bit and timed
-read (the record's own advice: take the last), at each measured load. A
-``Q`` transition is the largest 10-90 % transition time, the slowest edge
-over the same 32 bits and timed reads, at each measured load: the rule the
-delay already uses (take the slowest), applied to the edge's own duration
-rather than to its arrival -- the record pairs the 10 % and 90 % crossings
-of one bit's own edge in one read, and the view takes the slowest of those
-pairs. A per-phase minimum pulse width is the smallest swept width that
-passed, which over-constrains the floor-limited corners and is marked as such
-in the coverage report; the width written is that of the corner's pair above,
-never smaller than the minimum.
-
-## Table shape: what was measured, stated
-
-One input slew (the bench's 0.1 ns linear ramp, 0 to 100 % of VDD, which is
-0.08 ns at this library's 10-90 % thresholds) and two ``Q`` loads (20 and
-100 fF per bit) were measured, so ``cell_rise`` / ``cell_fall`` /
-``rise_transition`` / ``fall_transition`` are one-row, two-column tables and
-every constraint is a scalar; the header says so. The transitions are
-measured, not extrapolated: #838 collected every ``Q`` bit's 10 % and 90 %
-crossing series on the CLK-to-Q deck's own circuit, stimulus and load, and
-``rise_transition`` / ``fall_transition`` hold the record's own numbers at
-10-90 % of VDD. Nothing else is extrapolated: no
-``max_capacitance``, and no ``min_period``: the records support no minimum
-period at any corner (issue #1027, ``spec/clock-pulse-bound-decision.md``,
-"Clock period"), and no cycle time is ratified
-(``spec/macro-interface-decision.md``).
-
-## Input pin capacitance (issue #1014)
-
-Every input pin and input bus carries ``rise_capacitance``,
-``fall_capacitance`` and ``capacitance`` (the larger of the two), read from
-the ``sim/pin-cap`` record: the simulated device load -- for a data pin with
-``CLK`` low, where the pin also drives its flop's transparent latch node; for
-``CLK`` the larger of its two input states -- plus the wire capacitance the
-record extracted from the macro layout. A bus carries its largest bit.
-
-## Which arcs, under which condition
-
-Each ``timing()`` group carries the state the deck measured it under as its
-``when``: ``A`` and ``CEN`` were measured separately in read mode (``GWEN``
-high) and write mode (``GWEN`` low), ``D`` and ``WEN`` in write mode only,
-``GWEN`` with ``CEN`` low. Only the transition a deck exercised gets a
-constraint table -- ``CEN`` setup for its fall and hold for its rise, ``WEN``
-setup for a fall and hold for a rise -- because the record lists the opposite
-polarity as not exercised; a reader then reports no check for that polarity.
-``D`` has two decks: ``arc_d`` gives setup for a rise and hold for a fall
-(the edge captures 1), ``arc_d_zero`` setup for a fall and hold for a rise
-(the edge captures 0), each table from its own deck's bracket. The records'
-"Exercised patterns" rows are pinned here, so a deck that changes what it
-exercises fails this generator instead of writing the wrong polarity.
+``views/README.md``, "The Liberty timing views", explains what is written and
+why: the records, which corners ship, which end of a bracket is used, the
+``CLK`` width pairs, the table shape, the arcs and their conditions, and the
+input pin capacitance.
 """
 
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import os
 import re
@@ -187,6 +82,7 @@ from record_markdown import (  # noqa: E402
     CAP_WIRE_SECTION,
     CLKQ_HEAD,
     EXERCISED_SECTION,
+    PULSE_MIN,
     PULSE_RECORD,
     PULSE_RECORD_LAYOUT,
     PULSE_REUSE_HEAD,
@@ -219,19 +115,15 @@ CLKQ_LOAD_PF = {
     f"clkq_c{load_ff}": f"{load_ff / 1000:.3f}" for load_ff in CLKQ_LOADS_FF
 }
 SLEW_DECKS = tuple(f"clkq_slew_c{load_ff}" for load_ff in CLKQ_LOADS_FF)
-# The (signal, mode) each setup/hold deck measures, in deck order (#705); the
-# record's column titles for it are `record_markdown.arc_columns`'s (#1969).
-ARC_DECKS = {
-    "arc_a_r": ("A", "read"),
-    "arc_a_w": ("A", "write"),
-    "arc_cen_r": ("CEN", "read"),
-    "arc_cen_w": ("CEN", "write"),
-    "arc_gwen_r": ("GWEN", "read"),
-    "arc_gwen_w": ("GWEN", "write"),
-    "arc_d": ("D", "write"),
-    "arc_wen": ("WEN", "write"),
-}
-TIMING_DECKS = tuple(CLKQ_LOAD_PF) + tuple(ARC_DECKS)
+# The one input stimulus (#2410): the bench drives `CLK` and every input with a
+# linear ramp, 0 to 100 % of VDD, and a linear ramp crosses this library's
+# 10 % and 90 % slew thresholds 0.8 of its duration apart. The stimulus clause
+# required of every record, each header, the coverage report and the slew
+# index of the `Q` tables are all written from these, so none states a ramp
+# the others do not.
+INPUT_RAMP_NS = Decimal("0.1")
+INPUT_SLEW = INPUT_RAMP_NS * Decimal("0.8")
+INPUT_SLEW_NS = f"{INPUT_SLEW:.3f}"  # as the tables and the report index it
 # The opposite data polarity of `arc_d` (issue #840): `D` setup of a falling
 # input and `D` hold of a rising one. It keeps its own record, rendered from
 # the same campaign's `arc_d_zero` report (#939), and is read from its own
@@ -286,7 +178,7 @@ EXERCISED = {
 }
 CONDITIONS = (
     "`CLK` 10 ns high / 10 ns low (the ratified operating point of `sim/macro-smoke`)",
-    "0.1 ns linear ramps (0 to 100 %, about 0.08 ns 10-90 %) on `CLK` and on every input",
+    f"{INPUT_RAMP_NS} ns linear ramps (0 to 100 %, about {INPUT_SLEW} ns 10-90 %) on `CLK` and on every input",
 )
 # The transition record must state the levels and the same-bit pairing.
 # The second wording is retained for the append-only #838 record, whose
@@ -298,33 +190,48 @@ SLEW_PAIRINGS = (
 )
 
 
-def _constraint_arcs() -> tuple:
+def _constraint_arcs() -> tuple[tuple, dict[str, list[str]]]:
+    """Derive each deck's expected record header from the pin its tables constrain."""
     rise = ("rise_constraint",)
     fall = ("fall_constraint",)
     both = rise + fall
-    # Each mode lists its source decks in table order, with setup then hold edges.
+    # Sources in table order: deck, record mode, setup edges, hold edges.
     modes = (
-        ("A", "!CEN & GWEN", (("arc_a_r", both, both),)),
-        ("A", "!CEN & !GWEN", (("arc_a_w", both, both),)),
-        ("CEN", "GWEN", (("arc_cen_r", fall, rise),)),
-        ("CEN", "!GWEN", (("arc_cen_w", fall, rise),)),
-        ("GWEN", "!CEN", (("arc_gwen_r", rise, fall), ("arc_gwen_w", fall, rise))),
-        ("D", "!CEN & !GWEN", (("arc_d", rise, fall), (D_ZERO_DECK, fall, rise))),
-        ("WEN", "!CEN & !GWEN", (("arc_wen", fall, rise),)),
+        ("A", "!CEN & GWEN", (("arc_a_r", "read", both, both),)),
+        ("A", "!CEN & !GWEN", (("arc_a_w", "write", both, both),)),
+        ("CEN", "GWEN", (("arc_cen_r", "read", fall, rise),)),
+        ("CEN", "!GWEN", (("arc_cen_w", "write", fall, rise),)),
+        ("GWEN", "!CEN", (
+            ("arc_gwen_r", "read", rise, fall),
+            ("arc_gwen_w", "write", fall, rise),
+        )),
+        ("D", "!CEN & !GWEN", (
+            ("arc_d", "write", rise, fall),
+            (D_ZERO_DECK, WRITE_ZERO, fall, rise),
+        )),
+        ("WEN", "!CEN & !GWEN", (("arc_wen", "write", fall, rise),)),
     )
     groups = []
+    heads = {}
     for pin, when, sources in modes:
-        setup = tuple((table, deck) for deck, edges, _ in sources for table in edges)
-        hold = tuple((table, deck) for deck, _, edges in sources for table in edges)
-        groups.append((pin, "setup", when, setup))
-        groups.append((pin, "hold", when, hold))
-    return tuple(groups)
+        setup, hold = [], []
+        for deck, mode, setup_edges, hold_edges in sources:
+            if deck in heads:
+                raise ValueError(f"duplicate constraint source: {deck}")
+            heads[deck] = ["Corner", "sweep", *arc_columns(pin, mode)]
+            setup.extend((table, deck) for table in setup_edges)
+            hold.extend((table, deck) for table in hold_edges)
+        groups.append((pin, "setup", when, tuple(setup)))
+        groups.append((pin, "hold", when, tuple(hold)))
+    return tuple(groups), heads
 
 
-CONSTRAINT_ARCS = _constraint_arcs()
+CONSTRAINT_ARCS, ARC_HEADS = _constraint_arcs()
+TIMING_DECKS = tuple(CLKQ_LOAD_PF) + tuple(
+    deck for deck in ARC_HEADS if deck != D_ZERO_DECK
+)
 SIGNAL_PINS = ("A", "CEN", "GWEN", "CLK", "D", "WEN", "Q")
 CLKQ_WHEN = "!CEN & GWEN"
-INPUT_SLEW_NS = "0.080"
 
 
 def interface_mapping(path: Path) -> dict[str, dict]:
@@ -552,12 +459,6 @@ def slew_result(row: list[str]) -> tuple[list[str], dict]:
     return edge_result(row, SLEW_HEAD, reasons, endpoint)
 
 
-def arc_head(deck: str) -> list[str]:
-    """The header of a setup/hold deck's per-corner table."""
-    arc = ("D", WRITE_ZERO) if deck == D_ZERO_DECK else ARC_DECKS[deck]
-    return ["Corner", "sweep", *arc_columns(*arc)]
-
-
 def bracket_cells(row: list[str], deck: str) -> tuple[list[str], dict[str, dict]]:
     """`([], {setup: {ns, record}, hold: {...}})` for a clean PASS row -- a
     complete sweep with two clean brackets -- else the row's own cells, each
@@ -565,7 +466,7 @@ def bracket_cells(row: list[str], deck: str) -> tuple[list[str], dict[str, dict]
     _, sweep, su, hold = row
     if sweep != "complete":
         return [f"sweep {sweep}"], {}
-    _, _, setup_title, hold_title = arc_head(deck)
+    _, _, setup_title, hold_title = ARC_HEADS[deck]
     reasons, values = [], {}
     for kind, marker, title, text in (
         ("setup", "su", setup_title, su),
@@ -647,7 +548,6 @@ def resolve_records(
 _PULSE_CORNER = re.compile(
     r"^`(?P<process>\w+)/(?P<volt>\d+\.\d{3})V/(?P<temp>-?\d+)C`$"
 )
-_PULSE_MIN = re.compile(r"^(\d+) ns( \(grid floor\))?$")
 _PULSE_MAP = re.compile(r"^(?:\d+:[PF] )*\d+:[PF]$")
 
 
@@ -690,7 +590,7 @@ def parse_pulse(path: Path, text: str) -> dict[str, dict]:
             ("high", row[1], row[2].strip("`")),
             ("low", row[3], row[4].strip("`")),
         ):
-            mm = _PULSE_MIN.match(text)
+            mm = PULSE_MIN.fullmatch(text)
             if not mm or not _PULSE_MAP.match(map_text):
                 raise RecordError(
                     f"{where}: cannot read the {axis} width: {text!r} / {map_text!r}"
@@ -783,9 +683,6 @@ def choose_pair(cid: str, pulse: dict, layout: dict, pairs: dict) -> dict:
     selected `pulse` row and the `layout`-load row pass (`sweep_point`)."""
     high, low = (pulse[a]["minimum_ns"] for a in ("high", "low"))
     row = pairs[cid]
-    failed = set() if row["passed"] else {row["stated"]}
-    if not row["common_passed"]:
-        failed.add(COMMON_PAIR)
 
     def stated(basis: str, pair: tuple[int, int]) -> dict:
         return {"basis": basis, "high": f"{pair[0]:.2f}", "low": f"{pair[1]:.2f}"}
@@ -794,6 +691,8 @@ def choose_pair(cid: str, pulse: dict, layout: dict, pairs: dict) -> dict:
         return stated("stated_pair", (high, low))
     if row["common_passed"] and COMMON_PAIR[0] >= high and COMMON_PAIR[1] >= low:
         return stated("common_pair", COMMON_PAIR)
+    # `row` is the only pair the record grades at this corner (parse_pairs).
+    failed = None if row["passed"] else row["stated"]
 
     def passes(axis: str, width: int) -> bool:
         return all(f"{width}:P" in r[axis]["map"].split() for r in (pulse, layout))
@@ -804,7 +703,7 @@ def choose_pair(cid: str, pulse: dict, layout: dict, pairs: dict) -> dict:
             ((HELD_NS, low), "low", low),
             ((high, HELD_NS), "high", high),
         )
-        if pair[0] >= high and pair[1] >= low and pair not in failed and passes(axis, width)
+        if pair[0] >= high and pair[1] >= low and pair != failed and passes(axis, width)
     ]
     if not points:
         raise RecordError(f"{cid}: no CLK pair recorded as passing applied together")
@@ -886,7 +785,7 @@ def deck_tables(
     record's `sections` hold: the deck's first table, indexed by ratified
     corner under the column titles its kind is read with -- ``CLKQ_HEAD`` for
     a CLK-to-Q delay deck, ``SLEW_HEAD`` for a transition deck,
-    :func:`arc_head` for a setup/hold deck. A section of any other deck, such
+    ``ARC_HEADS`` for a setup/hold deck. A section of any other deck, such
     as the other kind's tables a source may also carry, is not read. Two
     sections naming one selected deck, and a CLK-to-Q heading of either
     family whose stated ``Q load`` is not the load its deck name ends in,
@@ -910,7 +809,7 @@ def deck_tables(
             if deck in CLKQ_LOAD_PF
             else SLEW_HEAD
             if deck in SLEW_DECKS
-            else arc_head(deck)
+            else ARC_HEADS[deck]
         )
         tables[deck] = index_rows(
             table_rows(body, f"{name}: {deck}"), head, f"{name}: {deck}"
@@ -962,7 +861,7 @@ def collect_d_zero(record: Path, provenance: dict) -> tuple[dict, dict]:
     if heading not in sections:
         raise RecordError(f"{record.name}: no {heading} section")
     label = f"{record.name}: {D_ZERO_DECK}"
-    rows = index_rows(table_rows(sections[heading], label), arc_head(D_ZERO_DECK), label)
+    rows = index_rows(table_rows(sections[heading], label), ARC_HEADS[D_ZERO_DECK], label)
     check_collection_counts(
         summary, D_ZERO_DECK, rows, label=f"{record.name}: {SUMMARY_SECTION}"
     )
@@ -1152,7 +1051,7 @@ def collect(
             row = tables[deck][cid]
             if deck in CLKQ_LOAD_PF:
                 reasons, cells = clkq_result(row)
-            elif deck in ARC_DECKS:
+            elif deck in ARC_HEADS:
                 reasons, cells = bracket_cells(row, deck)
             else:
                 reasons, cells = slew_result(row)
@@ -1266,14 +1165,15 @@ def unmeasured_tables(reason: str | None) -> list[dict]:
     ]
 
 
-def header_lines(
+def header_paragraphs(
     entry: dict,
     characterization: dict,
     sources: dict,
     load: tuple[str, bool],
 ) -> list[str]:
-    """The leading comment block: where every number comes from, under what
-    conditions it was measured, what is and is not written, and how to use it.
+    """Unwrapped paragraphs for the leading comment. They describe where
+    every number comes from, the measurement conditions, what the file
+    includes and omits, and how to use it.
     `entry` is the shipped coverage entry the file is written from: its
     `corner_id`, `liberty_corner`, `nom_voltage_v` and `logic_library_partner`
     name the corner here by the fields the filename and the library group are
@@ -1349,7 +1249,7 @@ def header_lines(
         f"{citations['d_zero_record']} are not a clean measurement at this corner and are listed as unmeasured in the "
         "coverage report"
     )
-    paragraphs = [
+    return [
         f"Liberty timing view: {MACRO}, corner {entry['liberty_corner']} (gf180-sram issue #200). "
         f"sim/ corner id {entry['corner_id']}, supply {vdd} V. "
         f"Logic-library partner: {entry['logic_library_partner']}.",
@@ -1365,8 +1265,8 @@ def header_lines(
         "netlist, reduced array, load, slew and offset grid); "
         f"{INTERFACE_DECISION} (pin widths, polarity, corner name); "
         f"views/{COVERAGE_REPORT} (the record row behind each value).",
-        "Characterization conditions (the records' own): CLK 10 ns high / 10 ns low, 0.1 ns linear input ramps "
-        "(0.08 ns at this library's 10-90 % slew thresholds), delays at 50 % of VDD, transitions at 10 % and "
+        f"Characterization conditions (the records' own): CLK 10 ns high / 10 ns low, {INPUT_RAMP_NS} ns linear input ramps "
+        f"({INPUT_SLEW} ns at this library's 10-90 % slew thresholds), delays at 50 % of VDD, transitions at 10 % and "
         f"90 % of VDD, Q load {' and '.join(f'{ff} fF' for ff in CLKQ_LOADS_FF)} per bit, ideal input sources.",
         "What is written, and which end of each bracket: cell_rise / cell_fall -- CLK 50 % rising crossing to "
         "the LAST Q 50 % crossing, the slowest of all 32 bits and timed reads, at each measured load (index_2) "
@@ -1398,12 +1298,6 @@ def header_lines(
         f"(read) or 0 GWEN (write) resolves them. {d_use}; a GWEN rise is checked against the read bracket "
         "and a GWEN fall against the write bracket.",
     ]
-    out: list[str] = []
-    for paragraph in paragraphs:
-        out += textwrap.wrap(
-            paragraph, width=76, break_long_words=False, break_on_hyphens=False
-        ) + [""]
-    return out[:-1]
 
 
 def render_timing(pin: str, timing_type: str, when: str | None, groups: list[dict]) -> list[str]:
@@ -1437,25 +1331,24 @@ def render_liberty(
     coverage: dict,
     widths: dict[str, int],
     load: tuple[str, bool],
+    wrap: Callable[[str], str],
 ) -> str:
     """The Liberty text of one shipped coverage entry: the library and its
     operating conditions are named by the entry's `liberty_corner` at the
     entry's own `nom_temperature_c` and `nom_voltage_v`, the tables are its
-    `tables`, and the header is :func:`header_lines` of the same entry, so
-    the file states the corner its coverage entry does (#1078). The report
+    `tables`, and `wrap` formats the header paragraphs for that same entry,
+    so the file states the corner its coverage entry does (#1078). The report
     supplies the shared cell area, circuit provenance and source citations."""
     corner = entry["liberty_corner"]
     temp, vdd = entry["nom_temperature_c"], entry["nom_voltage_v"]
     tables = entry["tables"]
-    out = (
-        ["/*"]
-        + [
-            f" * {line}" if line else " *"
-            for line in header_lines(entry, coverage["characterization"], coverage["sources"], load)
-        ]
-        + [" */"]
+    paragraphs = header_paragraphs(
+        entry, coverage["characterization"], coverage["sources"], load
     )
-    out += [
+    out = [
+        "/*",
+        "\n *\n".join(map(wrap, paragraphs)),
+        " */",
         f"library ({MACRO}__{corner}) {{",
         "  delay_model : table_lookup;",
         '  time_unit : "1ns";',
@@ -1603,7 +1496,7 @@ def coverage_report(
             "circuit": provenance["circuit"],
             "input_slew_ns": {
                 "index": INPUT_SLEW_NS,
-                "bench": "0.1 ns linear ramp, 0 to 100 % of VDD",
+                "bench": f"{INPUT_RAMP_NS} ns linear ramp, 0 to 100 % of VDD",
             },
             "q_loads_pf": list(CLKQ_LOAD_PF.values()),
             "delay_threshold": "50 % of the corner's own VDD on CLK and on every Q bit",
@@ -1696,10 +1589,20 @@ def generate_views(
     load = pulse_load(records["pulse_record"], pulse_data)
     lib_dir = out_dir / LIB_SUBDIR
     lib_dir.mkdir(parents=True, exist_ok=True)
+    # Share formatting only for identical paragraphs in this generation.
+    prefix = " * "
+    wrapper = textwrap.TextWrapper(
+        width=76 + len(prefix),
+        initial_indent=prefix,
+        subsequent_indent=prefix,
+        break_long_words=False,
+        break_on_hyphens=False,
+    )
+    wrap = functools.cache(wrapper.fill)
     written = []
     for entry in coverage["shipped"]:
         path = out_dir / entry["file"]
-        path.write_text(render_liberty(entry, coverage, widths, load))
+        path.write_text(render_liberty(entry, coverage, widths, load, wrap))
         written.append(path)
     for stale in lib_dir.glob(f"{MACRO}__*.lib"):
         if stale not in written:

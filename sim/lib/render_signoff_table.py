@@ -2,8 +2,8 @@
 """Render an explicit per-corner, per-metric PASS/FAIL signoff table.
 
 Closes the one remaining gap the 2026-08-17 curator pass on issue #25
-identified against the five append-only evidence records the (since-retired,
-#230 cutover) `run_corner_sweep.sh` launcher produced under `sim/*/records/`
+identified against the five append-only evidence records committed under
+`sim/*/records/`
 (read SNM, hold SNM, write margin,
 read access time, write access time -- all covering the ratified
 process x temperature x voltage PVT matrix, `spec/sram.md` "Corner set",
@@ -490,20 +490,11 @@ def render(repo_root: Path, evidence: CornerEvidence | None = None) -> str:
         " rows, one per distinct `process x temperature x voltage`"
         " combination in the ratified corner matrix"
         f" `sim/lib/corner_matrix.py` (`{len(PROCESSES)} x {len(TEMPS)} x"
-        f" {len(VDDS)} = {len(CORNER_ORDER)}`; the committed records were"
-        " swept by the `run_corner_sweep.sh` launcher that #230's deck-mode"
-        " cutover retired, over this same matrix), matching every one of the"
-        " five source"
-        " records above (each has exactly this many `- **<corner-id>**:`"
-        " rows) and `spec/sram.md`'s \"Corner set\" section. That section"
-        " computed the same product as \"9 corners\" until #53 corrected"
-        " the arithmetic (3 x 3 x 3 = 27, not 9) -- see"
-        " `spec/corner-count-correction.md`; the corner set, the Signoff"
-        " definition, and every verdict below are unchanged by that"
-        " correction. Records written before it still say \"9 corner"
-        " points\" in their own generated prose while listing all 27 rows,"
-        " because records are never edited after the fact"
-        " (`sim/README.md`, \"Append-only rule\")."
+        f" {len(VDDS)} = {len(CORNER_ORDER)}`), matching every one of the"
+        " five source records above (each has exactly this many"
+        " `- **<corner-id>**:` rows) and `spec/sram.md`'s \"Corner set\""
+        " section. How each record's corners were simulated is that"
+        " record's own `Run` field."
     )
     lines.append("")
     lines.append("## Per-corner results")

@@ -118,6 +118,12 @@ def without_tail(text: str) -> list[str]:
 class StatedPairTest(unittest.TestCase):
     LOADS = ("20ff", "layout")
 
+    def test_label_map_is_the_shared_correspondence_held_per_bench(self):
+        shared = list(klt_bench.matrix_label_keys().items())
+        self.assertEqual(list(pattern.CORNER_KEY_BY_LABEL.items()), shared)
+        self.assertEqual(list(writepulse.CORNER_KEY_BY_LABEL.items()), shared)
+        self.assertIsNot(pattern.CORNER_KEY_BY_LABEL, writepulse.CORNER_KEY_BY_LABEL)
+
     def test_matches_the_committed_record_row_by_row(self):
         for load in self.LOADS:
             record = REPO / pattern.PULSE_RECORDS[load]
@@ -326,6 +332,7 @@ class GenKltTest(unittest.TestCase):
             "invalid high width": (with_first(first.replace("| 6 ns |", "| corrupt |")), "cannot read the high width"),
             "invalid low width": (with_first(first.replace("| 4 ns (grid floor) |", "| |")), "cannot read the low width"),
             "wrong sentinel": (with_first(first.replace("| 6 ns |", "| >= 10 ns |")), "cannot read the high width"),
+            "width then other text": (with_first(first.replace("| 6 ns |", "| 6 ns (OPEN) |")), "cannot read the high width"),
         }
         for name, (bad, error) in cases.items():
             with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
