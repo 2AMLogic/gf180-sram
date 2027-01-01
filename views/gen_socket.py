@@ -112,6 +112,7 @@ import argparse
 import json
 import os
 import sys
+from collections import Counter
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.abspath(os.path.join(_HERE, "..")))
@@ -214,24 +215,28 @@ def build_macro_descriptor(gds_path: str, model_path: str) -> dict:
         raise SystemExit(f"{gds_path}: no top cell {MACRO_TOP}")
     dbu = layout.dbu
     bbox = top.bbox()
-    labels = {}
+    label_counts = Counter()
+    positions = {}
     for layer_pair, text in iter_cell_texts(layout, top):
-        labels.setdefault(text.string, []).append((layer_pair, text.x, text.y))
+        name = text.string
+        label_counts[name] += 1
+        if name in directions and label_counts[name] == 1:
+            positions[name] = (layer_pair, text.x, text.y)
 
     pins = []
     for name in names:
-        hits = labels.pop(name, [])
-        if len(hits) != 1:
-            raise SystemExit(f"{gds_path}: {len(hits)} label(s) named {name} in {MACRO_TOP}, expected one")
-        layer_pair, x, y = hits[0]
+        count = label_counts.pop(name, 0)
+        if count != 1:
+            raise SystemExit(f"{gds_path}: {count} label(s) named {name} in {MACRO_TOP}, expected one")
+        layer_pair, x, y = positions[name]
         pin = _serialize_base_pin(
             name, layer_pair, x, y, directions[name], check_macro_pins.SUPPLY_USE.get(name, "SIGNAL"), dbu
         )
         if name in check_macro_pins.SUPPLY_USE:
             pin["metal_layer"] = list(L_METAL3)
         pins.append(pin)
-    if labels:
-        raise SystemExit(f"{gds_path}: label(s) in {MACRO_TOP} that are not macro pins: {sorted(labels)}")
+    if label_counts:
+        raise SystemExit(f"{gds_path}: label(s) in {MACRO_TOP} that are not macro pins: {sorted(label_counts)}")
     descriptor = _assemble_descriptor(MACRO_TOP, _serialize_outline(bbox, dbu), pins)
     descriptor["power_ports"] = {}
     return descriptor
