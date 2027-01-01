@@ -51,42 +51,44 @@ def array_block(text: str) -> list[str]:
     return lines[a : b + 1]
 
 
-def stub_corner(cid, vdd, values, crossings=None):
-    meas = [{"name": n, "value": v, "status": "pass"} for n, v in values.items()]
-    for n, xs in (crossings or {}).items():
-        meas.append({"name": n, "value": len(xs), "status": "pass",
-                     "crossings": {"times": [t for t, _ in xs], "edges": [e for _, e in xs], "truncated": False}})
-    return {"corner_id": cid, "status": "pass", "supply_v": {"vvdd": vdd}, "measurements": meas}
-
-
-def stub_report(deck, corners):
-    """The stub corner at every ratified corner, in a report's own corner
-    shape (`process` / `temperature_c` / `supply_v` axes, klt's label): the
-    grader enumerates the whole matrix, and a stub with one corner would read
-    as 26 uncollected."""
+def stub_report(deck, values=None, crossings=None):
+    """Build independent measurements across the ratified matrix, or an
+    empty report when values are omitted. Only crossing levels scale with
+    the corner supply. Scalar samples keep their supplied values."""
     import corner_matrix as cm
 
-    out = []
-    for proc, temp, vdd in cm.corners():
-        for c in corners:
-            d = dict(c, corner_id=f"{proc}/{float(vdd):.3f}V/{temp}C", process=proc, temperature_c=int(temp), supply_v={"vvdd": float(vdd)})
-            out.append(d)
-    return {"netlist": {"path": f"sim/macro-timing/testbench/tb_macro_timing_{deck.name}.klt.spice"}, "corners": out}
+    path = f"sim/macro-timing/testbench/tb_macro_timing_{deck.name}.klt.spice"
+    report = {"netlist": {"path": path}, "corners": []}
+    if values is None:
+        return report
 
+    crossings = crossings or {}
+    fractions = {mt.CLK_SERIES: mt.CLK_FRACTION}
+    if crossings:
+        fractions.update((name, fraction) for _, name, fraction in mt.q_probes(deck))
 
-def resolved_levels(dk, rep):
-    """`rep` with every crossing series carrying the resolved voltage klt
-    reports: the requested fraction of its own corner's supply. The levels
-    are distinct at each supply in the ratified matrix, so each row gets its
-    own copy of the series."""
-    fractions = {mt.q_series(b, f): f for b in range(32) for f in dk.levels}
-    fractions["clk_x"] = 0.5
-    for corner in rep["corners"]:
-        corner["measurements"] = copy.deepcopy(corner["measurements"])
-        for m in corner["measurements"]:
-            if "crossings" in m:
-                m["crossings"]["level"] = fractions[m["name"]] * corner["supply_v"]["vvdd"]
-    return rep
+    for proc, temp, supply in cm.corners():
+        vdd = float(supply)
+        measurements = [{"name": name, "value": value, "status": "pass"} for name, value in values.items()]
+        for name, points in crossings.items():
+            measurements.append({
+                "name": name, "value": len(points), "status": "pass",
+                "crossings": {
+                    "times": [t for t, _ in points],
+                    "edges": [edge for _, edge in points],
+                    "truncated": False,
+                    "level": fractions[name] * vdd,
+                },
+            })
+        report["corners"].append({
+            "corner_id": klt_bench.report_label(proc, vdd, temp),
+            "status": "pass",
+            "supply_v": {"vvdd": vdd},
+            "measurements": measurements,
+            "process": proc,
+            "temperature_c": int(temp),
+        })
+    return report
 
 
 class GenTest(unittest.TestCase):
@@ -439,7 +441,7 @@ class GradeTest(unittest.TestCase):
         vdd = 3.3
         clk = [((mt.edge(k) + mt.TRISE / 2) * 1e-9, "rise") for k in range(len(dk.ops))]
         values = {}
-        x = {}
+        crossings = {mt.CLK_SERIES: clk}
         for k, o in enumerate(dk.ops):
             if o[6] is None:
                 continue
@@ -449,8 +451,8 @@ class GradeTest(unittest.TestCase):
                 if k >= mt.TIMED_FIRST:
                     t = clk[k][0] + (delay_rise if up else delay_fall) * 1e-9
                     if (k, b) not in drop:
-                        x.setdefault(f"q{b}_x", []).append((t, "rise" if up else "fall"))
-        return dk, resolved_levels(dk, stub_report(dk, [stub_corner("tt_25c_3.30v", vdd, values, dict(clk_x=clk, **x))]))
+                        crossings.setdefault(f"q{b}_x", []).append((t, "rise" if up else "fall"))
+        return dk, stub_report(dk, values, crossings)
 
     def test_clkq_delays_and_status(self):
         dk, rep = self.clkq_corner()
@@ -544,6 +546,7 @@ class GradeTest(unittest.TestCase):
                     with redirect_stdout(io.StringIO()) as stdout:
                         self.assertEqual(mt.check_klt(rep), 1)
                     self.assertIn(f"glitch cycle={cycle} Q[3]", stdout.getvalue())
+                    self.assertEqual(stdout.getvalue().count(f" {dk.name} PASS "), len(rep["corners"]) - 1)
 
     def test_clkq_clock_prefix_bounds_a_read_with_a_late_glitch(self):
         for load_ff in (20, 100):
@@ -709,7 +712,7 @@ class GradeTest(unittest.TestCase):
         self.assertIn("invalid crossing levels: q3_x level", stdout.getvalue())
 
     def slew_corner(self, load_ff=20, rise=(4.0, 0.5), fall=(4.5, 0.8), edge_of=None):
-        """A transition-deck stub at one corner: every sampled cycle reads
+        """A transition-deck stub where every sampled cycle reads
         its word, and every timed bit's edge crosses 10 %, 50 % and 90 % of
         VDD in order -- `edge_of(k, b)` gives that edge's `(50 % delay,
         transition)` in ns, else the direction's `rise` / `fall` default, the
@@ -717,7 +720,8 @@ class GradeTest(unittest.TestCase):
         dk = mt.deck_clkq(load_ff, slew=True)
         vdd = 3.3
         clk = [((mt.edge(k) + mt.TRISE / 2) * 1e-9, "rise") for k in range(len(dk.ops))]
-        values, x = {}, {}
+        values = {}
+        crossings = {mt.CLK_SERIES: clk}
         for k, o in enumerate(dk.ops):
             if o[6] is None:
                 continue
@@ -729,8 +733,8 @@ class GradeTest(unittest.TestCase):
                 delay, width = (edge_of or (lambda k, b: None))(k, b) or (rise if up else fall)
                 t0, edge = clk[k][0], "rise" if up else "fall"
                 for fraction, offset in ((0.1 if up else 0.9, -width / 2), (0.5, 0.0), (0.9 if up else 0.1, width / 2)):
-                    x.setdefault(mt.q_series(b, fraction), []).append((t0 + (delay + offset) * 1e-9, edge))
-        return dk, resolved_levels(dk, stub_report(dk, [stub_corner("tt_25c_3.30v", vdd, values, dict(clk_x=clk, **x))]))
+                    crossings.setdefault(mt.q_series(b, fraction), []).append((t0 + (delay + offset) * 1e-9, edge))
+        return dk, stub_report(dk, values, crossings)
 
     def test_slew_pairs_each_edges_own_crossings(self):
         for load_ff in (20, 100):
@@ -795,6 +799,7 @@ class GradeTest(unittest.TestCase):
                     with redirect_stdout(io.StringIO()) as stdout:
                         self.assertEqual(mt.check_klt(rep), 1)
                     self.assertIn("paired=159/160 ambiguous=0 missing=1 unmeasured=0", stdout.getvalue())
+                    self.assertEqual(stdout.getvalue().count(f" {dk.name} PASS "), len(rep["corners"]) - 1)
 
     def test_slew_missing_crossing_with_another_level_truncated(self):
         # The last two reads are a fall then a rise. Truncate the 90% series
@@ -1038,7 +1043,7 @@ class GradeTest(unittest.TestCase):
                 continue
             for b in range(32):
                 values[f"q{b}_op{k}"] = None if (k, b) in missing else vdd if word_fn(k, b) else 0.0
-        return dk, stub_report(dk, [stub_corner("ss_125c_2.97v", vdd, values)])
+        return dk, stub_report(dk, values)
 
     def test_single_pin_trial_verdicts(self):
         dk, rep, _ = self.arc_a_read_corner()
@@ -1524,7 +1529,7 @@ class GradeTest(unittest.TestCase):
         ):
             dk.trial("CEN", mode, kind, cycle=0, result=0, off=off)
         with patch.dict(mt.DECKS, {dk.name: lambda: dk}):
-            lines = self.record_text(stub_report(dk, [])).splitlines()
+            lines = self.record_text(stub_report(dk)).splitlines()
 
         envelope = [line for line in lines if line.startswith("| `arc_mixed` | CEN")]
         self.assertEqual(envelope, [
@@ -1768,7 +1773,7 @@ def lost(corner, code="lost_shard"):
 
 def repeated(corner, name, value, last=True):
     """`corner` with a second measurement called `name`, valued `value`, after
-    (`last`) or before the one `stub_corner` built."""
+    (`last`) or before the original measurement."""
     m = {"name": name, "value": value, "status": "pass"}
     corner["measurements"].append(m) if last else corner["measurements"].insert(0, m)
     return corner
@@ -1796,7 +1801,7 @@ def deck_stub(name, lost_ids=(), code="lost_shard", keep=()):
         if o[6] is not None
         for b in range(32)
     }
-    rep = stub_report(dk, [stub_corner("x", 3.3, values)])
+    rep = stub_report(dk, values)
     corners = []
     ids_by_key = klt_bench.matrix_key_ids()
     for c in rep["corners"]:
