@@ -27,8 +27,7 @@ already committed (including the append-only `corners/*.log` and
    runner can refuse before spending fleet time. The store runs `klt
    artifact put` over the staged tree (logical names `<bench>/<run-id>/...`),
    checks the manifest klt wrote against the local sha256 and size of every
-   file (hashed once, before the repo-copy check),
-   runs `klt artifact verify` on it, and only then writes
+   file, runs `klt artifact verify` on it, and only then writes
    `manifests/artifacts/<bench>-<run-id>.manifest.json` and
    `manifests/artifacts/<bench>-<run-id>.summary.md` (name, size, sha256 per
    object, plus the `--note` lines).
@@ -56,91 +55,41 @@ stay where they are. There is no fallback to committing bytes. Never write
 the broker URL, a bucket, an account ID or a storage-scheme URI into this
 repo.
 
-## Where it is wired in
+## Which runs are stored by a script
 
-- `sim/pex/write-margin/generate.sh` runs the preflight before its extraction
-  and stores each leg's raw run outputs (`klt-sim-report.json`, `request.json`,
-  the reducer's grading, the unit tree) right after the leg's record is
-  minted, under the record id. A store failure exits 10, keeps the scratch
-  tree for a retry and says not to commit the minted record.
-- `sim/pex/access-time/generate.sh` checks the store before its two `klt
-  pex` grids, runs them into `.artifact-scratch/pex-access-time-<run-id>/`,
-  stores each bench's outdir and the requests as run, and installs the two
-  re-minted `*.pex.json` reports into `reports/` only once the store has
-  them ([../sim/pex/README.md](../sim/pex/README.md), "Stored evidence for
-  new runs").
-- The by-hand deck-mode flow ends with the same store step
-  ([sim/README.md](../sim/README.md), "Stored evidence for new runs").
-- [`../layout/reports/erc-array-full.manifest.json`](../layout/reports/erc-array-full.manifest.json)
-  predates this directory: the unabridged array ERC report was stored by hand
-  the same way. No signoff item cites it
-  ([layout/reports/README.md](../layout/reports/README.md), "Item 11").
-- `layout/reports/` is classified rather than wired in: its committed `klt`
-  reports are the reduced graded records that CI's `klt signoff` job
-  re-grades, so they stay committed and are re-minted in place, and a run's
-  unabridged tool output is raw run output that never reaches git
-  ([layout/reports/README.md](../layout/reports/README.md), "Stored
-  evidence"). The one unabridged report kept on record is that array ERC.
+Most benches have no script of their own: stage the run and store it with the
+steps above. One stored run can hold the reports of several requests.
+
+| Run | How it is stored |
+|---|---|
+| PEX write margin | `sim/pex/write-margin/generate.sh` checks the store before the extraction and stores each leg once its record is minted. After a store failure, do not commit that record. |
+| PEX access time | `sim/pex/access-time/generate.sh` checks the store before the grids and installs the two re-minted reports only once the run is stored ([details](../sim/pex/README.md#stored-evidence-for-new-runs-issue-262)). Then run `./signoff/regenerate.sh`: a signoff item cites one of the reports. |
+| One `klt sim` request on the batch fleet | `scripts/klt_sim_stored.sh <bench> <run-id> <request.json> [--note LINE]` checks the store, runs the request and stores the result. It keeps the scratch copy of the report for the bench's `check-klt`. |
+| Deck-mode corner grid, run by hand | Mint the record with `--corner-logs-to <staging tree>`, then store that tree ([details](../sim/README.md#stored-evidence-for-new-runs)). |
+
+All three scripts exit 10 on a store failure and keep the staged files for a
+retry.
+
+The `klt` reports in `layout/reports/` stay in git, because CI re-grades them
+([details](../layout/reports/README.md#stored-evidence-what-stays-committed-what-goes-to-the-store-issue-262)).
+The one exception is the unabridged array ERC report. It was stored by hand
+before this directory existed, and its manifest is
+[`../layout/reports/erc-array-full.manifest.json`](../layout/reports/erc-array-full.manifest.json).
 
 ## CI
 
-`scripts/ci/check-artifact-manifests.sh` (job `evidence-format`, and
-`npm run lint`) validates every manifest's schema, accepts only
-`artifact:<key>` URIs, rejects any bucket-scheme or cloud-ARN text, and fails if a
-stored object's bytes (by sha256) are also tracked in git. It does not contact
-the broker, so it proves the schema, not the hashes; `klt artifact verify`
-does that. Unit tests: `python3 scripts/ci/test_check_artifact_manifests.py`
-(the checker, and the writer's fail-closed paths against a stub `klt`);
-the runner's control flow, store steps included, is
-`python3 scripts/ci/test_write_margin_generate.py`.
+The `evidence-format` job and `npm run lint` run two checks. Neither contacts
+the broker.
 
-**No new raw run output is committed, stored or not.** The same job's
-`scripts/ci/check-evidence-format.sh` (check 2 of
-`scripts/ci/check_evidence_format.py`) fails on any tracked file under `sim/`,
-`layout/` or `measurements/` that is a `klt sim` report (`klt-sim-report.json`,
-`report.json`), a batch receipt (`batch-*.json`, `set-manifest.json`,
-`shard-map*.json`), a unit tree file (`unit.json`, `stdout.bin`, `stderr.bin`,
-`result-lines.txt`, `*_sweep.txt`), a `.log`, a `.raw`/`.vcd`/`.vvp`, or anything
-under `mc/raw-logs/`, unless the path is listed in
-`scripts/ci/raw-run-output-baseline.txt`. The baseline is the raw output that
-was already committed when the store was adopted (2175 paths at `cf4576fa`),
-each line in `sha256sum`'s form with the hash of its committed bytes:
-manifest-forward only, it is never added to for a new run, and an entry that
-is no longer tracked or whose bytes have changed fails too. The hash is what
-makes "never rewritten" hold for a file a generator still names: such a run
-must store its output, not overwrite the committed file. `.gitignore`
-ignores the same names under
-`sim/`, so a plain `git add` skips them; the check is the backstop for a
-forced add. A run recorded the stored way -- manifest, summary and reduced
-record committed, raw output not -- passes it without the broker
-(`StoredRunFixture` in `scripts/ci/test_check_evidence_format.py`).
-
-## Flows that store
-
-- **Deck-mode corner grid, scripted**: `sim/pex/write-margin/generate.sh`
-  (preflight first; the per-corner logs are minted straight into the store
-  staging tree with `mint_corner_records.py --corner-logs-to`, so the record
-  and the netlist snapshot are all that lands in the repo).
-- **Deck-mode corner grid, by hand**: `deck_adapter.py build` / `klt sim` /
-  `reduce` into scratch, then `mint_corner_records.py ... --corner-logs-to
-  <staging tree>` and `scripts/store_artifacts.py <family> <record-id>
-  <staging tree>`; the record's Raw logs line names the manifest.
-- **`klt sim` report benches** (`macro-smoke`, `macro-timing`,
-  `min-clock-pulse`, `access-power`, `wordline-rc`,
-  `sense-latch-precharge`): `scripts/klt_sim_stored.sh <bench> <run-id>
-  <request.json> [--note LINE]` runs the request into `.artifact-scratch/`,
-  stores report, request as run and the unit tree, and keeps the scratch
-  copy of the report for the family's own `check-klt` grader; commit the
-  manifest, summary and the record. Its control flow is
-  `python3 scripts/ci/test_klt_sim_stored.py`.
-- **`klt pex`** (`sim/pex/access-time`): `./sim/pex/access-time/generate.sh`
-  checks the store first, runs both benches into
-  `.artifact-scratch/pex-access-time-<run-id>/`, stores each bench's outdir
-  and the requests as run, then re-mints the two `*.pex.json` reports in
-  `reports/`. Commit the manifest, summary and the two reports, after
-  `./signoff/regenerate.sh` re-pins item 7's citation. Its control flow is
-  `python3 scripts/ci/test_pex_access_time_generate.py`.
-- **Monte Carlo** (`mc-build` / `klt sim` / `mc-reduce`): the same by-hand
-  step over the run's outdir and report. `sim/write-margin/mc/raw-logs/`
-  and the deck-parity receipt trees are pre-store committed bytes and stay
-  where they are.
+- `scripts/ci/check-artifact-manifests.sh` validates every manifest's schema,
+  accepts only `artifact:<key>` URIs, rejects any bucket-scheme or cloud-ARN
+  text, and fails if a stored object's bytes are also tracked in git. It does
+  not prove that the bytes are in the store; `klt artifact verify` does.
+- `scripts/ci/check-evidence-format.sh`, among other checks, fails on any
+  tracked raw run output under `sim/`, `layout/` or `measurements/`.
+  `raw_run_output_kind` in `scripts/ci/check_evidence_format.py` defines which
+  file names count, and `.gitignore` skips the same names under `sim/`. The
+  2175 files committed before the store was adopted are listed with their
+  hashes in `scripts/ci/raw-run-output-baseline.txt`. Do not add a new run
+  there, and do not overwrite or delete a listed file. Store new output
+  instead.
