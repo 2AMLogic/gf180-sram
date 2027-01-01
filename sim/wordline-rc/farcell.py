@@ -652,11 +652,10 @@ def reduce_collection(parts: dict[str, dict], *, repo_root=REPO_ROOT, cids=None)
     reduced = {v: reduce_variant(v, parts[v]["request"], parts[v]["report"], parts[v]["outdir"])
                for v in VARIANTS}
     cids = list(corner_ids() if cids is None else cids)
-    widths = operating_widths(repo_root)
     ideal_record = parse_ideal_record(repo_root)
     corners = []
     for cid in cids:
-        row = {"corner_id": cid, "operating_pulse": widths[cid]}
+        row = {"corner_id": cid}
         for v in VARIANTS:
             uid = unit_id(v, cid) if v != "ideal" else cid
             row[v] = reduced[v]["units"].get(uid, {"status": "open", "values": {}, "errors": ["no unit"], "pulse": None})
@@ -682,12 +681,7 @@ def reduce_collection(parts: dict[str, dict], *, repo_root=REPO_ROOT, cids=None)
     ideal_delta = [abs(c["ideal"]["values"][WTV_KEY] - c["ideal_committed_wtv"]) for c in corners
                    if c["ideal"]["status"] == "recorded" and c["ideal_committed_wtv"] is not None]
     return {
-        "campaign": CAMPAIGN,
         "record_source": MACRO_SMOKE_RECORD,
-        "ideal_record": IDEAL_RECORD,
-        "rscale": RSCALE,
-        "r_ohm_sq": {"nominal": R_NOM / 1000, "high_end": R_HIGH / 1000},
-        "floor_pulse_ns": FLOOR_NS,
         "variants": {v: {k: val for k, val in reduced[v].items() if k != "units"} for v in VARIANTS},
         "corners": corners,
         "verdict": verdict,

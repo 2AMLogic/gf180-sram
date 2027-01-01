@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Macro write/read smoke test: klt sim body generator and result checker (#203, #217).
 
-    smoke.py gen-klt [--out ...] [--request-out ...]   # klt sim body + request
+    smoke.py gen-klt   # klt sim body + request
     smoke.py check-klt [--full-sweep] [--words] <klt-sim-report.json>
 
 `gen-klt` writes the macro testbench body and its request: a pure function of
@@ -40,6 +40,7 @@ from klt_bench import (  # noqa: E402
     pwl,
     report_label,
     sampled_ops,
+    write_deck_and_request,
 )
 
 PERIOD = 20.0  # ns
@@ -288,9 +289,7 @@ def check_klt(report, full_sweep=False, *, words=False):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
-    gk = sub.add_parser("gen-klt")
-    gk.add_argument("--out", default="sim/macro-smoke/testbench/tb_macro_write_read.klt.spice")
-    gk.add_argument("--request-out", default="sim/macro-smoke/requests/macro_write_read.json")
+    sub.add_parser("gen-klt")
     ck = sub.add_parser("check-klt")
     ck.add_argument("report")
     ck.add_argument(
@@ -301,9 +300,7 @@ if __name__ == "__main__":
     ck.add_argument("--words", action="store_true", help="also print every sampled Q word rebuilt from the report, beside the word OPS expects")
     a = ap.parse_args()
     if a.cmd == "gen-klt":
-        import json
-
-        open(a.out, "w").write(gen_klt())
-        open(a.request_out, "w").write(json.dumps(klt_request(), indent=2) + "\n")
+        here = Path(__file__).resolve().parent
+        write_deck_and_request(here / "testbench", here / "requests", klt_request(), gen_klt())
     else:
         sys.exit(check_klt(a.report, full_sweep=a.full_sweep, words=a.words))

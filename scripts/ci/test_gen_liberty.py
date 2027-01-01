@@ -136,7 +136,8 @@ rule that must catch it:
   corner, and each, and each CLI, rejects a row whose Liberty name or
   voltage column leaves the rule and a table with an extra, duplicated or
   partner-less row; the checker still reports a coverage entry whose corner
-  id is not a corner (#690, #714);
+  id is not a corner (#690, #714); one read of the table asks the ratified
+  matrix once for the axes under each id and takes no id apart (#2344);
 * the parser also reads the foundry ``gf180mcu_fd_ip_sram`` Liberty files
   (when the PDK is installed), with their tabs, comments, ``memory()``
   groups, omitted semicolons and multi-row values;
@@ -1289,7 +1290,15 @@ class GeneratorTest(Scratch):
     def test_transition_override_is_cited_in_both_artifacts(self):
         """A changed measured value must trace to the selected record, even
         when the checker receives only the output directory."""
-        mutated = self.rewritten(SLEW, [("0.377..0.377", "0.377..0.400")])
+        cells = deck_cells(SLEW, "clkq_slew_c20", TT)
+        row = "| " + " | ".join(cells) + " |"
+        lo, hi = cells[RISE].split("..")
+        cells[RISE] = f"{lo}..{Decimal(hi) + Decimal('0.023')}"
+        mutated = self.rewritten(
+            SLEW,
+            [(row, "| " + " | ".join(cells) + " |")],
+            ("#### `clkq_slew_c20`", "#### `clkq_slew_c100`"),
+        )
         with tempfile.TemporaryDirectory(dir=ROOT) as directory:
             local = Path(directory) / "transition-record.md"
             shutil.copyfile(mutated, local)
@@ -1305,10 +1314,11 @@ class GeneratorTest(Scratch):
                         header = decoded_header((out / entry["file"]).read_text(encoding="ascii"))
                         self.assertIn(citation, header)
                         self.assertNotIn(gl.SLEW_RECORD, header)
-                    tt = next(e for e in report["shipped"] if e["corner_id"] == "tt_25c_3.30v")
+                    tt = next(e for e in report["shipped"] if e["corner_id"] == TT)
                     rise = next(t for t in tt["tables"] if t["table"] == "rise_transition")
-                    self.assertEqual(rise["values"], ["0.400", "1.581"])
-                    self.assertIn('values ("0.400, 1.581");', (out / tt["file"]).read_text())
+                    expected = q_values(record, gl.SLEW_DECKS, TT, RISE)
+                    self.assertEqual(rise["values"], expected)
+                    self.assertIn(values(expected) + ";", (out / tt["file"]).read_text())
                     self.assertEqual(cli(cl, "--out-dir", out), (0, PASS_LINE.format(27, 0)))
                     self.assertEqual(
                         cli(cl, "--out-dir", out, "--fresh"),
@@ -1660,6 +1670,18 @@ class GeneratorTest(Scratch):
                     [f"{omitted['corner_id']}: omitted for clkq_slew_c100 as absent, but the reason is {other_reason!r}"],
                 )
         self.assert_fails(TIMING, PULSE, "no longer states", "10 %, 50 % and 90 % of each corner's own VDD", slew=TIMING)
+
+    def test_constraint_sources_name_the_pin_they_constrain(self):
+        """A swapped CEN/WEN source can still trace to a clean bracket (#2366).
+        Read the measured pin directly from each source column."""
+        timing = cl.record_tables(TIMING.read_text())
+        d_zero = cl.record_tables(D_ZERO.read_text())
+        for pin, kind, when, arcs in gl.CONSTRAINT_ARCS:
+            for table, deck in arcs:
+                record = d_zero if deck == gl.D_ZERO_DECK else timing
+                column = record[deck]["head"][2 if kind == "setup" else 3]
+                with self.subTest(deck=deck, kind=kind, when=when, table=table):
+                    self.assertEqual(column.split()[0], pin)
 
     def test_only_the_exercised_polarity_carries_a_constraint(self):
         out = self.gen()
@@ -2624,6 +2646,28 @@ class CornerNameTest(Scratch):
             },
         )
 
+    def test_the_table_read_takes_each_row_s_axes_from_the_matrix(self):
+        """Accepting a row's id as a corner of the ratified matrix settles its
+        process, temperature and supply: the matrix owner holds the three
+        under that id. One read asks it once for that lookup and takes no
+        id apart again, and every row still carries the naming rule's name
+        and the matrix's own supply text (#2344)."""
+        with mock.patch.object(
+            lc, "corner_axes", wraps=lc.corner_axes
+        ) as matrix, mock.patch.object(
+            lc, "corner_parts", wraps=lc.corner_parts
+        ) as parsed:
+            table = lc.corner_table(ROOT / gl.INTERFACE_DECISION)
+        self.assertEqual(matrix.call_count, 1)
+        parsed.assert_not_called()
+        self.assertEqual(
+            {cid: (row["liberty"], row["volt"]) for cid, row in table.items()},
+            {
+                cid: (f"{process}_{lc.LIB_TEMP[temp]}_{vdd.replace('.', 'v')}", vdd)
+                for cid, (process, temp, vdd) in lc.corner_axes().items()
+            },
+        )
+
     def assert_table_rejected(self, table: Path, word: str) -> None:
         """The shared reader rejects `table` naming `word`, and each command's
         projection carries the same message in its own error class."""
@@ -2845,11 +2889,19 @@ class CheckerTest(Scratch):
         changes its number fails the read: the transition is a required table
         of the read-mode `Q` arc, held to the coverage report like any other."""
         q = self.block("    bus (Q)", "    pg_pin (VDD)")
-        group = '        rise_transition (clk_to_q) {\n          index_1 ("0.080");\n          index_2 ("0.020, 0.100");\n          values ("0.377, 1.581");\n        }\n'
+        rise = q_values(SLEW, gl.SLEW_DECKS, TT, RISE)
+        edited = [str(Decimal(rise[0]) + Decimal("0.001")), rise[1]]
+        group = (
+            '        rise_transition (clk_to_q) {\n'
+            '          index_1 ("0.080");\n'
+            '          index_2 ("0.020, 0.100");\n'
+            f"          {values(rise)};\n"
+            '        }\n'
+        )
         self.assertEqual(q.count(group), 1)
         missing = self.text.replace(group, "", 1)
-        scalar = self.text.replace("rise_transition (clk_to_q) {", "rise_transition (scalar) {", 1)
-        changed = self.text.replace('values ("0.377, 1.581");', 'values ("0.378, 1.581");', 1)
+        scalar = self.text.replace(group, group.replace("(clk_to_q)", "(scalar)"), 1)
+        changed = self.text.replace(group, group.replace(values(rise), values(edited)), 1)
         for name, text in (("missing", missing), ("scalar", scalar), ("changed", changed)):
             with self.subTest(name):
                 errors = self.errors_for(text)
@@ -2863,7 +2915,8 @@ class CheckerTest(Scratch):
         self.assertTrue(any("rise_transition (scalar) carries" in e for e in self.errors_for(scalar)))
         self.assertTrue(
             any(
-                "rise_transition of Q rising_edge ('!CEN & GWEN') reads [0.378, 1.581], the coverage report says [0.377, 1.581]" in e
+                f"rise_transition of Q rising_edge ('!CEN & GWEN') reads [{', '.join(edited)}], "
+                f"the coverage report says [{', '.join(rise)}]" in e
                 for e in self.errors_for(changed)
             )
         )
@@ -4227,7 +4280,17 @@ class OpenStaTest(Scratch):
         path = out / "one.json"
         path.write_text(json.dumps(report))
         said = io.StringIO()
-        with redirect_stdout(said):
+        # The checker hands OpenROAD each view by its resolved path, and the
+        # Docker `openroad` wrapper mounts $TMPDIR only under the name it is
+        # given. A symlinked TMPDIR is therefore passed on by its physical
+        # name, which puts the scratch views and the checker's own script
+        # both inside the container.
+        tmp = str(Path(tempfile.gettempdir()).resolve())
+        with (
+            mock.patch.dict("os.environ", TMPDIR=tmp),
+            mock.patch.object(tempfile, "tempdir", tmp),
+            redirect_stdout(said),
+        ):
             rc = st.main(
                 ["--lib-dir", str(out / gl.LIB_SUBDIR), "--coverage", str(path)]
             )

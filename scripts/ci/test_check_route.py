@@ -20,7 +20,8 @@ that, with no PDK, no klt, no klayout and no OpenROAD:
   read, and a duplicate ``PIN``, a missing ``SIZE``, malformed nesting, a
   ``PORT`` that is not ``RECT``s and an off-grid coordinate each fail;
 * the DEF reader on a block small enough to read: ``*`` coordinates, a taper
-  rule, a patch rectangle, a ``VIRTUAL`` jump, a via array, special wiring;
+  rule, a patch rectangle, a ``VIRTUAL`` jump, a via array, special wiring,
+  and a net whose wiring is split over more than one clause;
 * the measurement of signal routing inside the macro outline: a wire is
   clipped to the outline, a wire ending on the boundary is outside, a via
   strictly inside is counted;
@@ -272,6 +273,26 @@ class TinyBlock(unittest.TestCase):
         self.assertEqual((path["points"], path["breaks"]), ([(12000, 21000), (16200, 21000)], {1}))
         _, summary = tiny(text)
         self.assertEqual(summary["signal_routing_inside_macro_outline"]["wire_um_by_layer"], {"Metal2": 1.0})
+
+    def test_a_second_wiring_clause_appends_after_the_first(self):
+        # the last path of a net and of a special net, each moved into a clause of its own
+        text = rewritten(TINY_DEF,
+                         ("NEW Metal1 ( 12200 11000 ) Via1_VV ;", "+ WEIGHT 2 + FIXED Metal1 ( 12200 11000 ) Via1_VV ;"),
+                         ("NEW Metal3 0 + SHAPE STRIPE ( 12000 5000 )", "+ COVER Metal3 0 + SHAPE STRIPE ( 12000 5000 )"))
+        split, whole = check_route.parse_def(text), check_route.parse_def(TINY_DEF)
+        self.assertEqual([path["layer"] for path in split["nets"]["a_m"]["paths"]], ["Metal2", "Metal1"])
+        self.assertEqual([path["layer"] for path in split["specialnets"]["VDD"]["paths"]], ["Metal4", "Metal3", "Metal3"])
+        for section in ("nets", "specialnets"):
+            self.assertEqual(split[section], whole[section])
+        self.assertEqual(tiny(text), tiny())
+
+    def test_wiring_that_fails_in_a_later_clause_is_a_named_error(self):
+        # a_m's first clause and the first path of its second are read before the via with no point
+        text = rewritten(TINY_DEF, ("NEW Metal1 ( 12200 11000 ) Via1_VV ;",
+                                    "+ FIXED Metal1 ( 12200 11000 ) NEW Metal2 Via1_VV ;"))
+        with self.assertRaises(check_route.RouteCheckError) as caught:
+            check_route.parse_def(text)
+        self.assertEqual(str(caught.exception), "NETS: a_m: via 'Via1_VV' with no routing point before it")
 
     def test_routing_inside_the_outline_is_measured(self):
         _, summary = tiny()

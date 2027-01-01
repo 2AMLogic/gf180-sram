@@ -515,7 +515,7 @@ def test_ideal_control_and_rollup():
         check("ideal control compared against the committed record", reduced["ideal_control"]["compared"] == 2
               and reduced["ideal_control"]["max_abs_delta_v"] is not None, reduced["ideal_control"])
         check("per-corner rows carry the pulse and the ideal record value",
-              reduced["corners"][0]["operating_pulse"] == "5.84n"
+              reduced["corners"][0]["oper"]["pulse"] == "5.84n"
               and reduced["corners"][0]["ideal_committed_wtv"] == 1.70634)
 
         partial = td / "partial.md"
