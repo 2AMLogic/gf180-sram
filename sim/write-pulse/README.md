@@ -146,8 +146,9 @@ PDK_ROOT=<pdk root> klt sim --batch-set sim/write-pulse/requests/wrmargin_*.json
 python3 sim/write-pulse/writemargin.py check-klt <outdir>/*/report.json
 ```
 
-**Criterion 3 is OPEN.** The corrected fixture still needs its 54 nominal
-corner/clock results. Closure also requires Monte Carlo evidence for the far
+**Criterion 3 is OPEN, and the collection is blocked on the fleet's klt
+build.** The corrected fixture still needs its 54 nominal corner/clock
+results. Closure also requires Monte Carlo evidence for the far
 cell under the delivered drive, as described in
 [section 3 of the clock-pulse decision](../../spec/clock-pulse-bound-decision.md#3-the-wordline-pulse-at-the-minimum-high-width).
 The [historical record](records/20261230-091500-a6e0c751.md) reported 54 passes
@@ -155,10 +156,45 @@ and 1.188 V from a fixture with a shared high-side resistor and an added
 far-cell load. `check-klt` rejects its reports against the current decks.
 Offline tests: `sim/lib/test_write_margin_delivered.py`.
 
+**What a fleet run returns today** (2027-01-01, probe store
+`manifests/artifacts/write-pulse-20270101-041613-226b5583-probe.summary.md`).
+`wrmargin_h04_l04` was submitted to the batch fleet from a crew worker with
+the submit profile and artifact broker. Job
+`klt-sim-4bed46ce2de2aa006552deb095cd` solved both of its corners (`status:
+pass`, engine exit 0, 322 s per unit), and `check-klt` still refused the
+report:
+
+```
+ERROR: tb_wrmargin_h04_l04.klt.spice: ff/3.300V/-40C: missing or mismatched
+       process_sections, request selects ['ff']
+```
+
+The fleet worker runs **klt 0.10.9**
+(`environment.remote.runner_klt_version`). That build emits neither
+`corners[].process_sections` / `corners[].process_section_lib_sha256` nor the
+runner model-library closure
+(`runner_model_library_closure_status: "unreported"`), and does not confirm
+that `options.ngspice_init` was applied; the client reports both omissions as
+the `batch_process_sections_unconfirmed` and `batch_ngspice_init_unverified`
+diagnostics. The checks that need those fields arrived with `76fb3dd6`
+(2026-12-30), after the superseded collection, so no fleet report has yet
+satisfied them. The newest published klayout-tools release is 0.10.15 and the
+batch image installs a release, so a pin bump alone does not fix it either.
+The remaining seven variants were cancelled unrun rather than spend shared
+Spot budget on reports the grader cannot accept. Tracked as
+`2AMLogic/2am#10621` (fleet image) and `2AMLogic/klayout-tools#12409` (no way
+to require the evidence before dispatch, and no release carries it). Until one
+of those closes, neither the nominal collection nor the mismatch campaign
+below can produce a gradeable row, and a local grid is not an alternative:
+host policy keeps multi-corner runs on the fleet.
+
 ## Device mismatch under the delivered drive
 
 **Collection status.** All 54 corrected nominal margin rows are OPEN. The
-delivered-drive mismatch campaign has no collected draws. The earlier
+delivered-drive mismatch campaign has no collected draws, and has never been
+submitted: its default plan and its controls are generated from verified
+nominal reports, which the fleet cannot yet return (see "What a fleet run
+returns today" above). The earlier
 [54-row pulse record](records/20261230-050300-e6bbf31a.md) establishes
 readback and driver-input overlap at the two offered clocks.
 

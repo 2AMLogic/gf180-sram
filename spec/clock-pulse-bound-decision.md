@@ -9,12 +9,15 @@ recorded passing together; see "Amendment 2026-12-29". Amended 2026-12-29
 (issue #1027): a demonstrated clock period is stated, and no minimum period is
 derived; see "Clock period". Amended 2026-12-30 (issue #1006): the pulse the
 write path receives is measured at the two offered clocks per corner; see
-section 3.
+section 3. Amended 2027-01-01 (issue #1006): section 3 records why criterion
+3's 54 rows are still OPEN -- the batch fleet returns reports the margin
+grader refuses. No stated bound changes.
 **Part of**: #1006 ("spec: state minimum clock pulse and input setup/hold
 bounds an integrator can design against"); its criterion 3 (write margin under
 the pulse the write path receives) is OPEN pending nominal-corner and
-device-mismatch evidence under the delivered drive (section 3). The mismatch
-fixture and grader are available for collection.
+device-mismatch evidence under the delivered drive (section 3). The fixtures
+and graders are merged; collection is blocked on the batch fleet's klt build,
+which does not return the model evidence the grader requires (section 3).
 **Amends**: nothing ratified. It states which measured values are the bound
 behind the "Minimum clock pulse" row `spec/sram.md` carries as *recorded, no
 pass threshold*, names the Liberty arcs that are the setup/hold bound, and
@@ -64,7 +67,9 @@ off:**
   fixture targets the corner's Liberty pair and its `CLK` high minimum with
   `CLK` low at 10 ns. Both the nominal collection and the mismatch evidence
   described in section 3 are outstanding. No corner/clock has a collected
-  corrected margin bound.
+  corrected margin bound. The runs are not merely unstarted: the fleet worker
+  build returns reports the grader refuses, so every one of the 54 rows is
+  OPEN for that reason (section 3).
 
 | Quantity | What is stated | Evidence |
 |---|---|---|
@@ -254,8 +259,36 @@ The [delivered-drive mismatch campaign](../sim/write-pulse/README.md#device-mism
 tests one six-device cell draw across all six write cases and every floor.
 Its two controls check nominal agreement and a disabled observer write.
 It selects both clocks at the limiting nominal corners and at typical and
-slow reference corners. Collection is pending. The fixed-draw fixture
+slow reference corners. Collection is pending, and has never been
+submitted: its default plan and controls are generated from verified nominal
+reports, which do not exist. The fixed-draw fixture
 check establishes device-parameter reuse only.
+
+**Why no row is filled: the attempt, and what refused it** (2027-01-01, issue
+#1006). The eight nominal variants were submitted to the batch fleet from a
+crew worker carrying the submit profile and artifact broker. One returned
+before the set was stopped: `wrmargin_h04_l04`, job
+`klt-sim-4bed46ce2de2aa006552deb095cd`, whose two corners both solved
+(`status: pass`, engine exit 0). `writemargin.py check-klt` refused the
+report all the same -- *missing or mismatched process_sections* -- because the
+fleet worker runs **klt 0.10.9**, which emits neither the per-corner
+`process_sections` / `process_section_lib_sha256` nor the runner
+model-library closure, and does not confirm that the pinned
+`options.ngspice_init` was applied. The grader has required that evidence
+since `76fb3dd6` (2026-12-30), which post-dates the superseded collection, so
+**no fleet report has ever satisfied it**; the archived reports of the
+superseded record show the same worker build and the same absent fields. The
+newest published klayout-tools release is 0.10.15 and the batch image installs
+a release, so bumping the image pin to the newest release would not supply the
+fields either. The remaining seven variants were cancelled unrun rather than
+spend shared Spot budget on reports that cannot be graded
+(`wrmargin_h04_l10` had already exhausted its 600 s capacity wait with
+`batch_no_capacity`). Host policy allows no local grid, so the 54 rows stay
+**OPEN with this reason** rather than measured, failed, or bounded. The one
+returned report, its receipt and the grader transcript are stored as
+`manifests/artifacts/write-pulse-20270101-041613-226b5583-probe.summary.md`;
+it is a probe, not a record, and fills no row. Tracked as
+`2AMLogic/2am#10621` and `2AMLogic/klayout-tools#12409`.
 
 The [bench description](../sim/write-pulse/README.md#write-margin-at-the-far-cell),
 [fixture generator and grader](../sim/write-pulse/writemargin.py) and
