@@ -7,7 +7,9 @@
 #   test-generate-dispatch.sh --update   rewrite it, then review the diff
 #
 # klt, uv, uvx and python3 are exported shell functions that only log their
-# arguments, so no report can be written. Needs no PDK, klt or network.
+# arguments, so no report can be written. A call wrapped in another program
+# (`timeout 60 klt ...`) would bypass them; generate.sh and lvs.sh have none.
+# Needs no PDK, klt or network.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 EXPECTED=$PWD/generate-dispatch.expected
@@ -18,9 +20,10 @@ export FX FAIL_CALL=
 
 # Log one call, then exit as the real tool does on the committed layout: 4 for
 # `klt erc` (antenna half not graded), 3 for the macro's native DRC (density
-# violations). The call that equals $FAIL_CALL exits 1 instead.
+# violations). The call that equals $FAIL_CALL exits with a code the script must
+# refuse: 3 (violations or mismatch), or 4 (inconclusive) where 3 is accepted.
 stub() {
-    local arg line=" "
+    local arg line=" " ok=0 bad=3
     for arg; do
         case $arg in
             _note=*) arg='_note=...' ;;
@@ -30,10 +33,11 @@ stub() {
     done
     echo "$line" >> "$FX/log"
     case $line in
-        "$FAIL_CALL") return 1 ;;
-        *' klt erc '*) return 4 ;;
-        *' klt drc --engine klayout '*' topcell=sram_256x32 '*) return 3 ;;
+        *' klt erc '*) ok=4 ;;
+        *' klt drc --engine klayout '*' topcell=sram_256x32 '*) ok=3 bad=4 ;;
     esac
+    [[ $line != "$FAIL_CALL" ]] || return "$bad"
+    return "$ok"
 }
 klt() { stub klt "$@"; }
 uv() { stub uv "$@"; }
