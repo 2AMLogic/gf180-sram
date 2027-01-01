@@ -3181,6 +3181,22 @@ class GeneratorTest(Scratch):
                 ],
                 "does not follow from its map",
             ),
+            "high axis records FAIL then PASS at 6 ns": (
+                [(row, row.replace("`4:F 6:P 8:P", "`4:F 6:F 6:P 8:P"))],
+                "does not follow from its map",
+            ),
+            "high axis records PASS then FAIL at 6 ns": (
+                [(row, row.replace("`4:F 6:P 8:P", "`4:F 6:P 6:F 8:P"))],
+                "does not follow from its map",
+            ),
+            "low axis records FAIL then PASS at 4 ns": (
+                [(row, row.replace("`4:P 6:P 8:P", "`4:F 4:P 6:P 8:P"))],
+                "does not follow from its map",
+            ),
+            "low axis records PASS then FAIL at 4 ns": (
+                [(row, row.replace("`4:P 6:P 8:P", "`4:P 4:F 6:P 8:P"))],
+                "does not follow from its map",
+            ),
             "floor marker misstated": (
                 [(row, row.replace("4 ns (grid floor)", "4 ns"))],
                 "misstates the grid floor",
@@ -4421,6 +4437,43 @@ class CheckerTest(GeneratedViews):
                 "['`ss/2.970V/125C`', '8 ns', '`4:F 6:F 8:P 10:P 12:P 14:P`', '6 ns', '`4:P 6:P 8:P 10:P`']"
             ],
         )
+        high, low = "`4:F 6:F 8:P 10:P 12:P 14:P`", "`4:F 6:P 8:P 10:P`"
+        pulse_row = "| `ss/2.970V/125C` | 8 ns | {0} | 6 ns | {1} |"
+        reuse_row = "| `ss_125c_2.97v` | 8 ns | {0} | 6 ns | {1} |"
+        for name, maps, deck in (
+            ("low axis, FAIL first", (high, "`4:F 6:F 6:P 8:P 10:P`"), "fall_constraint"),
+            ("low axis, PASS first", (high, "`4:F 6:P 6:F 8:P 10:P`"), "fall_constraint"),
+            (
+                "high axis, PASS first",
+                ("`4:F 6:P 6:F 8:P 10:P 12:P 14:P`", low),
+                "rise_constraint",
+            ),
+            (
+                "high axis, FAIL first",
+                ("`4:F 6:F 6:P 8:P 10:P 12:P 14:P`", low),
+                "rise_constraint",
+            ),
+        ):
+            with self.subTest(name):
+                pulse = self.rewritten(
+                    PULSE, [(pulse_row.format(high, low), pulse_row.format(*maps))]
+                )
+                timing = self.rewritten(
+                    TIMING, [(reuse_row.format(high, low), reuse_row.format(*maps))]
+                )
+                self.assert_fails(timing, pulse, "does not follow from its map")
+                self.assertEqual(
+                    [
+                        e
+                        for e in diagnostics(self.out, timing, pulse)
+                        if "whose width does not follow" in e
+                    ],
+                    [
+                        "ss_125c_2.97v: CLK "
+                        f"{deck} is written from a pulse axis whose width does not follow from its map: "
+                        f"['`ss/2.970V/125C`', '8 ns', '{maps[0]}', '6 ns', '{maps[1]}']"
+                    ],
+                )
 
     def test_pulse_values_come_from_the_record_s_result_table(self):
         """The checker reads the pulse record's ``Result`` table -- the
