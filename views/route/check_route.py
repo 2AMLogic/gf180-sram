@@ -172,14 +172,14 @@ def _group(words: list[str], at: int) -> tuple[list[str], int]:
     return words[at + 1:end], end + 1
 
 
-def _wiring(words: list[str], at: int, special: bool) -> tuple[list[dict], int]:
+def _wiring(words: list[str], at: int, special: bool, paths: list[dict]) -> int:
     """Parse one ``ROUTED``/``FIXED``/``COVER`` wiring statement whose first
-    layer name is at ``words[at]``. Returns its paths and the index of the
-    ``+`` that ends it (or ``len(words)``). A path is ``{"layer", "points":
-    [(x, y), ...], "breaks": {index, ...}, "vias": [(x, y, name), ...]}``;
-    consecutive points are one centreline segment unless the later one's
-    index is in ``breaks`` (a ``VIRTUAL`` jump)."""
-    paths: list[dict] = []
+    layer name is at ``words[at]``, appending each of its paths to ``paths``
+    (the net's own list) as it is read. Returns the index of the ``+`` that
+    ends it (or ``len(words)``). A path is ``{"layer", "points": [(x, y),
+    ...], "breaks": {index, ...}, "vias": [(x, y, name), ...]}``; consecutive
+    points are one centreline segment unless the later one's index is in
+    ``breaks`` (a ``VIRTUAL`` jump)."""
     i = at
     while i < len(words):
         path = {"layer": words[i], "points": [], "breaks": set(), "vias": []}
@@ -197,7 +197,7 @@ def _wiring(words: list[str], at: int, special: bool) -> tuple[list[dict], int]:
                 if i + 1 < len(words) and words[i + 1] in ("SHAPE", "STYLE"):
                     i += 3
                     continue
-                return paths, i
+                return i
             if word == "(":
                 group, i = _group(words, i)
                 if len(group) not in (2, 3):
@@ -232,7 +232,7 @@ def _wiring(words: list[str], at: int, special: bool) -> tuple[list[dict], int]:
                     raise RouteCheckError(f"via '{word}' with no routing point before it")
                 path["vias"].append((last[0], last[1], word))
                 i += 1
-    return paths, i
+    return i
 
 
 def _net(words: list[str], special: bool) -> dict:
@@ -248,8 +248,7 @@ def _net(words: list[str], special: bool) -> dict:
             raise RouteCheckError(f"net {net['name']}: expected '+' at '{' '.join(words[i:i + 4])}'")
         key = words[i + 1] if i + 1 < len(words) else ""
         if key in ("ROUTED", "FIXED", "COVER"):
-            paths, i = _wiring(words, i + 2, special)
-            net["paths"] += paths
+            i = _wiring(words, i + 2, special, net["paths"])
             continue
         if key == "USE" and i + 2 < len(words):
             net["use"] = words[i + 2]
