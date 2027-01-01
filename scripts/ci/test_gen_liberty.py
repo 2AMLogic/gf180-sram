@@ -53,6 +53,10 @@ rule that must catch it:
   row, an off-grid supply, a missing row, a minimum its own map contradicts
   and a misstated floor marker each fail, and the timing record's reused copy
   must agree with the pulse record;
+* every header states the records' linear input ramp and, as its slew at the
+  library's 10-90 % thresholds, 0.8 of that ramp; all four ``Q`` tables of
+  the file are indexed at that slew and the coverage report describes the
+  same ramp and index (#2410);
 * every header states the bit-line load of the ``min_pulse_width`` values
   (issue #1095): the sweep at the 20 fF lumped stand-in per bit line is
   their source, cited by its record, and the same sweep at the layout-derived
@@ -194,6 +198,11 @@ PAIR = ROOT / gl.PAIR_RECORD
 # record so the "another DUT revision" cases follow a refresh of the records
 # (#939) instead of pinning the pre-fix netlist's revision.
 DUT_REV = re.search(r"sram_256x32\.spice` at `([0-9a-f]+)`", TIMING.read_text()).group(1)
+# The linear input ramp the records of reference state in their stimulus
+# clause ("0.1 ns linear ramps (0 to 100 %, ..."), read from the timing record
+# so the views' slew figures are held to the ramp that was measured and not to
+# a copy of the generator's constant (#2410).
+RAMP_NS = Decimal(re.search(r"(\S+) ns linear ramps \(0 to 100 %", TIMING.read_text()).group(1))
 # The first timing record is of the netlist before #869's fix, so the
 # companions it is generated with are the transition, pulse and `arc_d_zero`
 # records of that same revision (the records of reference until #939): the
@@ -840,11 +849,36 @@ class GeneratorTest(Scratch):
             (27, 0, 27),
         )
         self.assertEqual(diagnostics(out, TIMING, PULSE), [])
+        # One ramp is behind every slew figure (#2410). The index of the Q
+        # tables, as each coverage entry lists it for its own file:
+        q_slews = {
+            Path(entry["file"]).name: [
+                Decimal(i) for t in entry["tables"] if t["template"] == "clk_to_q" for i in t["index_1"]
+            ]
+            for entry in report["shipped"]
+        }
         for name in names:
             header = decoded_header((out / gl.LIB_SUBDIR / name).read_text(encoding="ascii"))
             self.assertIn("CLK widths are one pair (issue #1104)", header, name)
             self.assertIn("every wider clock passes, and that is not shown.", header, name)
             self.assertIn("spec/clock-pulse-bound-decision.md", header, name)
+            # The header states the records' ramp, the slew it gives for it is
+            # the 10 % to 90 % interval of that linear ramp (0.8 of it), and
+            # all four Q tables are indexed at that slew.
+            stated = re.search(
+                r"(\S+) ns linear input ramps \((\S+) ns at this library's 10-90 % slew thresholds\)", header
+            )
+            self.assertIsNotNone(stated, name)
+            ramp, slew = (Decimal(number) for number in stated.groups())
+            self.assertEqual(ramp, RAMP_NS, name)
+            self.assertEqual(slew, RAMP_NS * Decimal("0.8"), name)
+            self.assertEqual(q_slews[name], [slew] * 4, name)
+        # The report describes that ramp and that index once for all corners.
+        self.assertEqual(
+            report["characterization"]["input_slew_ns"],
+            {"index": gl.INPUT_SLEW_NS, "bench": f"{RAMP_NS} ns linear ramp, 0 to 100 % of VDD"},
+        )
+        self.assertEqual(Decimal(gl.INPUT_SLEW_NS), RAMP_NS * Decimal("0.8"))
         self.assertEqual(
             report["sources"],
             {

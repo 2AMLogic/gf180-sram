@@ -219,6 +219,15 @@ CLKQ_LOAD_PF = {
     f"clkq_c{load_ff}": f"{load_ff / 1000:.3f}" for load_ff in CLKQ_LOADS_FF
 }
 SLEW_DECKS = tuple(f"clkq_slew_c{load_ff}" for load_ff in CLKQ_LOADS_FF)
+# The one input stimulus (#2410): the bench drives `CLK` and every input with a
+# linear ramp, 0 to 100 % of VDD, and a linear ramp crosses this library's
+# 10 % and 90 % slew thresholds 0.8 of its duration apart. The stimulus clause
+# required of every record, each header, the coverage report and the slew
+# index of the `Q` tables are all written from these, so none states a ramp
+# the others do not.
+INPUT_RAMP_NS = Decimal("0.1")
+INPUT_SLEW = INPUT_RAMP_NS * Decimal("0.8")
+INPUT_SLEW_NS = f"{INPUT_SLEW:.3f}"  # as the tables and the report index it
 # The (signal, mode) each setup/hold deck measures, in deck order (#705); the
 # record's column titles for it are `record_markdown.arc_columns`'s (#1969).
 ARC_DECKS = {
@@ -286,7 +295,7 @@ EXERCISED = {
 }
 CONDITIONS = (
     "`CLK` 10 ns high / 10 ns low (the ratified operating point of `sim/macro-smoke`)",
-    "0.1 ns linear ramps (0 to 100 %, about 0.08 ns 10-90 %) on `CLK` and on every input",
+    f"{INPUT_RAMP_NS} ns linear ramps (0 to 100 %, about {INPUT_SLEW} ns 10-90 %) on `CLK` and on every input",
 )
 # The transition record must state the levels and the same-bit pairing.
 # The second wording is retained for the append-only #838 record, whose
@@ -324,7 +333,6 @@ def _constraint_arcs() -> tuple:
 CONSTRAINT_ARCS = _constraint_arcs()
 SIGNAL_PINS = ("A", "CEN", "GWEN", "CLK", "D", "WEN", "Q")
 CLKQ_WHEN = "!CEN & GWEN"
-INPUT_SLEW_NS = "0.080"
 
 
 def interface_mapping(path: Path) -> dict[str, dict]:
@@ -1364,8 +1372,8 @@ def header_lines(
         "netlist, reduced array, load, slew and offset grid); "
         f"{INTERFACE_DECISION} (pin widths, polarity, corner name); "
         f"views/{COVERAGE_REPORT} (the record row behind each value).",
-        "Characterization conditions (the records' own): CLK 10 ns high / 10 ns low, 0.1 ns linear input ramps "
-        "(0.08 ns at this library's 10-90 % slew thresholds), delays at 50 % of VDD, transitions at 10 % and "
+        f"Characterization conditions (the records' own): CLK 10 ns high / 10 ns low, {INPUT_RAMP_NS} ns linear input ramps "
+        f"({INPUT_SLEW} ns at this library's 10-90 % slew thresholds), delays at 50 % of VDD, transitions at 10 % and "
         f"90 % of VDD, Q load {' and '.join(f'{ff} fF' for ff in CLKQ_LOADS_FF)} per bit, ideal input sources.",
         "What is written, and which end of each bracket: cell_rise / cell_fall -- CLK 50 % rising crossing to "
         "the LAST Q 50 % crossing, the slowest of all 32 bits and timed reads, at each measured load (index_2) "
@@ -1602,7 +1610,7 @@ def coverage_report(
             "circuit": provenance["circuit"],
             "input_slew_ns": {
                 "index": INPUT_SLEW_NS,
-                "bench": "0.1 ns linear ramp, 0 to 100 % of VDD",
+                "bench": f"{INPUT_RAMP_NS} ns linear ramp, 0 to 100 % of VDD",
             },
             "q_loads_pf": list(CLKQ_LOAD_PF.values()),
             "delay_threshold": "50 % of the corner's own VDD on CLK and on every Q bit",
