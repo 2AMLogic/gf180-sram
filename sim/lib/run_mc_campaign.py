@@ -40,8 +40,8 @@ here, imported, unchanged:
 The committed MC evidence (`sim/*/mc/`) predates the retirement and is
 append-only; each record's "Reproduce" section carries the exact CLI
 invocation that produced it. Those command lines no longer run:
-`mc-build` + `klt sim` + `mc-reduce` is the generator now, and minting NEW
-MC records under the pinned environment is #272's re-qualification.
+`mc-build` + `klt sim` + `mc-reduce` is the generator now, and
+`sim/lib/mint_records.py mc` mints new MC records from its grading.
 
 ## Mismatch mechanism (unchanged, still load-bearing)
 
@@ -203,8 +203,9 @@ To run a Monte Carlo campaign now (per sim/README.md "Staged migration to
 A single corner may be probed locally with `klt sim ... --backend local`.
 The committed records under sim/*/mc/ are append-only evidence; their
 "Reproduce" command lines (which name this script's retired CLI) are the
-historical invocations that produced them. Minting new MC records under
-the pinned environment is #272's re-qualification.
+historical invocations that produced them. To mint a new MC record from
+the mc-reduce grading, run `python3 sim/lib/mint_records.py mc` (see
+sim/README.md "Running a campaign").
 """
 
 
