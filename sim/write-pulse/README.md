@@ -176,15 +176,17 @@ and [worker evidence verification](https://github.com/2AMLogic/2am/issues/10621)
 
 ## Device mismatch under the delivered drive
 
-**Collection status.** No draws have been collected. The
-[nominal rows](records/20270101-060539-30e244e5.md) identify the points the
-default plan selects: both clocks at `ss/2.970V/25C` (the limiting corner),
-`tt/3.300V/25C` and `ss/2.970V/125C`. `margin_mc.py stage --nominal` and
-`check_margin_mc.py` accept only `--backend batch` reports, each corner traced
-to its job, so they refuse the `local-parallel` nominal reports. The campaign
-needs a `sim` image with a capable klt and the nominal rows re-collected
-through it, or a reviewed extension of that check to `repo-script` jobs. The
-[54-row pulse record](records/20261230-050300-e6bbf31a.md) establishes
+**Collection status: partial, two of six populations.**
+[`records/20270101-075146-157f4f2f.md`](records/20270101-075146-157f4f2f.md) has both
+offered clocks at `ss/2.970V/25C`, the corner with the lowest nominal
+headroom. Every measured mismatch draw is written: 200 of 200 at the 8 / 4 ns
+Liberty pair and 200 of 200 at 8 / 10 ns, with at least 1.114 V of
+headroom. The mismatch-off controls reproduce the
+[nominal rows](records/20270101-060539-30e244e5.md) and every disabled-write
+control fails to write. The four populations at `tt/3.300V/25C` and
+`ss/2.970V/125C` have no draws. They use the same stage and seed, so a later
+collection adds their blocks and reduces them together with the stored ones.
+The [54-row pulse record](records/20261230-050300-e6bbf31a.md) establishes
 readback and driver-input overlap at the two offered clocks.
 
 Each draw represents **one grounded, six-transistor far cell** tested on
@@ -228,15 +230,63 @@ precision and requires exact zeros for mismatch-off controls.
 
 Use the Python environment of the collection KLT (`f3c51ea0` supports both
 the model-closure evidence and the seed replay), with its `yield` extra.
-On the submitting host, `nominal` below is the output directory of the
-corrected nominal batch set. Stage requests in a fresh scratch directory
-inside the source checkout. They reference the tracked testbenches so KLT
-retains all deck and include names in its report. For replay, restore the
-stage at its original path relative to the same revision.
+Stage requests in a fresh scratch directory inside the source checkout. They
+reference the tracked testbenches so KLT retains all deck and include names
+in its report. For replay, restore the stage at its original path relative
+to the same revision.
+
+**Through `repo-script` jobs** (the route in use while the `sim` image's own
+klt is too old). One solve takes 6 to 16 minutes and a job has one hour, so
+`stage --block 16` splits each population into requests of at most 16 draws.
+Each block has its own seed, derived from the base seed, corner, clock, kind
+and block number, so the blocks of a population are independent draws and a
+draw is identified by its block and sample index. `shards` prints one
+argument list per job. A job solves at most two blocks, one after the other.
+[`fleet_mc.sh`](fleet_mc.sh) is the payload. It stages the point again on the
+instance, at the same path, because the deck path a request names is part of
+its identity. `nominal` below holds the objects of the
+[nominal record](records/20270101-060539-30e244e5.md) as stored, each `sNN/`
+with its `run.json`, `status.json` and `files/`.
 
 ```sh
 set -e
 python3 scripts/store_artifacts.py --preflight
+mc=.artifact-scratch/write-pulse-mc   # fleet_mc.sh stages at this path too
+python sim/write-pulse/margin_mc.py stage "$mc/stage" --seed 20261230 --block 16 \
+  --nominal "$nominal"/*/s*/files/fleet-out/*/report.json
+python sim/write-pulse/margin_mc.py shards "$mc/stage"   # one --shard per line
+<2am>/infra/aws/repo-script-submit.py --source-dir . --issue 1006 \
+  --script sim/write-pulse/fleet_mc.sh \
+  --requirements sim/write-pulse/requirements-fleet.txt \
+  --image-profile sim --needs tool:ngspice --needs pdk:gf180mcuD \
+  --shard "<line>" --shard "<line>" \
+  --output fleet-out --max-launch-attempts 2 --wait-for-capacity 600 \
+  --out "$mc/fleet/<group>"
+python sim/write-pulse/check_margin_mc.py "$mc/stage" "$mc/fleet" \
+  --nominal "$nominal"/*/s*/files/fleet-out/*/report.json --out "$mc/results"
+```
+
+A `local-parallel` report names no batch job. The grader takes one as fleet
+evidence only where `repo-script-submit.py` collected it: under a job's
+`files/`, beside that job's `run.json` and `status.json`. It recomputes the
+digest of the output directory and compares it with the one the job recorded
+in `run.json`. The job then stands as the producer of every corner in the
+report. A report copied out of its job's output, an output with a changed or
+added file, and an output the job did not write are all refused. A job that
+was interrupted, timed out or failed is run again from scratch, so its
+partial output is passed over and its block stays uncollected. The grader
+finds each block's report under the directory given, in any group, and
+refuses a block collected twice. Groups submitted at different times
+therefore reduce together, and a later group can add the blocks still
+missing. The same rule lets `stage --nominal` and the control check read the
+`repo-script` nominal reports.
+
+**Through `klt sim --backend batch`**, once the `sim` image carries a capable
+klt. `nominal` is then the output directory of a nominal batch set collected
+the same way. Without `--block` a population is one request, which klt
+splits across jobs itself.
+
+```sh
 mc=.artifact-scratch/write-pulse-mc
 python sim/write-pulse/margin_mc.py stage "$mc/stage" \
   --nominal "$nominal"/*/report.json --seed 20261230
@@ -258,9 +308,14 @@ Interrupted batch sets can resume in the same output directory. To grade a
 partial collection, run the reduction on the reports that returned.
 
 `results/draws.json` accounts for every requested index, seed, producing job
-when observed, and all six case verdicts for each graded draw. The recorded
-digests identify the exact report bytes used to grade both nominal and
-mismatch results. Each measured row must trace to a producing batch job.
+when observed, and all six case verdicts for each graded draw. In a `--block`
+stage each draw also carries its block, and the population lists one report
+digest per block. The recorded digests identify the exact report bytes used
+to grade both nominal and mismatch results. Each measured row must trace to
+a producing fleet job: the batch job a `klt sim --backend batch` report
+names, or the `repo-script` job whose recorded output holds the report.
+`results/summary.md` gives the coverage, both control checks, the `klt yield`
+figures and one row per collected draw as tables for the record.
 The macro readback qualifies the drive for each cell draw. A wrong word or
 missing bit makes the draw OPEN for yield. The record retains the readback
 verdict, each observer case and the minimum headroom when all six cases pass.
