@@ -192,6 +192,11 @@ D_ZERO_TABLES = {
     ("D", "setup_rising", "!CEN & !GWEN", "fall_constraint"): "setup",
     ("D", "hold_rising", "!CEN & !GWEN", "rise_constraint"): "hold",
 }
+# The sweep a scalar constraint is written from and that sweep's bracket in
+# its deck's four-cell row (corner, sweep status, `T_su`, `T_h`), by the
+# timing type the table was matched to the file on (#2636). The citation's
+# own `sweep` must agree with it; it never chooses the cell.
+ARC_CELLS = {"setup_rising": ("setup", 2), "hold_rising": ("hold", 3)}
 
 
 class LibertyError(ValueError):
@@ -996,7 +1001,9 @@ def check_traced(
     row is a clean PASS (a CLK-to-Q, transition or setup/hold row) or a
     self-consistent pulse axis by this checker's own reading. A table cites
     the record its deck is in: an `arc_d_zero` table the `d_zero` record and
-    no other table that one."""
+    no other table that one. A setup or hold table names its own sweep and
+    cites that sweep's cell of the row (:data:`ARC_CELLS`), so a setup
+    bracket cannot stand in a hold table or a hold bracket in a setup one."""
     cid, errors = entry["corner_id"], []
     deck_records = {"timing_record": timing, "slew_record": slew, "d_zero_record": d_zero}
     for t in entry["tables"]:
@@ -1032,6 +1039,19 @@ def check_traced(
                     f"got {t['deck']} at {t.get('index_2')}"
                 )
                 continue
+        elif record_file in deck_records:
+            sweep, column = ARC_CELLS.get(t["timing_type"], (None, None))
+            if sweep is None:
+                errors.append(
+                    f"{cid}: {t['pin']} {t['table']} cites {record_file} for {t['timing_type']}, "
+                    "which is neither a setup nor a hold check"
+                )
+                continue
+            if t.get("sweep") != [sweep]:
+                errors.append(
+                    f"{cid}: {t['pin']} {t['table']} requires the {sweep} sweep for {t['timing_type']}, "
+                    f"got {t.get('sweep')}"
+                )
         for i, (value, record, deck) in enumerate(
             zip(t["values"], t["record"], t["deck"], strict=True)
         ):
@@ -1085,20 +1105,18 @@ def check_traced(
                             f"but the {head[clkq_column]} column of {deck} contains {row[clkq_column]!r}"
                         )
                         continue
-                elif row.count(record) != 1:
+                elif len(row) != 4 or record != row[column]:
+                    # The row's clean-PASS verdict below already holds both
+                    # brackets to their markers and bounds.
                     errors.append(
-                        f"{cid}: {t['pin']} {t['table']} cites {record!r}, which is not one cell of its {deck} row"
+                        f"{cid}: {t['pin']} {t['table']} is a {sweep} arc written from {record!r}"
+                        if record in row
+                        else f"{cid}: {t['pin']} {t['table']} cites {record!r}, which is not one cell of its {deck} row"
                     )
                     continue
                 if not deck_record.is_clean(deck, cid):
                     errors.append(
                         f"{cid}: {t['pin']} {t['table']} is written from a row that is not a clean PASS: {row[1:]}"
-                    )
-                if t["pin"] != "Q" and not clean_bracket(
-                    "su" if t.get("sweep", ["?"])[i] == "setup" else "h", record
-                ):
-                    errors.append(
-                        f"{cid}: {t['pin']} {t['table']} is a {t.get('sweep', ['?'])[i]} arc written from {record!r}"
                     )
             else:
                 errors.append(
