@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -130,7 +131,17 @@ def top(tag):
             f".param wmwrite=0\n.include './{wm.deck_name(tag)}'\n.include './{OVERLAY}'\n")
 
 
-def make_request(label, clock, pair, kind, count, seed, bench_dir, *, cards=None):
+def blocks(count, block=None):
+    """Sample counts of the requests that together make one population."""
+    if block is None:
+        return [count]
+    if type(block) is not int or block <= 0:
+        raise ValueError("expected a positive block size")
+    return [min(block, count - start) for start in range(0, count, block)]
+
+
+def make_request(label, clock, pair, kind, count, seed, bench_dir, *, cards=None, block=0):
+    """`block` numbers an independently seeded part of a population. Block 0 is the unsplit request."""
     if kind not in KINDS or type(count) is not int or count <= 0:
         raise ValueError("expected mm, ctrl or nc and a positive sample count")
     tag = wp.variant_tag(*pair)
@@ -146,7 +157,7 @@ def make_request(label, clock, pair, kind, count, seed, bench_dir, *, cards=None
     for item in injected:
         probe = coefficient_probe(item["instance"], item["parameter"])
         req["measurements"].append({"name": probe, "unit": "1", "spice": f".meas tran {probe} FIND v({probe}) AT=1n"})
-    req["monte_carlo"] = {"n": count, "seed": derive_seed(seed, label, kind, 0, side=clock),
+    req["monte_carlo"] = {"n": count, "seed": derive_seed(seed, label, kind, block, side=clock),
                           "vary": "mismatch", "injected": injected, "injected_scale": int(kind != "ctrl")}
     return tag, req
 
@@ -166,11 +177,41 @@ def points_from_rows(rows):
     return [(label, clock) for label, clock in rows if label in corners]
 
 
-def request_stem(label, clock, kind):
-    return f"{label.replace('/', '_')}_{clock}_{kind}"
+def request_stem(label, clock, kind, block=None):
+    return f"{label.replace('/', '_')}_{clock}_{kind}" + ("" if block is None else f"_b{block:02d}")
 
 
-def stage(out, points, counts, seed, *, nominal_reports=None):
+def population_requests(label, clock, pair, kind, count, seed, bench_dir, block, *, cards=None):
+    """The request of each block of one population, by stem."""
+    return {request_stem(label, clock, kind, None if block is None else index):
+            make_request(label, clock, pair, kind, size, seed, bench_dir, cards=cards, block=index)[1]
+            for index, size in enumerate(blocks(count, block))}
+
+
+def shards(plan):
+    """One `fleet_mc.sh` argument list per fleet job. A job solves at most one block size of draws at one point."""
+    block = plan.get("block")
+    if block is None:
+        raise ValueError("stage with --block to split the populations across fleet jobs")
+    head = [str(plan["seed"]), *(str(plan["counts"][kind]) for kind in KINDS), str(block)]
+    jobs = []
+    for label, clock in plan["points"]:
+        parts = [(size, f"{kind}:{index}") for kind in KINDS
+                 for index, size in enumerate(blocks(plan["counts"][kind], block))]
+        bins = []  # first fit, largest first: the short last blocks and the controls share a job
+        for size, name in sorted(parts, key=lambda part: -part[0]):
+            for held in bins:
+                if held[0] + size <= block:
+                    held[0] += size
+                    held[1].append(name)
+                    break
+            else:
+                bins.append([size, [name]])
+        jobs.extend(shlex.join([*head, label, clock, *names]) for _, names in bins)
+    return jobs
+
+
+def stage(out, points, counts, seed, *, nominal_reports=None, block=None):
     if out.exists():
         raise ValueError(f"stage already exists: {out}")
     if nominal_reports is not None:
@@ -193,11 +234,10 @@ def stage(out, points, counts, seed, *, nominal_reports=None):
         if pair is None:
             raise ValueError(f"no offered {clock} clock at {label}")
         for kind, count in zip(KINDS, counts, strict=True):
-            _, req = make_request(label, clock, pair, kind, count, seed, bench_dir, cards=cards)
-            stem = request_stem(label, clock, kind)
-            if stem in requests:
+            staged = population_requests(label, clock, pair, kind, count, seed, bench_dir, block, cards=cards)
+            if staged.keys() & requests.keys():
                 raise ValueError(f"repeated sampling point {label} {clock}")
-            requests[stem] = req
+            requests.update(staged)
     # A stage identifies a particular campaign. Never mix stale requests from
     # an earlier selection into a batch-set glob.
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -209,6 +249,8 @@ def stage(out, points, counts, seed, *, nominal_reports=None):
         plan = {"selection": "nominal" if nominal_reports is not None else "explicit",
                 "points": points, "counts": dict(zip(KINDS, counts, strict=True)), "seed": seed,
                 "testbench_from_requests": bench_dir}
+        if block is not None:
+            plan["block"] = block
         (ready / "campaign.json").write_text(json.dumps(plan, indent=2) + "\n")
         ready.rename(out)
     return len(requests)
@@ -228,18 +270,24 @@ def main():
     build.add_argument("--samples", type=int, default=200)
     build.add_argument("--controls", type=int, default=4)
     build.add_argument("--negative", type=int, default=100)
+    build.add_argument("--block", type=int,
+                       help="split each population into independently seeded requests of at most this many draws")
     build.add_argument("out", type=Path)
+    jobs = sub.add_parser("shards", help="print one fleet_mc.sh argument list per fleet job of a --block stage")
+    jobs.add_argument("stage", type=Path)
     args = parser.parse_args()
     try:
         if args.command == "stage":
             count = stage(args.out, args.point, (args.samples, args.controls, args.negative), args.seed,
-                          nominal_reports=args.nominal)
+                          nominal_reports=args.nominal, block=args.block)
             print(f"Staged {count} requests in {args.out}")
+        elif args.command == "shards":
+            print("\n".join(shards(json.loads((args.stage / "campaign.json").read_text()))))
         else:
             (wm.TB_DIR / OVERLAY).write_text(overlay(args.model))
             for tag in wp.variants(wp.offered()):
                 (wm.TB_DIR / deck_name(tag)).write_text(top(tag))
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, KeyError) as exc:
         parser.exit(1, f"{exc}\n")
 
 
