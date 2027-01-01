@@ -672,12 +672,7 @@ def pex_report():
 
 
 def derive_load(rep):
-    with tempfile.TemporaryDirectory() as d:
-        src, dst = Path(d) / "raw.json", Path(d) / "load.json"
-        src.write_text(json.dumps(rep))
-        with contextlib.redirect_stdout(io.StringIO()):
-            derive.main(["load", str(src), "--report", "sim/pex/bitline-load/extract-report.json", "-o", str(dst)])
-        return json.loads(dst.read_text())
+    return derive.load_table(rep, "sim/pex/bitline-load/extract-report.json")
 
 
 class DeriveLoadTest(unittest.TestCase):
@@ -805,6 +800,7 @@ class DeriveLoadTest(unittest.TestCase):
         self.assertEqual(doc["wire"]["deck_ff"], 14.5)
         self.assertEqual(doc["wire"]["deck_net"], lines[7])
         self.assertEqual(doc["wire"]["total_ff"]["min"], 11.5)
+        self.assertEqual(doc["source"]["report"], "sim/pex/bitline-load/extract-report.json")
         self.assertEqual(doc["source"]["layout"], "layout/macro/sram_256x32.gds")
         self.assertEqual(doc["source"]["input_content_hash"], "sha256:00")
         j = doc["junction"]
