@@ -6,11 +6,11 @@
   "summary": "Design-sources attestation: the pinned set is design/README.md (which documents the regeneration commands and freshness check), the generator design/generate_array.py, the committed bitcell and 256x32 array schematics, and the netlists derived from them under design/netlist/. The pins prove these files are the ones attested; they do not prove the netlists were regenerated from the schematics -- that is documented in design/README.md and was verified by hand, CI does not re-run xschem.",
   "provenance": {
     "input": {
-      "content_hash": "sha256:c28b6e1ee27124eef8e50ce11e6feca2308c9e7ac3b89ccb799c23e4eb13c65c",
+      "content_hash": "sha256:c7ef1c4fbd9382616e72076d146502694099c5f52649cca18d57b6b84472353d",
       "paths": [
         {
           "path": "design/README.md",
-          "content_hash": "sha256:381b27007192c631377bb9f851d77722544481a4c0fdf44e64657909a3d1e8c0"
+          "content_hash": "sha256:401a5a45ea3553ddac26a0f40e15bbd1af17a61f625c80a8c79595f40b6d39f6"
         },
         {
           "path": "design/generate_array.py",
@@ -18,7 +18,7 @@
         },
         {
           "path": "design/bitcell_6t.sch",
-          "content_hash": "sha256:d8eeeffae7ecc8dc244b10b2bf163edbc6a816660568ca873b5399d3385a1cea"
+          "content_hash": "sha256:05d525beff77b849eda9396be613a6740836c9f885bfdd0743b83ff264dad72d"
         },
         {
           "path": "design/sram_256x32_array.sch",

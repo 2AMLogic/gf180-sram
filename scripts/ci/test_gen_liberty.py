@@ -72,6 +72,12 @@ rule that must catch it:
 * the checker reads the pulse record's ``Result`` table, the section the
   generator reads, and only under the pulse header: the same intact table
   under another heading supplies no citation (#731);
+* the checker reads a view's ``CLK`` pair at that view's own corner (#2626):
+  the two tables must cite one pulse row whose process, temperature and
+  supply are the corner's, so a pair graded FAIL there is refused although
+  the row of a corner where it passed holds the same cells, whichever table
+  cites it, and no shipped width may cite another corner's row; a supply a
+  record spells its own way is still read under that spelling;
 * the generator and the timing renderer take the pulse record's rows from
   one reader, ``sim/lib/record_markdown.py``: the table under another
   heading supplies none to either (#772), and the record's table headers and
@@ -100,6 +106,10 @@ rule that must catch it:
   directly in ``liberty/`` and the coverage report -- so a backup kept
   elsewhere under the out-dir never fails it, while an extra file in
   ``liberty/`` still does (#736);
+* the freshness check holds its two regenerations to each other, path by
+  path: a second run that writes other bytes at one path, or one file more
+  -- an empty file, which is not an absent one -- fails as not deterministic
+  although every delivered file is what the first run wrote (#2640);
 * each CLI builds its summary from the coverage report it wrote or validated:
   the generator never reads the text back and the checker reads it once, so a
   report replaced in between is never what the counts come from (#670);
@@ -325,8 +335,9 @@ def generator_args(
     given. `Scratch.gen`, `Scratch.assert_fails` and the checker tests'
     baseline pass them to `main` in process, through `cli`: the generator is
     imported already, and an interpreter of its own per mutated record would
-    only import it again (#2407). The tests that run the script itself, and
-    every `--fresh` regeneration, still start one."""
+    only import it again (#2407). The tests that run the script itself still
+    start one, and so does every `--fresh` regeneration but those the
+    freshness test answers with the two runs of its clean check (#2640)."""
     return (
         [
             "--out-dir",
@@ -424,19 +435,30 @@ def coverage_parses(report: dict) -> Iterator[list[dict]]:
 
 
 @contextmanager
-def regenerations() -> Iterator[list[tuple[dict[str, str], dict[str, bytes]]]]:
+def regenerations(
+    *replayed: dict[str, bytes],
+) -> Iterator[list[tuple[dict[str, str], dict[str, bytes]]]]:
     """While the block runs, one entry per generator subprocess the checker
     ran: the record each flag gave it, and the bytes it wrote by their path
-    under its scratch out-dir."""
+    under its scratch out-dir. Given `replayed`, the outputs of earlier runs,
+    no generator starts: each launch in turn finds the next of them written
+    under its scratch out-dir instead, and a launch past the last fails."""
     runs: list[tuple[dict[str, str], dict[str, bytes]]] = []
     run = subprocess.run
 
     def ran(cmd, *args, **kwargs):
-        proc = run(cmd, *args, **kwargs)
-        if cmd[1] == str(cl.GENERATOR):
-            flags = dict(zip(cmd[2::2], cmd[3::2], strict=True))
-            scratch = Path(flags.pop("--out-dir"))
-            runs.append((flags, files_under(scratch)))
+        if cmd[1] != str(cl.GENERATOR):
+            return run(cmd, *args, **kwargs)
+        flags = dict(zip(cmd[2::2], cmd[3::2], strict=True))
+        scratch = Path(flags.pop("--out-dir"))
+        if not replayed:
+            proc = run(cmd, *args, **kwargs)
+        else:
+            for name, written in replayed[len(runs)].items():
+                (scratch / name).parent.mkdir(parents=True, exist_ok=True)
+                (scratch / name).write_bytes(written)
+            proc = subprocess.CompletedProcess(cmd, 0, "", "")
+        runs.append((flags, files_under(scratch)))
         return proc
 
     with mock.patch.object(subprocess, "run", ran):
@@ -980,6 +1002,192 @@ class ClkPairTest(Scratch):
         )
         self.assertIn("grades FAIL", checked("tt_25c_2.97v", "6.00", "4.00")[0])
 
+    def test_a_failing_pair_is_not_accepted_on_another_corner_s_row(self):
+        """The pair is read at the view's own corner (#2626). `tt_25c_2.97v`
+        fails 6 / 4 ns and `tt_25c_3.30v` passes it, and the two pulse rows
+        hold the same cells, so a citation moved to the 3.30 V row still
+        traces: the trace passes every case here and the pair check alone
+        refuses it, with the rise table moved, the fall table, or both. The
+        same holds end to end, on views that state the failing pair."""
+        out = self.gen()
+        report = coverage(out)
+        records = parsed_records()
+        pulse, pairs = records[1], cl.pair_record(PAIR)
+        cid, own, other = "tt_25c_2.97v", "tt/2.970V/25C", "tt/3.300V/25C"
+        self.assertEqual(pulse["Result"]["rows"][own][1:], pulse["Result"]["rows"][other][1:])
+        self.assertEqual(
+            [pairs.rows[own], pairs.rows[other]], [((6, 4), "FAIL"), ((6, 4), "PASS")]
+        )
+
+        def stating_6_4(report: dict, *moved: str) -> dict:
+            """`cid`'s entry in `report`, stating 6 / 4 ns with the `moved`
+            tables citing the 3.30 V row."""
+            entry = next(s for s in report["shipped"] if s["corner_id"] == cid)
+            for t in entry["tables"]:
+                if t["pin"] == "CLK":
+                    self.assertEqual(t["record_corner"], [own])
+                    t["values"] = ["6.00" if t["table"] == "rise_constraint" else "4.00"]
+                    t["pair"] = {"basis": "stated_pair", "high": "6.00", "low": "4.00"}
+                    if t["table"] in moved:
+                        t["record_corner"] = [other]
+            return entry
+
+        cases = {
+            (): f"{cid}: states the CLK pair 6.00 ns high / 4.00 ns low, which the pair record grades FAIL",
+            **{
+                moved: (
+                    f"{cid}: the CLK widths must both cite this corner's own pulse row, "
+                    f"but cite {high!r} (high) and {low!r} (low)"
+                )
+                for moved, high, low in (
+                    (("rise_constraint",), other, own),
+                    (("fall_constraint",), own, other),
+                    (("rise_constraint", "fall_constraint"), other, other),
+                )
+            },
+        }
+        lib = out / next(s["file"] for s in report["shipped"] if s["corner_id"] == cid)
+        text = lib.read_text()
+        stated = [
+            f'{table} (scalar) {{\n          values ("{width}");'
+            for table, width in (("rise_constraint", "8.00"), ("fall_constraint", "6.00"))
+        ]
+        clk = text.index("    pin (CLK)")
+        for table in stated:
+            self.assertEqual(text.count(table, clk), 1, table)
+        lib.write_text(
+            text[:clk]
+            + text[clk:]
+            .replace(stated[0], stated[0].replace("8.00", "6.00"))
+            .replace(stated[1], stated[1].replace("6.00", "4.00"))
+        )
+        self.assertEqual(view_pair(lib.read_text()), (6, 4))
+        for moved, refused in cases.items():
+            with self.subTest(moved=moved):
+                edited = copy.deepcopy(report)
+                entry = stating_6_4(edited, *moved)
+                self.assertEqual(cl.check_traced(entry, *records), [])
+                self.assertEqual(cl.check_pair(entry, pulse, pairs), [refused])
+                (out / gl.COVERAGE_REPORT).write_text(json.dumps(edited, indent=2) + "\n")
+                self.assertEqual(validate(out), ([refused], None))
+
+    def test_no_shipped_width_may_cite_another_corner(self):
+        """With the shipped widths kept and only the cited corner changed,
+        every one of the 27 x 26 x 3 substitutions -- each other corner's
+        row, cited by the rise table, the fall table or both -- is refused,
+        although the pulse record holds every row cited and many hold the
+        very cells the entry quotes, which the trace therefore passes
+        (#2626). An entry citing its own row in both tables is not."""
+        report = coverage(self.gen())
+        records = parsed_records()
+        pulse, pairs = records[1], cl.pair_record(PAIR)
+        label = {
+            s["corner_id"]: t["record_corner"][0]
+            for s in report["shipped"]
+            for t in s["tables"]
+            if t["pin"] == "CLK"
+        }
+        self.assertEqual(len(set(label.values())), 27)
+        substitutions, traced = 0, 0
+        for entry in report["shipped"]:
+            cid = entry["corner_id"]
+            own = label[cid]
+            clk = {t["table"]: t for t in entry["tables"] if t["pin"] == "CLK"}
+            self.assertEqual(cl.check_pair(entry, pulse, pairs), [])
+            for other in label.values():
+                if other == own:
+                    continue
+                for high, low in ((other, own), (own, other), (other, other)):
+                    cited = {
+                        "corner_id": cid,
+                        "tables": [
+                            {**clk["rise_constraint"], "record_corner": [high]},
+                            {**clk["fall_constraint"], "record_corner": [low]},
+                        ],
+                    }
+                    substitutions += 1
+                    traced += not cl.check_traced(cited, *records)
+                    self.assertEqual(
+                        cl.check_pair(cited, pulse, pairs),
+                        [
+                            f"{cid}: the CLK widths must both cite this corner's own pulse row, "
+                            f"but cite {high!r} (high) and {low!r} (low)"
+                        ],
+                    )
+        self.assertEqual(substitutions, 27 * 26 * 3)
+        # The trace cannot be what refuses them: it passes most.
+        self.assertGreater(traced, substitutions // 2)
+
+    def test_a_citation_names_its_corner_by_axes_and_is_read_by_its_own_label(self):
+        """A row label names a corner by its process and temperature as the
+        corner id writes them and by its supply as a number, so a record may
+        spell a supply its own way (`02.970V`): the generator joins such a
+        row to the matrix by millivolts (#585) and cites it as spelled, and
+        the checker looks both rows up under that spelling, passing when the
+        pulse and the pair record agree on it. A pair record that lacks the
+        row as cited, and a pulse record that does, keep their own
+        diagnostics (#2626)."""
+        cid, own, respelled = "tt_25c_2.97v", "tt/2.970V/25C", "tt/02.970V/25C"
+        for label, cited in (
+            (own, True),
+            (respelled, True),
+            ("tt/2.97V/25C", True),
+            ("tt/2.9701V/25C", False),
+            ("tt/3.300V/25C", False),
+            ("ss/2.970V/25C", False),
+            ("tt/2.970V/125C", False),
+            ("tt/2.970V/-25C", False),
+            ("tt/2.970V/025C", False),
+            ("tt/2.970V/25C ", False),
+            ("tt/2.9.70V/25C", False),
+            (cid, False),
+            ("zz/9.999V/0C", False),
+            ("", False),
+            (None, False),
+            (7, False),
+        ):
+            with self.subTest(label=label):
+                self.assertIs(cl.cites_corner(label, cid), cited)
+        self.assertTrue(cl.cites_corner("ff/3.630V/-40C", "ff_-40c_3.63v"))
+        for bad in ("zz", "tt_25c", "tt_25c_2.9.7v", None, 7):
+            with self.subTest(corner_id=bad):
+                self.assertFalse(cl.cites_corner(own, bad))
+
+        row = f"| `{own}` |"
+        pulse_as, pair_as = (
+            self.rewritten(record, [(row, f"| `{respelled}` |")]) for record in (PULSE, PAIR)
+        )
+        out = self.tmp / "respelled"
+        rc, said = cli(gl, "--out-dir", out, "--pulse-record", pulse_as, "--pair-record", pair_as)
+        self.assertEqual(rc, 0, said)
+        entry = next(s for s in coverage(out)["shipped"] if s["corner_id"] == cid)
+        self.assertEqual(
+            [t["record_corner"] for t in entry["tables"] if t["pin"] == "CLK"],
+            [[respelled], [respelled]],
+        )
+        self.assertEqual(view_pair((out / entry["file"]).read_text()), (8, 6))
+        errors, passed = validate(out)
+        self.assertEqual(errors, [])
+        self.assertIn("PASS: 27 Liberty views", passed)
+        # The committed pair record has the corner's row under its own label.
+        self.assertEqual(
+            validate(out, pair=PAIR),
+            ([f"{cid}: the CLK pair record has no row {respelled!r}"], None),
+        )
+        # The committed pulse record does too: the trace reports both
+        # citations, and the pair check adds nothing to them.
+        self.assertEqual(
+            validate(out, None, PULSE),
+            (
+                [
+                    f"{cid}: CLK {table} cites the pulse row {respelled!r}, "
+                    "which the pulse record does not have"
+                    for table in ("rise_constraint", "fall_constraint")
+                ],
+                None,
+            ),
+        )
+
     def test_a_pair_that_newly_fails_is_no_longer_written(self):
         """A superseding record that fails a corner's minima moves that view
         to 8 / 6 ns, and the views written from the old one are refused."""
@@ -1299,16 +1507,48 @@ class GeneratorTest(Scratch):
             self.assertIn("A cross-check, not their source", header)
 
     def test_output_is_deterministic_and_fresh(self):
+        """The freshness check passes on the generator's own output and
+        names each thing that differs: two runs that disagree, a delivered
+        view edited, a report missing, a file in `liberty/` no longer
+        generated -- and never a backup elsewhere under the out-dir.
+
+        The generator starts twice per distinct record selection: the clean
+        check's two runs, and the two of each missing-report call. Every
+        other check selects the clean check's six records, so its two
+        launches are answered with those two runs' bytes, written into its
+        own scratch directories under the same six flags, and it compares
+        them with its own read of the delivered files. Two runs that
+        disagree are that pair with the second changed -- 1 ps in one view,
+        or one empty file more -- and the delivered files left as the first
+        wrote them, so the one diagnostic is the disagreement (#2640)."""
         out = self.gen()
-        self.assertEqual(fresh(out, TIMING, PULSE), [])
-        lib = out / gl.LIB_SUBDIR / "sram_256x32__tt_025C_3v30.lib"
+        with regenerations() as real:
+            self.assertEqual(fresh(out, TIMING, PULSE), [])
+        (flags, first), (flags_again, second) = real
+
+        def replayed(again: dict[str, bytes] = second) -> list[str]:
+            with regenerations(first, again) as runs:
+                errors = fresh(out, TIMING, PULSE)
+            self.assertEqual(runs, [(flags, first), (flags_again, again)])
+            return errors
+
+        name = f"{gl.LIB_SUBDIR}/sram_256x32__tt_025C_3v30.lib"
+        lib = out / name
         clean = lib.read_bytes()
         self.assertEqual(clean.count(TT_CELL_RISE.encode()), 1)
-        lib.write_bytes(
-            clean.replace(TT_CELL_RISE.encode(), TT_CELL_RISE_EDITED.encode())
-        )
+        edited = clean.replace(TT_CELL_RISE.encode(), TT_CELL_RISE_EDITED.encode())
+        for differs, again in (
+            ("bytes", {**second, name: edited}),
+            ("inventory", {**second, f"{gl.LIB_SUBDIR}/empty.lib": b""}),
+        ):
+            with self.subTest(second_run=differs):
+                self.assertEqual(
+                    replayed(again),
+                    ["the generator is not deterministic: two runs differ"],
+                )
+        lib.write_bytes(edited)
         self.assertEqual(
-            fresh(out, TIMING, PULSE),
+            replayed(),
             ["liberty/sram_256x32__tt_025C_3v30.lib differs from a fresh regeneration"],
         )
         lib.write_bytes(clean)
@@ -1343,10 +1583,10 @@ class GeneratorTest(Scratch):
                 stale = out / backup
                 stale.parent.mkdir(parents=True, exist_ok=True)
                 stale.write_text("stale\n")
-                self.assertEqual(fresh(out, TIMING, PULSE), [])
+                self.assertEqual(replayed(), [])
         (out / gl.LIB_SUBDIR / "old.lib").write_text("stale\n")
         self.assertEqual(
-            fresh(out, TIMING, PULSE),
+            replayed(),
             ["liberty/old.lib is under " + str(out) + " but no longer generated"],
         )
 
@@ -2941,6 +3181,22 @@ class GeneratorTest(Scratch):
                 ],
                 "does not follow from its map",
             ),
+            "high axis records FAIL then PASS at 6 ns": (
+                [(row, row.replace("`4:F 6:P 8:P", "`4:F 6:F 6:P 8:P"))],
+                "does not follow from its map",
+            ),
+            "high axis records PASS then FAIL at 6 ns": (
+                [(row, row.replace("`4:F 6:P 8:P", "`4:F 6:P 6:F 8:P"))],
+                "does not follow from its map",
+            ),
+            "low axis records FAIL then PASS at 4 ns": (
+                [(row, row.replace("`4:P 6:P 8:P", "`4:F 4:P 6:P 8:P"))],
+                "does not follow from its map",
+            ),
+            "low axis records PASS then FAIL at 4 ns": (
+                [(row, row.replace("`4:P 6:P 8:P", "`4:P 4:F 6:P 8:P"))],
+                "does not follow from its map",
+            ),
             "floor marker misstated": (
                 [(row, row.replace("4 ns (grid floor)", "4 ns"))],
                 "misstates the grid floor",
@@ -4181,6 +4437,43 @@ class CheckerTest(GeneratedViews):
                 "['`ss/2.970V/125C`', '8 ns', '`4:F 6:F 8:P 10:P 12:P 14:P`', '6 ns', '`4:P 6:P 8:P 10:P`']"
             ],
         )
+        high, low = "`4:F 6:F 8:P 10:P 12:P 14:P`", "`4:F 6:P 8:P 10:P`"
+        pulse_row = "| `ss/2.970V/125C` | 8 ns | {0} | 6 ns | {1} |"
+        reuse_row = "| `ss_125c_2.97v` | 8 ns | {0} | 6 ns | {1} |"
+        for name, maps, deck in (
+            ("low axis, FAIL first", (high, "`4:F 6:F 6:P 8:P 10:P`"), "fall_constraint"),
+            ("low axis, PASS first", (high, "`4:F 6:P 6:F 8:P 10:P`"), "fall_constraint"),
+            (
+                "high axis, PASS first",
+                ("`4:F 6:P 6:F 8:P 10:P 12:P 14:P`", low),
+                "rise_constraint",
+            ),
+            (
+                "high axis, FAIL first",
+                ("`4:F 6:F 6:P 8:P 10:P 12:P 14:P`", low),
+                "rise_constraint",
+            ),
+        ):
+            with self.subTest(name):
+                pulse = self.rewritten(
+                    PULSE, [(pulse_row.format(high, low), pulse_row.format(*maps))]
+                )
+                timing = self.rewritten(
+                    TIMING, [(reuse_row.format(high, low), reuse_row.format(*maps))]
+                )
+                self.assert_fails(timing, pulse, "does not follow from its map")
+                self.assertEqual(
+                    [
+                        e
+                        for e in diagnostics(self.out, timing, pulse)
+                        if "whose width does not follow" in e
+                    ],
+                    [
+                        "ss_125c_2.97v: CLK "
+                        f"{deck} is written from a pulse axis whose width does not follow from its map: "
+                        f"['`ss/2.970V/125C`', '8 ns', '{maps[0]}', '6 ns', '{maps[1]}']"
+                    ],
+                )
 
     def test_pulse_values_come_from_the_record_s_result_table(self):
         """The checker reads the pulse record's ``Result`` table -- the

@@ -601,7 +601,10 @@ its `CLK` tables' `pair.basis`:
 `min_pulse_width` implies that every wider clock passes. **That is not shown**:
 only the clocks actually run are measured. `--pair-record` selects another
 pair record, and `check_liberty.py` refuses a view stating a pair the selected
-record grades `FAIL`, or one no record shows passing.
+record grades `FAIL`, or one no record shows passing. It reads the pair at the
+view's own corner (#2626): the two `CLK` tables must cite one pulse row, and
+that row must name the corner's process, temperature and supply, so a pair
+that failed there is not accepted on the row of a corner where it passed.
 
 **Table shape: what was measured, stated.** One input slew (the bench's
 0.1 ns linear ramp, 0 to 100 % of VDD, 0.08 ns at the library's 10-90 %

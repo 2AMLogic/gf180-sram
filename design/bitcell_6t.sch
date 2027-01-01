@@ -26,18 +26,9 @@ v {xschem version=3.4.7 file_version=1.2
 * L is drawn at nfet_03v3/pfet_03v3's minimum (0.28u, both devices' model
 * default) for cell density.
 *
-* NOTE on the reference bitcell: spec/bitcell-decision.md cites gf180mcu's
-* own foundry-hardened SRAM IP (gf180mcu_fd_ip_sram) bitcell subcircuit
-* "018SRAM_cell1" as the topology reference. Its SPICE body is a
-* *.SEEDPROM black box in the shipped deck (libs.ref/gf180mcu_fd_ip_sram/
-* spice/gf180mcu_fd_ip_sram__sram64x8m8wm1.spice, ".SUBCKT 018SRAM_cell1" /
-* "** N=8 ..." / "*.SEEDPROM" / ".ENDS", no device lines) -- the foundry
-* does not disclose that macro's actual transistor sizing, only that it is
-* an 8-device (N=8) 6T-family cell. There is therefore no real sizing to
-* cite or reproduce from that source, consistent with
-* spec/bitcell-decision.md's own instruction to use it as a topology
-* reference, "not reimplement its exact topology verbatim" -- the sizing
-* above is this repo's own first-cut, independent of that undisclosed data.
+* The foundry's bitcell (018SRAM_cell1 in gf180mcu_fd_ip_sram) uses larger
+* 5 V devices. See spec/bitcell-decision.md for their sizes. We chose the
+* sizes above independently.
 *
 * Ports: BL, BLB (differential bitline pair), WL (wordline), VDD, VSS.
 * This is the storage-cell level of the hierarchy only -- address decode,

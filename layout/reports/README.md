@@ -154,8 +154,8 @@ here, because it ignores `--deck-file`.
 ## Fill area inside the macro footprint (issue #861)
 
 [`spec/density-fill-decision.md`](../../spec/density-fill-decision.md)
-leaves global density closure to the chip integrator and states what the
-macro leaves available to them. The numbers come from
+leaves global density closure to the chip integrator. This section estimates
+the area the macro leaves open to fill. The numbers come from
 [`fill_area.py`](fill_area.py), recorded in
 [`fill-area-macro.json`](fill-area-macro.json), which binds the committed
 GDS's sha256 (`ac091fa9...`, the digest `drc-native-macro.json` records):
@@ -190,6 +190,9 @@ Not applied: the scripts' 26 um scribe-line margin, a die-edge margin that
 does not belong to the macro's boundary, and `fill_comp.rb`'s tile-border
 term. Not modelled: the fill pattern's pitch and cell size, whether an
 eligible region is wide enough for a whole fill cell, and DRC on fill shapes.
+
+In a trial, the PDK's fill script placed far less than these areas
+([results](../../spec/density-fill-decision.md#what-the-macro-contributes)).
 
 Two facts an integrator needs beside the areas. The macro draws none of the
 ten marker, fuse and pad layers those scripts clear wherever drawn, and the
