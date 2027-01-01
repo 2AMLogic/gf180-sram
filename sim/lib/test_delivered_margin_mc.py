@@ -128,6 +128,48 @@ class Campaign(unittest.TestCase):
             self.assertEqual(overlay.count(f"coeff_vth='mc_inj_{dev}_vth_delta'"), 1)
             self.assertEqual(overlay.count(f"coeff_k='mc_inj_{dev}_k_delta'"), 1)
 
+    def test_terminal_named_like_the_model_keeps_every_connection_and_the_model_position(self):
+        reference = mc.draw_cell(wm.split_cell()).splitlines()
+        for name, model in mc.devices():
+            device = "xdraw" + name.lower().removeprefix("xm")
+            for terminal in range(4):
+                with self.subTest(name=name, terminal=terminal):
+                    lines = wm.split_cell()
+                    index = next(i for i, line in enumerate(lines) if line.startswith(name + " "))
+                    fields = lines[index].split(maxsplit=6)
+                    fields[1 + terminal] = model
+                    lines[index] = " ".join(fields)
+                    cell = mc.draw_cell(lines).splitlines()
+                    draw = cell[index].split(maxsplit=8)
+                    self.assertEqual(draw[0], device)
+                    self.assertEqual(draw[1:5], fields[1:5])
+                    self.assertEqual(draw[5], f"wm_{model}")
+                    self.assertEqual(draw[6:8], [f"coeff_vth='mc_inj_{device}_vth_delta'",
+                                                 f"coeff_k='mc_inj_{device}_k_delta'"])
+                    self.assertEqual(draw[8], fields[6])
+                    self.assertEqual(cell[:index] + cell[index + 1:], reference[:index] + reference[index + 1:])
+
+    def test_altered_observer_cards_keep_their_diagnostics(self):
+        lines = wm.split_cell()
+        index = next(i for i, line in enumerate(lines) if line.startswith("XMPL "))
+        fields = lines[index].split()
+
+        def with_card(*card):
+            return lines[:index] + [" ".join(card)] + lines[index + 1:]
+
+        last = mc.mosfets(lines)[-1][0]
+        end = next(i for i in range(last + 1, len(lines)) if not lines[i].startswith("+"))
+        for altered, reason in (
+            (with_card("XMPL", *fields[1:5]), "XMPL: expected four terminals, a model and parameters"),
+            (with_card("XMPL", *fields[1:6]), "XMPL: expected four terminals, a model and parameters"),
+            (with_card(*fields[:5], "fet_03v3", *fields[5:]), "XMPL: unsupported observer device fet_03v3"),
+            (with_card("XMPR", *fields[1:]), "expected six distinct observer MOSFETs"),
+            (lines[:last] + lines[end:], "expected six distinct observer MOSFETs"),
+        ):
+            for read in (mc.draw_cell, mc.devices):
+                with self.subTest(reader=read.__name__, reason=reason), self.assertRaisesRegex(ValueError, re.escape(reason)):
+                    read(altered)
+
     def test_stage_replays_and_every_top_uses_the_corresponding_nominal_bench(self):
         pins = json.loads((wm.HERE.parent / "testbenches.signoff.json").read_text())["provenance"]["input"]["paths"]
         pinned = {p["path"]: p["content_hash"] for p in pins}
