@@ -106,11 +106,37 @@ any is OPEN, MISSING or UNSTATED, 1 on any FAIL or a structural error.
 
 ## Records
 
-The earlier runs used a bench-local DUT. To replay the 20 fF probes, use
-the single-corner requests from the [probe manifest](../../manifests/artifacts/clk-pattern-20261224-145228-f0e4c5e5-probe.manifest.json)
-with the decks from `f0e4c5e5`. For the layout-load collection,
-the manifest names the run's base commit `4771ff4c`. The four decks and
-requests as run were first committed with the record in `76a2b8fc`.
+Issue #1098 requires all six 20 fF decks to stay byte-identical in this
+change, including the DUT basename in their banners.
+[`sim/testbenches.signoff.json`](../testbenches.signoff.json) pins the shipped decks.
+The four historical 20 fF probes (`h06_l04`, `h08_l06`, `idle`, and `phase`)
+each ran at tt / 3.30 V / 25 °C. To replay them, use the decks and bench-local
+DUT from `f0e4c5e5` with the single-corner requests in the
+[probe manifest](../../manifests/artifacts/clk-pattern-20261224-145228-f0e4c5e5-probe.manifest.json).
+
+For the layout-load collection, the manifest names the run's base commit
+`4771ff4c`. The four decks and requests as run were first committed with
+the record in `76a2b8fc`.
+
+The four stored layout-load reports attest the deck bytes of `76a2b8fc`, not
+the current ones. Each report's `environment.netlist_closure` pins its deck
+at the sha256 below, and the bench-local DUT copy at
+`62b5fa1d9a3e0b9cda7b2d41952a10e78a7b3645b853692fd7bdb2fc3ff18e22`.
+
+| Deck as run (`76a2b8fc`) | sha256 in the stored report |
+|---|---|
+| `tb_clkpat_h04_l04_blload.klt.spice` | `8ab623f63bb981745fcd4d00e9a8b5b737a877616bcdc5c52a20ff572bf3bd96` |
+| `tb_clkpat_h06_l04_blload.klt.spice` | `1ab893a3a00fd66fd079c6e5e4eb1401cb36793b38af2a9df090ea6fe30c9e5d` |
+| `tb_clkpat_h08_l04_blload.klt.spice` | `b27896845c703e92425b25009aaf883c8b3ed91c2808d907cf47c1c8e7a2795b` |
+| `tb_clkpat_h08_l06_blload.klt.spice` | `fbadb0f2fc975df7ff295f8380de544cf91ec05f0bbe5fbce7adcd91fd4041ff` |
+
+The `.include` card and the banner's DUT sentence have changed since, and no
+run was re-collected for either change:
+
+| Change | What moved in each `_blload` deck |
+|---|---|
+| #1058 (PR #1683) | The `.include` card: `./sram_256x32.noarray.spice` became `../../macro-smoke/testbench/sram_256x32.noarray.spice`. The shared DUT has the same sha256 as the bench-local copy. |
+| #1098 | The banner's DUT sentence (three comment lines, replacing one) now names the card's own operand, `../../macro-smoke/testbench/sram_256x32.noarray.spice`. It used to name `design/netlist/sram_256x32.spice` as the include, and then the bare basename, which also identifies the pre-#1058 bench-local copy. No executable card changed. |
 
 | Record | Result |
 |---|---|
