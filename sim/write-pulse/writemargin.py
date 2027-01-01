@@ -633,23 +633,24 @@ def table(result: dict) -> list[str]:
     for (label, src), r in result.items():
         cs = r["cases"]
         # a failed or unresolved case limits the row; a PASS row, its least headroom
-        bad = [k for k, c in cs.items() if c["status"] != PASS]
-        if bad:
-            worst = min(bad, key=lambda k: cs[k]["status"] != FAIL)
-        elif r["status"] == PASS:
+        worst = min(
+            (k for k, c in cs.items() if c["status"] != PASS),
+            key=lambda k: cs[k]["status"] != FAIL,
+            default=None,
+        )
+        # otherwise readback alone failed the row: no write case to name
+        if worst is None and r["status"] == PASS:
             worst = min(cs, key=lambda k: cs[k]["headroom"])
-        else:  # readback alone failed the row: no write case to name
-            worst = None
         w = cs.get(worst, {})
-        widths = [c["width"] for c in cs.values() if c["width"] is not None]
-        peaks = [c["peak"] for c in cs.values() if c["peak"] is not None]
-        f = lambda x, n=3: "-" if x is None else f"{x:.{n}f}"  # noqa: E731
+        width = min((c["width"] for c in cs.values() if c["width"] is not None), default=None)
+        peak = min((c["peak"] for c in cs.values() if c["peak"] is not None), default=None)
+        f = lambda x: "-" if x is None else f"{x:.3f}"  # noqa: E731
         head = published(w["headroom"]) if r["status"] == PASS else "-"
         why = " ".join(r["why"].replace("|", "/").split())  # KLT reasons are free text
         out.append(
             f"| `{label}` | {src} | {r['pair'][0]:g} / {r['pair'][1]:g} | **{r['status']}** | {head} | "
             f"{'op ' + worst if worst else '-'} | {f(w.get('floor'))} | {f(w.get('vmin'))} | "
-            f"{f(min(widths) if widths else None)} | {f(min(peaks) if peaks else None)} | {why or '-'} |"
+            f"{f(width)} | {f(peak)} | {why or '-'} |"
         )
     return out
 
