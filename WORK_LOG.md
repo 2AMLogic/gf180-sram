@@ -13,6 +13,84 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2026-12-31
 
+- **PR #2267**: Accumulate pin-check diagnostics during the GDS text scan
+- **PR #2266**: Avoid copying CLK and Q crossing series before window selection
+- **PR #2244**: Reuse the winning riser map after the control-block offset search
+- **PR #2245**: Replace the Liberty parser's token list with one-token lookahead
+- **PR #2241**: Keep antenna routing regions only when reporting metal areas
+- **PR #2242**: layout/macro: keep only the lowest tap height per supply trunk
+- **PR #2233**: Share one immutable list of sampled write transitions
+- **PR #2249**: refactor(sim): share the clock-sweep deck and request writer
+- **PR #2238**: test: discover SNM extraction tests in definition order
+- **PR #2237**: Reuse the threshold log scan for sense-amp differentials
+- **PR #2246**: Keep only the first row-decoder Metal3 wl0 point in the macro label index
+- **PR #2247**: Stream logical SPICE lines into the periphery parser
+- **PR #2243**: Compute fixed macro wordline join coordinates once per side
+- **PR #2239**: sim(macro-timing): store only the duplicate row count in the timing merger
+- **PR #2240**: Collect table header positions only for deck-parity receipts
+- **PR #2236**: Keep only five input-failure examples in threshold reduction
+- **PR #2234**: test: share the iteration counter in receipt file lookup tests
+- **PR #2210**: refactor: share the supplied-charge rule across the macro energy graders
+- **PR #2215**: views: derive both OpenSTA input constraints from SIGNAL_PORTS
+- **PR #2202**: refactor(signoff): reuse the shared file digest for T1 signoff pins
+- **PR #2220**: Share declared sweeps across macro timing record tables
+- **PR #2213**: Derive worst-case measurement names from signoff labels
+- **PR #2205**: Parse route-check DEF entries without retaining a section of tokens
+- **PR #2216**: refactor(sim): share the Git lookup used by Monte Carlo record IDs
+- **PR #2206**: refactor: use corner verdicts directly for Liberty CLK pairs
+- **PR #2204**: Consume delivered Monte Carlo draw IDs from the existing index
+- **PR #2212**: Use the published manifest path for artifact summaries
+- **PR #2217**: Use one Poly2 gate-extension rule in periphery placement
+- **PR #2211**: refactor(views): assemble shared socket descriptor fields once
+- **PR #2208**: Share deck report status validation in threshold and far-cell reducers
+- **PR #2207**: refactor(sim): resolve the Monte Carlo measurement key once when minting records
+- **PR #2203**: Use one timestamp and commit for PEX corner evidence
+- **PR #2209**: Handle SNM grading errors in extract without a private forwarding step
+- **PR #2201**: Declare the sweep once per Liberty constraint group
+- **PR #2200**: Read extracted wordline DUT pin headers in one place
+- **PR #2198**: Capture the access-time PEX exit status at the command
+- **PR #2199**: refactor(sim): carry threshold draw infrastructure status out of the log parser
+- **PR #2166**: Reuse the caller's deck in macro timing arc tests
+- **PR #2162**: Render the threshold control verdict once per corner
+- **Issue #2253** (closed): Accumulate pin-check diagnostics during the GDS text scan
+- **Issue #2257** (closed): Avoid copying CLK and Q crossing series before window selection
+- **Issue #2230** (closed): Reuse the winning riser map after the control-block offset search
+- **Issue #2225** (closed): Replace the Liberty parser’s full token list with one-token lookahead
+- **Issue #2231** (closed): Keep antenna routing regions only when reporting metal areas
+- **Issue #2227** (closed): Keep only the lowest tap height for each macro supply trunk
+- **Issue #2214** (closed): Share one immutable list of sampled write transitions
+- **Issue #2228** (closed): Share the clock-sweep deck and request emission rule
+- **Issue #2222** (closed): Discover the SNM extraction tests instead of listing all 19 by hand
+- **Issue #2226** (closed): Reuse the threshold log scan for sense-amp differentials
+- **Issue #2235** (closed): Keep only the first row-decoder Metal3 wl0 point in the macro label index
+- **Issue #2232** (closed): Stream logical SPICE lines into the periphery parser
+- **Issue #2223** (closed): Compute fixed macro wordline join coordinates once per side
+- **Issue #2219** (closed): Store only the duplicate row count in the timing merger
+- **Issue #2221** (closed): Collect table header positions only for deck-parity receipts
+- **Issue #2229** (closed): Keep only five input-failure examples in threshold reduction
+- **Issue #2218** (closed): Share the iteration counter in receipt file lookup tests
+- **Issue #2195** (closed): Share the supplied-charge rule across the two macro energy graders
+- **Issue #2197** (closed): Use the ratified data inputs for both OpenSTA constraints
+- **Issue #2174** (closed): Reuse the shared file digest for T1 signoff pins
+- **Issue #2196** (closed): Use one ordered sweep list for both macro timing tables
+- **Issue #2185** (closed): Derive worst-case measurement names from the signoff labels
+- **Issue #2193** (closed): Parse route-check DEF entries without retaining a section of tokens
+- **Issue #2186** (closed): Use one patch point for the Monte Carlo minter’s Git lookup
+- **Issue #2182** (closed): Use row verdicts directly in the Liberty CLK pair checker
+- **Issue #2173** (closed): Consume delivered-write Monte Carlo draw IDs from the existing index
+- **Issue #2190** (closed): Use the published manifest path for artifact summary filenames and links
+- **Issue #2184** (closed): Use one Poly2 gate-extension rule in periphery placement
+- **Issue #2177** (closed): Assemble the shared socket fields and sort pins once in gen_socket.py
+- **Issue #2178** (closed): Use one deck report status check in the threshold and far-cell reducers
+- **Issue #2183** (closed): Resolve the Monte Carlo measurement key once when minting records
+- **Issue #2188** (closed): Use one timestamp and commit for PEX corner evidence
+- **Issue #2191** (closed): Handle SNM grading errors in extract without a private forwarding step
+- **Issue #2189** (closed): Declare the setup or hold sweep once per Liberty constraint group
+- **Issue #2192** (closed): Read extracted wordline DUT pin headers in one place
+- **Issue #2172** (closed): Capture the access-time PEX exit status at the command
+- **Issue #2160** (closed): Carry threshold draw infrastructure status out of the log parser
+- **Issue #2143** (closed): Pass the existing deck to GradeTest.arc_corner
+- **Issue #2131** (closed): Render the threshold control verdict once without parsing its own label
 - **Issue #2116** (closed): Render Monte Carlo control agreement and notes from one comparison
 - **PR #2168**: Render Monte Carlo control agreement and notes from one comparison
 - **Issue #2110** (closed): Import route test modules by their normal Python names
