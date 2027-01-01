@@ -106,11 +106,17 @@ any is OPEN, MISSING or UNSTATED, 1 on any FAIL or a structural error.
 
 ## Records
 
-The earlier runs used a bench-local DUT. To replay the 20 fF probes, use
-the single-corner requests from the [probe manifest](../../manifests/artifacts/clk-pattern-20261224-145228-f0e4c5e5-probe.manifest.json)
-with the decks from `f0e4c5e5`. For the layout-load collection,
-the manifest names the run's base commit `4771ff4c`. The four decks and
-requests as run were first committed with the record in `76a2b8fc`.
+Issue #1098 requires all six 20 fF decks to stay byte-identical in this
+change, including the DUT basename in their banners.
+[`sim/testbenches.signoff.json`](../testbenches.signoff.json) pins the shipped decks.
+The four historical 20 fF probes (`h06_l04`, `h08_l06`, `idle`, and `phase`)
+each ran at tt / 3.30 V / 25 °C. To replay them, use the decks and bench-local
+DUT from `f0e4c5e5` with the single-corner requests in the
+[probe manifest](../../manifests/artifacts/clk-pattern-20261224-145228-f0e4c5e5-probe.manifest.json).
+
+For the layout-load collection, the manifest names the run's base commit
+`4771ff4c`. The four decks and requests as run were first committed with
+the record in `76a2b8fc`.
 
 The four stored layout-load reports attest the deck bytes of `76a2b8fc`, not
 the current ones. Each report's `environment.netlist_closure` pins its deck
@@ -131,13 +137,6 @@ run was re-collected for either change:
 |---|---|
 | #1058 (PR #1683) | The `.include` card: `./sram_256x32.noarray.spice` became `../../macro-smoke/testbench/sram_256x32.noarray.spice`. The shared DUT has the same sha256 as the bench-local copy. |
 | #1098 | The banner's DUT sentence (three comment lines, replacing two) now names the card's own operand, `../../macro-smoke/testbench/sram_256x32.noarray.spice`. It used to name `design/netlist/sram_256x32.spice` as the include, and then the bare basename, which also identifies the pre-#1058 bench-local copy. No executable card changed. |
-
-The six 20 fF decks keep the basename wording in their own banners: their
-bytes are pinned by the reports that attest them, so they are left alone here
-(issue #1098 fences them) and `pattern.py` carries the two wordings apart.
-
-The hashes of the current decks are pinned in
-[`../testbenches.signoff.json`](../testbenches.signoff.json).
 
 | Record | Result |
 |---|---|

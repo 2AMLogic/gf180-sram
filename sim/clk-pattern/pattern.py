@@ -158,12 +158,9 @@ IDLE = {i: (high, low) for i, (_, high, low) in enumerate(IDLE_CYCLES, start=8)}
 # path and the banners went on naming the old one).
 DUT_PATH = DUT_INCLUDE.split("'")[1]
 
-# The file the `.include` card names and what it is, ending the sentence
-# "The DUT include is" at the 20 fF load. This names the DUT by basename
-# only: the six 20 fF deck bodies are pinned by sha256 in the stored reports
-# that attest them, so their bytes are frozen and this wording is carried
-# unchanged (issue #1098 fences it, and `tb_clkpat_*.klt.spice` must stay
-# byte-identical). The layout-load wording below is the correct one.
+# Keep the basename here because #1098 requires all six 20 fF decks to stay
+# byte-identical in this change. sim/testbenches.signoff.json pins the shipped
+# decks. The four historical 20 fF probes used the decks from f0e4c5e5.
 BANNER_DUT = [
     "* sram_256x32.noarray.spice, the array-stripped copy of",
     "* design/netlist/sram_256x32.spice. Functional only; see the records' Limits.",
