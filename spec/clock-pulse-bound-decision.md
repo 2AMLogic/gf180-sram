@@ -362,9 +362,12 @@ measurement below.
   The ladder gives a lower bound on headroom for the tested family of clipped
   source waveforms. Each trial uses the same clock and wordline schedule.
   Raising the floor can remove a bit-line threshold crossing.
-- **Limits.** The bench covers nominal devices and uniform clocks. The write
+- **Limits.** The bench covers uniform clocks. Devices are nominal, except
+  the six transistors of the test cell in the mismatch campaign. The write
   driver discharges lumped bit-line capacitance in the schematic reduced-array
-  DUT. Only the observer path includes bit-line series resistance. The
+  DUT. Only the observer path includes bit-line series resistance, and its
+  resistors carry only the test cell's own current, so the resistance's
+  effect on the write driver is not modelled. The
   grounded test cell uses the schematic `bitcell_6t`. It omits the Q/QB
   interconnect parasitics in the [extracted cell](../sim/pex/extracted-netlist/sram_bitcell_6t.spice).
   The smaller storage-node load can make a short write easier and overstate
