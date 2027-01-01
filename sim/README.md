@@ -189,12 +189,15 @@ own vocabulary).
 single machine-read definition is `sim/lib/pdk_pin.txt`; `sim/lib/pdk_env.sh`
 and `design/xschemrc` both read it. Records
 committed before #173 ran under the previous pin `c6d73a35f524070e85faff4a6a9eef49553ebc2b` (volare,
-`~/.volare`) and stay as they are -- append-only evidence; re-qualification
-under the new pin lands as new records. Variant `gf180mcuD` (`spec/pdk-variant-decision.md` -- the SPICE model files
-`sim/lib/pdk_env.sh` resolves below are byte-identical between `gf180mcuC`
-and `gf180mcuD`, so every record committed under `sim/*/records/` and
-`sim/*/mc/records/` while this repo cited `gf180mcuC` remains valid
-evidence; a re-run against `gf180mcuD` would reproduce the same values).
+`~/.volare`) and stay as they are -- append-only evidence. The signoff corner
+sweeps and Monte Carlo campaigns were re-run under the new pin on 2026-11-17
+(#272). Variant `gf180mcuD`: `gf180mcuC`, which the earliest records used, loads
+byte-identical SPICE model files, so the variant is no reason to re-run a record
+(`spec/pdk-variant-decision.md`). Two later corrections are reasons not to quote
+an older record. Read and hold SNM records from before 2026-11-17 are too high;
+see "Earlier SNM values over-read" below. Write-margin and `sim/access-time/`
+records from before 2026-12-22 were taken with the bitcell's VSS net floating;
+see "Bitcell VSS tie" above.
 `sim/lib/pdk_env.sh` resolves the installed PDK (via `PDK_ROOT`+`PDK`,
 `GF180_PDK_PATH`, or a standard install prefix -- same resolution order
 `design/xschemrc` already established) and reports the resolved

@@ -58,9 +58,9 @@ on it, and the deterministic corpus needs no change.
   see the sidecar note
   [`sim/deck-parity/20261117-mc-unpinned-environment-annotation.md`](../sim/deck-parity/20261117-mc-unpinned-environment-annotation.md).
   No file, record, raw log or yield report under `sim/*/mc/` is edited.
-  They are **re-qualified under the pin as new `Supersedes` records**, which
-  issue #272 already tracks; that re-run is #272's scope, not this record's.
-  Until then they remain valid evidence of which draws fail and of
+  They were **re-qualified under the pin as new `Supersedes` records** on
+  2026-11-17; that re-run was issue #272's scope, not this record's.
+  Until then they were the valid evidence of which draws fail and of
   pinned-vs-unpinned agreement on the mismatch samples (all 5,400 within
   the 30 uV gate).
 
