@@ -124,6 +124,7 @@ Consumers import via the `sys.path.insert` sibling-import pattern
     corner_key(corner)                              # a report corner's identity
     matrix_key_ids()                                # every ratified corner's key -> id
     matrix_keys()                                   # every ratified corner's
+    matrix_label_keys()                             # every ratified corner's label -> key
     index_corners(corners)                          # a report's corners, grouped
     refuse_repeated_corners(tag, corners)           # one row per corner_id, or DuplicateCornerError
     report_label(process, vdd, temp)                # a report corner's label
@@ -502,6 +503,16 @@ def matrix_keys() -> list:
     """The keys of `matrix_key_ids()`, in matrix order: the keys a complete
     report carries."""
     return list(matrix_key_ids())
+
+
+def matrix_label_keys() -> dict:
+    """`{report_label: corner_key}` of every ratified corner, in matrix order:
+    the one correspondence between the label a report or record row carries
+    and the key it is joined on. A bench that selects corners by label builds
+    this once and iterates it, so its selection stays in matrix order whatever
+    order the labels arrive in, and no call formats the labels again (#2424).
+    A new dict on each call: a bench owns the one it keeps."""
+    return {report_label(*key): key for key in matrix_keys()}
 
 
 def index_corners(corners) -> dict:

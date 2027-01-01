@@ -34,10 +34,10 @@
 #     development-build evidence it reproduces (issue #835).
 #
 # The stubs live under an exec-capable fixture directory that
-# fixture-dir.sh selects: on a noexec tmp dir a PATH lookup would skip a
-# stub for the real tool (issue #621), so each candidate's klt stub is
-# executed through its absolute path first, and the suite aborts if none
-# runs.
+# scripts/ci/fixture_dir.py selects: on a noexec tmp dir a PATH lookup
+# would skip a stub for the real tool (issue #621), so the klt stub is
+# executed through its absolute path first, and the suite aborts if it
+# does not run.
 #
 # Section 5 re-introduces the defect (a single empty argument taken as a
 # full run) in a scratch COPY of the script and asserts the '' row's
@@ -85,9 +85,16 @@ STUB
     for tool in uv python3 git; do ln -s stub "$1/bin/$tool"; done
 }
 
-# Pick an exec-capable fixture dir (the default tmp dir may be noexec);
-# abort before any run if none is.
-fixture_select test-verify-dispatch loom-test-verify-dispatch "the real self-check"
+# Take an exec-capable fixture dir (the default tmp dir may be noexec) from
+# the search the Python suites use; it prints the abort line and fails if
+# none is. Real python3: the stubs are not on PATH yet.
+FX="$(python3 "$TEST_DIR/../fixture_dir.py" test-verify-dispatch loom-test-verify-dispatch. "the real self-check")"
+trap 'rm -rf "$FX"' EXIT
+# Keep make_stubs a plain command. On the left of `||`, bash turns `set -e`
+# off inside it, and a half-built stub set would let a later call reach the
+# real tool (issue #621).
+make_stubs "$FX"
+stubs_exec "$FX" || { echo "test-verify-dispatch: ABORT — the klt stub does not execute; the real self-check was NOT run" >&2; exit 1; }
 
 CALL_LOG="$FX/calls.log"
 RC=0

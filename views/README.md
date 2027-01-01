@@ -13,143 +13,26 @@ transition record of issue #838). The behavioural
 model (issue #468) is a *functional* view for consumers' RTL simulation, not
 one of the three deliverables -- see "The behavioural Verilog model" below.
 
-## Status (2026-12-26): the antenna areas on the macro LEF (issue #1059)
+## Current state
 
-`sram_256x32.lef` carries `ANTENNAGATEAREA` and `ANTENNADIFFAREA` on its
-signal pins, so a router's antenna check sees the thin-oxide gates and the
-diffusion the macro puts on each pin's net. `klt lef-abstract` writes
-neither (klayout-tools#11330), so the abstract is produced in two steps --
-`klt lef-abstract`, then `views/antenna.py` -- and the decision, what is and
-is not stated and why are in `spec/antenna-decision.md`. The 139 lines are
-the only change to the file.
+What is committed here and what its checks say now. Each row names the
+section or file that holds the figures and the limits. How a view came to
+its present form is in Git history and, for the timing, in
+[`../sim/README.md`](../sim/README.md) and
+[`../sim/macro-timing/README.md`](../sim/macro-timing/README.md).
 
-| | |
-|---|---|
-| Measured on the GDS | `views/antenna.py` measures each pin's net the way the PDK's antenna deck does (`rule_decks/antenna.rb`) and reproduces the table of issue #1059: a 0.4200 um^2 gate on `CLK` and on each `Q[*]`, a 1.0350 um^2 diffusion on every signal pin but `CLK`. 33 `ANTENNAGATEAREA` and 106 `ANTENNADIFFAREA` on the 107 signal pins, none on `VDD`/`VSS` |
-| `views/check_lef.py` | **pass** -- each statement equals a fresh measurement within 0.00005 um^2, and with `--controls` (which `verify.sh` runs) a gate area written 0.01 um^2 off, a missing diffusion area and a statement on `VDD` are each reported |
-| `./views/verify.sh` steps 3-4 | **pass** -- `klt lef-abstract` (0.10.1) followed by `views/antenna.py`'s statements reproduces the committed LEF byte for byte |
-| OpenROAD 26Q3-1510 | reads the LEF: `views/route/run.sh` re-run against it reproduces the DEF and the DRC report byte for byte, `antenna_violation_count: 0`, and its `check_antennas` now checks the net to the macro's `CLK` (35.77 on Metal2 against 400), which it did not check before (`route/README.md`, "Antenna") |
-| `views/check_liberty_sta.py` | **pass** -- OpenSTA reads all 27 views beside this LEF, 1107 checks, no error and no warning |
-| `klt liberty check --lef` | **pass** -- 27 views, 0 findings (`reports/sram_256x32.liberty-check.json`) |
+| View | Verdict | Detail |
+|---|---|---|
+| Macro LEF, `sram_256x32.lef` | **Generated and checked.** `klt lef-abstract`: 109 pins drawn, 0 synthesized, 0 unroutable, `self_check: pass`, `power_pins: pass`. `klt socket-check`: `status: pass`. `views/check_lef.py`: **pass** -- `PIN` + `OBS` equal the drawn metal, and the antenna areas on the signal pins equal a fresh measurement of the GDS | "The full-macro abstract" below; `reports/sram_256x32.lef-abstract.json`, `reports/sram_256x32.socket-check.json` |
+| Array-core LEF, `sram_256x32_array.lef` | **Generated; the storage-array core only, not the macro's interface.** `klt lef-abstract`: 322 pins drawn, 0 synthesized, 0 unroutable. `klt socket-check`: `status: pass`. Not placed or routed | "Scope" and "Pin geometry" below; `reports/sram_256x32_array.lef-abstract.json`, `reports/sram_256x32_array.socket-check.json` |
+| Liberty views, `liberty/sram_256x32__<corner>.lib` | **27 shipped, 0 omitted.** `views/check_liberty.py --fresh`: **pass**. `klt liberty check --lef`: **pass**, 0 findings. `views/check_liberty_sta.py` (not in CI: it needs `openroad` and the PDK): **pass** -- OpenSTA reads all 27 beside the macro LEF with no error and no warning. The numbers are schematic-level, on a reduced array with no wire RC | "The Liberty timing views" below, which has the measured ranges; `reports/sram_256x32.liberty-coverage.json`, `reports/sram_256x32.liberty-check.json` |
+| Route, `route/` | **One macro instance placed, routed and timed against the macro LEF.** `status: ok`, 0 detailed-routing violations, 0 unrouted nets, 107 of 107 signal pins reached, `klt drc --deck gf180mcu` `clean` on the merged GDS, 0 setup and 0 hold violations at 20 ns on the `tt_025C_3v30` view. `route/check_route.py`: **pass**. One placement, one corner, ideal clock. **The LEF has no `Nwell` obstruction**, and its `SIZE` includes the 3.6 um margin inside the macro's left and right edges, so apply the lateral keep-away when placing a neighbour | [`route/README.md`](route/README.md): the verdict table, ["Lateral keep-away for an integrator"](route/README.md#verdict) under it, and "Antenna" |
+| Verilog model, `sram_256x32.v` | **Functional only, no timing.** `views/check_model.sh`: **pass** -- the port list is the netlist's and the self-checking bench passes | "The behavioural Verilog model" below |
 
-What the router's check still does not see -- the metal inside the macro, a
-`Q` net with no other gate on it -- is stated in the decision record and in
-`route/README.md`; the geometry-level deck on the merged GDS remains the
-integrator's check for those nets.
-
-## Status (2026-12-22, later): the views after #869 moved the latch pull-ups to `wl_en`
-
-The fix regenerated `layout/macro/sram_256x32.gds` (sha256
-`ac091fa9c7211ec88c437dda35237fb6898ee71948b0f85f221e1a5c4a27c5fe`): the
-`io_slice` bus label, `sram_ctrl`'s internal routing and the control-block
-region of the macro changed; the outline, the 109 pins and every pin's
-geometry did not.
-
-| View | Since the fix |
-|---|---|
-| `sram_256x32.lef` | **Regenerated** from the new GDS with the released klt in `klt-lef-version` (`klt lef-abstract`: 109 pins drawn, 0 synthesized, 0 unroutable, `self_check: pass`, `power_pins: pass`, `reports/sram_256x32.lef-abstract.json`). The obstruction polygons in the control-block region differ from the pre-fix LEF (42,238 shapes, 42,246 before); `check_lef.py` finds PIN + OBS equal to the drawn metal, and the socket-check report is unchanged |
-| `sram_256x32.socket.json`, `sram_256x32_array.*` | Unchanged: the pins and the array core did not move |
-| `route/` | **Re-run** (`views/route/run.sh`, klt 0.10.9, OpenROAD 26Q3-1510) against the #869 GDS and the Liberty views regenerated by #939: `status: ok`, `stage_reached: route`, `timing_status: constrained`, 0 detailed-routing violations, 0 unrouted nets, all 107 signal pins, the merged GDS `clean` under `klt drc --deck gf180mcu`; `check_route.py` passes. The run record pins the current `tt_025C_3v30` view (sha256 `f57ed093...`, after the #1014, #1053, #1095, #1104 and #1027 regenerations, each re-run with the same DEF and DRC report: `route/README.md`); worst setup slack 15.85 ns (15.96 on the pre-#939 view: the macro's clock-to-`Q` is 0.12 ns later), worst hold slack 168.8 ps at `A[3]` since #1014's pin capacitances (6.8 ps at `A[2]` on the #939 view) |
-| `liberty/` | **Regenerated** (#939) from the `sim/macro-timing` and `sim/min-clock-pulse` decks re-collected on the post-fix netlist: `sim/macro-timing/records/20261222-123250-f385d44c.md` (the delay and setup/hold decks, 270 corner-runs), `sim/macro-timing/records/20261222-143706-d6f81402.md` (the `Q` transition decks, 54 corner-runs), `sim/macro-timing/records/20261222-123920-f385d44c.md` (`arc_d_zero`) and `sim/min-clock-pulse/records/20261222-123251-f385d44c.md` (the pulse sweep, 243 corner-runs), every corner PASS, every report's `netlist_closure` naming the committed DUT copy (sha256 `62b5fa1d...`). Against the pre-fix records: CLK-to-`Q` moved later at all 27 corners, by 80..194 ps at both loads (rise 2.485 .. 5.845 -> 2.569 .. 6.039 ns, fall 2.466 .. 5.795 -> 2.546 .. 5.980 ns at 20 fF); the `Q` transitions, every setup / hold bracket and every minimum `CLK` width are unchanged. Since #1095 every header states the bit-line load of the `min_pulse_width` values: the 20 fF stand-in per bit line is their source, and the same sweep at the layout-derived load (`sim/min-clock-pulse/records/20261226-022307-4771ff4c.md`, #1010), which reproduced every per-phase row, is cited as a cross-check only. `check_liberty.py --fresh` passes; 27 shipped, 0 omitted |
-
-## Status (2026-12-22): one macro instance placed, routed and timed against the abstract
-
-`route/` holds the place-and-route run against `sram_256x32.lef` (issue #855,
-re-run for issue #867, and for issue #896 with the measured Liberty view
-linked): one `sram_256x32` instance with one standard cell on each of its
-107 signal pins, through `klt place-and-route` (released klt 0.10.9,
-OpenROAD 26Q3-1510) to the `route` stage, the stock flow with its row end
-caps on.
-
-| | |
-|---|---|
-| Route | **`status: ok`, 0 detailed-routing violations, 0 unrouted nets** |
-| Pins | **107 of 107** signal pins on a routed net that reaches the pin; the power grid lands on both supply straps (VDD 15 vias, VSS 15) |
-| `klt drc --deck gf180mcu` on the merged GDS | **`clean`, 0 violations** (issue #867). The macro keeps its N-well and diffusion 3.6 um inside its left and right edges; the end caps' well still comes 0.69 um (left) and 0.74 um (right) past the outline, and stops 2.91 um and 2.86 um short of the macro's own |
-| Timing | **`timing_status: constrained`** on the measured view `liberty/sram_256x32__tt_025C_3v30.lib`, linked as `macros[].lib` (issue #896): the flow reads it where the view without a `Q` slew crashed it (issue #838); 0 setup and 0 hold violations at 20 ns, worst setup slack 15.85 ns, worst hold slack **168.8 ps** at `A[3]` -- ideal clock, one corner, one placement, reduced-array characterization, on the view with measured input pin capacitances (issue #1014) (`route/README.md`, "The measured Liberty view, linked") |
-
-The record, with what it does not prove, is `route/README.md`.
-`route/check_route.py` holds the committed DEF and reports to it in CI
-(`npm run test:route`) and in `./views/verify.sh` (step 8).
-
-**Lateral keep-away for an integrator.** Measure the neighbour's N-well
-overhang from its own boundary toward the macro. The minimum gap between
-the boundaries is `max(0, overhang + required well spacing - 3.6 um)`.
-For the GF180 low-voltage rules, use `max(0, overhang - 3.0 um)` for wells
-at the same potential (NW.2a, 0.6 um spacing), and
-`max(0, overhang - 2.2 um)` for wells at different potentials (NW.2b,
-1.4 um spacing). The `gf180mcu_fd_sc_mcu9t5v0` end cap has a 2.93 um
-overhang. It can abut the macro at the same well potential and needs a
-0.73 um boundary gap at a different potential. The LEF `SIZE` includes the
-3.6 um margin. Apply the keep-away when placing neighbours because the LEF
-has no `Nwell` obstruction. See [DRC of the merged GDS](route/README.md#drc-of-the-merged-gds)
-for the measured clearances.
-
-## Status (2026-12-21): Liberty timing views of the full 1RW macro
-
-`liberty/sram_256x32__<corner>.lib` holds one NLDM Liberty view per ratified
-corner, 27 files, generated (not hand-written) by `gen_liberty.py` from the
-append-only `sim/` records alone. Every number in them is the conservative
-end of a cell in a clean PASS row of the record it cites, and
-`reports/sram_256x32.liberty-coverage.json` names that row for each value.
-
-| | |
-|---|---|
-| Records | `sim/macro-timing/records/20261222-123250-f385d44c.md` (#939, re-collected on the committed netlist: the ten delay and setup / hold decks of #559 in one campaign) for CLK-to-Q and the setup / hold brackets; `sim/macro-timing/records/20261222-143706-d6f81402.md` (#838, re-collected in the same campaign) for the `Q` transitions, measured on the CLK-to-Q decks' own circuit, stimulus and load; `sim/min-clock-pulse/records/20261222-123251-f385d44c.md` (#328, re-collected) for the external `CLK` widths; `sim/macro-timing/records/20261222-123920-f385d44c.md` (#840, re-collected) for `D` setup of a falling input and `D` hold of a rising one. The pre-#939 records (`20261207-161405-0f6deee1`, `20261221-161745-b8267667`, `20261115-010427-185a422`, `20261221-162319-8bb55827`) stand as written for the netlist before #869 |
-| Corners | **27 shipped, 0 omitted.** Every deck the #200 acceptance criteria list carries a clean PASS row at every corner; any other corner would be in the coverage report as omitted with the cells of its own row |
-| Names | `spec/macro-interface-decision.md`'s rule `<macro>__<process>_<temp>_<volt>` (`sram_256x32__tt_025C_3v30`); `library (...)` equals the file stem; the cell is `sram_256x32`, the LEF `MACRO` and the model's module |
-| Interface | `A[7:0]`, `CEN`, `GWEN`, `CLK`, `D[31:0]`, `WEN[31:0]`, `Q[31:0]` as `pin` / `bus` groups and `VDD` / `VSS` as `pg_pin` -- the 109 pins of `design/check_macro_pins.py`'s `expected()`, the list the LEF is held to |
-| Clock-to-Q | one input slew (0.08 ns) by two `Q` loads (20 fF, 100 fF per bit): rise 2.569 .. 6.039 ns and fall 2.546 .. 5.980 ns at 20 fF, 2.972 .. 6.885 ns and 2.923 .. 6.729 ns at 100 fF over the 27 corners -- the last 50 % crossing of the slowest bit and read. Since #939's re-collection these are 80..194 ps later at every corner and load than the pre-#869 record (2.485 .. 5.845 and 2.466 .. 5.795 ns at 20 fF; at `tt_025C_3v30` rise 3.622 -> 3.745 ns, fall 3.590 -> 3.708 ns), where the sense latch's pull-up gates moved onto `wl_en` |
-| `Q` transition | one input slew (0.08 ns) by the same two `Q` loads, 10-90 % of VDD, the elapsed time between each bit's own threshold crossings (t90 - t10 for a rise, t10 - t90 for a fall): rise 0.272 .. 0.567 ns and fall 0.235 .. 0.484 ns at 20 fF, 1.136 .. 2.366 ns rise and 0.947 .. 1.923 ns fall at 100 fF over the 27 corners -- the largest paired transition of all 32 bits and timed reads (#838), unchanged within 3 ps by #869; OpenSTA propagates these on `Q` instead of a zero slew |
-| Setup / hold | the closed end of each bracket: `A`, `CEN` and `GWEN` 0.00 ns setup and 0.75 ns hold in read and in write mode; `D` setup -0.60 .. -0.30 ns for a rising input and -0.60 .. -0.20 ns for a falling one, hold 0.30 .. 0.70 ns for a falling input and 0.40 .. 0.80 ns for a rising one (the falling-setup and rising-hold tables at all 27 corners); `WEN` setup -0.60 .. -0.20 ns and hold 0.40 .. 0.70 ns -- every bracket unchanged by #869 and #939's re-collection, because the capture edge is the macro's own buffered clock, ahead of the sense latch the fix moved. The `D` and `WEN` setup values are negative by measurement |
-| `CLK` widths stated | One pair per corner, recorded passing with both phases applied (#1104): high / low 4 / 4 ns at 2 corners, 6 / 4 ns at 14, 8 / 4 ns at 2, 8 / 6 ns at 8 and 10 / 6 ns at `ss_125c_2.97v`. See "The `CLK` widths" below |
-| Min `CLK` width per phase | each with the other phase at 10 ns, not usable together at 9 corners: high 6 ns at 20 corners, 8 ns at 5 and 4 ns at 2 (the sweep's grid floor); low 4 ns at 26 corners (grid floor) and 6 ns at `ss_125c_2.97v` -- re-collected by #939 on the committed netlist with no row of the sweep moved at its 2 ns grid |
-| `views/check_liberty.py --fresh` | **pass** -- regenerates the views twice (byte-identical to each other and to the committed files) and reads every file back with its own Liberty parser: the 109-pin interface, each corner's own operating conditions, every timing check the acceptance criteria list, every value traced to a clean PASS row of the record it cites, and each shipped corner's two `arc_d_zero` tables either written or listed as unmeasured with the cells of its own row. Runs in CI (`npm run test:liberty`); its tests are `scripts/ci/test_gen_liberty.py` (`npm run test`) |
-| `views/check_liberty_sta.py` | **pass** -- OpenROAD's OpenSTA reads all 27 views beside the macro LEF (no pin in one and not the other, no error, no warning -- the `STA-1210` a view without `Q` transitions raised is gone) and uses the views' own numbers in 41 checks per corner: setup / hold, CLK-to-Q, the `Q` slew OpenSTA propagates to the output port for a rise and a fall at both loads, and the pulse widths, the falling-`D` setup and rising-`D` hold among them wherever the corner carries the table. Not in CI: it needs `openroad` and the PDK |
-| `klt liberty check --lef` | **pass** across all 27 views, with zero findings and matching pin sets for every corner. See [the committed report](reports/sram_256x32.liberty-check.json). |
-
-Everything above is reproduced end-to-end by `./views/verify.sh` (step 7,
-with the repository parser also run in CI). What the views do and do not state is in
-"The Liberty timing views" and "What this does and does not prove" below.
-
-## Status (2026-12-06): a generated LEF abstract of the full 1RW macro
-
-`sram_256x32.lef` is `klt lef-abstract`'s abstract of the committed macro
-GDS (`layout/macro/sram_256x32.gds`) -- the view a consumer places as a hard
-macro (issue #199, the `consumes` edge of the #197 consumer request). It is
-generated, not hand-written, and named `sram_256x32` like the GDS top cell
-and the behavioural model.
-
-| | |
-|---|---|
-| Socket descriptor | `sram_256x32.socket.json` -- the 109 pins of `design/check_macro_pins.py`'s `expected()` (`A[7:0]`, `CEN`, `GWEN`, `CLK`, `D[31:0]`, `WEN[31:0]`, `Q[31:0]`, `VDD`, `VSS`), placed where the GDS labels them, by `gen_socket.py`; each `direction` is the behavioural model's own port declaration |
-| `klt socket-check` | **`status: pass`** -- outline pass, all 109 pins matched, both supply ports edge-accessible (`reports/sram_256x32.socket-check.json`) |
-| LEF abstract | `sram_256x32.lef` -- `MACRO sram_256x32`, `CLASS BLOCK`, `SIZE 676.5300 BY 611.6250` (the GDS bounding box, 3.6 um of empty margin inside the left and right edges included since issue #867), 109 `PIN` blocks, 42,246 `OBS` shapes across Metal1/Metal2/Metal3 |
-| `klt lef-abstract` | **109 drawn, 0 synthesized, 0 none -- `unroutable_pins[]` and `warnings[]` are empty**, `self_check: pass`, `power_pins: pass` (`reports/sram_256x32.lef-abstract.json`) |
-| `views/check_lef.py` | **pass** -- `FOREIGN` matches the GDS lower-left, the pin set is exactly the 109 with no duplicate, every `DIRECTION` is the model's, and every `PIN` + `OBS` coordinate is the drawn metal with the GDS origin subtracted |
-
-Everything above is reproduced end-to-end by `./views/verify.sh` (steps 1
-and 3-5). What the abstract does and does not prove is in "The full-macro
-abstract" and "What this does and does not prove" below.
-
-## Status (2026-09-10): a real, generated LEF abstract of the array core
-
-What is committed here is a **`klt`-generated LEF abstract of the storage-
-array core** (`layout/sram_256x32/sram_256x32_array.gds`) -- not a hand-typed
-placeholder, and not the foundry's own `gf180mcu_fd_ip_sram` LEF. It is the
-first artifact in this directory (`views/README.md` previously read "Empty
-until the first work lands here").
-
-| | |
-|---|---|
-| Socket descriptor | `sram_256x32_array.socket.json` -- 322 pins (`WL0..WL255`, `BL0..BL31`, `BLB0..BLB31`, `VDD`, `VSS`), generated by `gen_socket.py` from the array generator's own drawn geometry |
-| `klt socket-check` | **`status: pass`** -- outline check pass, all 322 declared pins matched (`reports/sram_256x32_array.socket-check.json`) |
-| LEF abstract | `sram_256x32_array.lef` -- `MACRO sram_256x32_array`, `CLASS BLOCK`, `SIZE 143.1500 BY 1382.4000` (matches the GDS bbox exactly), 322 `PIN` blocks, 32,896 `OBS` shapes across Metal1/Metal2 |
-| `klt lef-abstract` | Run unmodified under the released `klayout-tools` that `klt-lef-version` names (0.10.1, through `uvx`, never the host `klt`); the committed LEF/JSON are its output. Issue #182 retired the runtime-patch wrapper that earlier releases needed for klayout-tools#1613; issue #887 moved this step off the 0.8.0 repo pin once klt wrote `FOREIGN` itself (klayout-tools#9153) |
-| Pin geometry | **322 drawn, 0 synthesized, 0 none -- `unroutable_pins[]` is empty, `warnings[]` is empty** (was 322 synthesized under klt 0.4.0 -- klayout-tools#1614 fixed; see "Pin geometry" below) |
-
-Everything above is reproduced end-to-end by `./views/verify.sh` (step 2).
-What is *not* claimed is in "What this does and does not prove".
+`./views/verify.sh` re-runs every check named above ("Reproducing and
+re-checking" below). It checks the committed route without re-routing;
+`views/route/run.sh` re-routes. What the views do not prove is in "What this
+does and does not prove".
 
 ## What's in this directory
 
@@ -254,8 +137,8 @@ names (0.10.1):
   `spec/periphery-architecture.md` ("Pin placement and layers") relies on
   "the array abstract still expos[ing] them for array-level checks";
   `spec/area-clock-pulse-power-decision.md` cites this file for the
-  core-only per-bit area. Its own evidence is the "Status (2026-09-10)"
-  section and "Pin geometry" below.
+  core-only per-bit area. Its own evidence is its row of "Current state"
+  above and "Pin geometry" below.
 
 The **behavioural model** exposes the 1RW macro pins
 `A[7:0] CEN GWEN CLK D[31:0] WEN[31:0] Q[31:0] VDD VSS` in the order
@@ -519,7 +402,7 @@ LEF `y` is the GDS `y` + 252.525, the lower-left corner is (0, 0), and
 `SIZE` is the bounding box's 676.5300 BY 611.6250. `D[0]`, labelled at
 (18.695, -251.875) in the GDS, is `RECT 18.5200 0.0000 18.8700 195.0250`
 in the LEF. `views/check_lef.py` is the check on this. It reads the LEF
-back and requires every `PIN` + `OBS` shape (42,355 of them) to equal the
+back and requires every `PIN` + `OBS` shape (42,347 of them) to equal the
 drawn Metal1/Metal2/Metal3 once that origin is subtracted, each `PORT` to
 contain its GDS label and reach its edge, `SIZE` to match the GDS bounding
 box dimensions, and `FOREIGN` to match its lower-left. It checks all 109
@@ -548,8 +431,8 @@ through KLayout with the committed LEF and GDS. For a north-oriented placement
 at (40, 40) µm, it checks that the physical instance's lower-left lands at
 (40, 40) µm. The original zero offset placed it at (40, −212.525) µm.
 
-**Obstructions.** 42,246 `OBS` shapes (38,469 Metal1, 3,322 Metal2, 455
-Metal3; 39,027 of them `POLYGON`s), exact to the drawn metal with the pin
+**Obstructions.** 42,238 `OBS` shapes (38,454 Metal1, 3,324 Metal2, 460
+Metal3; 39,008 of them `POLYGON`s), exact to the drawn metal with the pin
 rectangles removed -- the same no-coarsening behaviour the array abstract
 has, so the file is 7.08 MiB (the array core's is 4.97 MiB). The release the
 LEF step runs does have `--obs-mode coarse`
@@ -566,9 +449,9 @@ change with it. The size is under the 8 MiB tracked-blob cap of
   end caps on: the instance routes with every signal pin reached, both
   supply straps landed and 0 routing violations, and `klt drc` on the merged
   GDS is clean since the macro's left and right margins (issue #867;
-  "Status (2026-12-21)" above, `route/README.md`). One placement, one
-  orientation and one seed were tried. The array core's abstract has not
-  been placed or routed.
+  the route row of "Current state" above, `route/README.md`). One
+  placement, one orientation and one seed were tried. The array core's
+  abstract has not been placed or routed.
 * **Timing.** None in the LEF or in the model; the Liberty timing views
   are "The Liberty timing views" below.
 * **Antenna safety.** The antenna statements let a router count the macro's
@@ -609,10 +492,27 @@ per corner of the ratified set of `spec/sram.md`, each carrying the timing
 the macro showed at its external pins: clock-to-`Q` and the `Q` output
 transition, setup and hold on `A`, `CEN`, `GWEN`, `D` and `WEN`, and the
 minimum `CLK` high and low widths.
+Each file's `library (...)` is its file stem (`sram_256x32__tt_025C_3v30`,
+the naming rule of `spec/macro-interface-decision.md`) and its cell is
+`sram_256x32`, with the 109 pins of the macro LEF: the signals as `pin` and
+`bus` groups, `VDD` and `VSS` as `pg_pin`.
 `gen_liberty.py` writes them from committed evidence alone -- no PDK, no
 `klt`, no simulation -- so, like `sim/signoff-summary.md`, they are a
 derived artifact of the `sim/` records and are regenerated and byte-compared
 on every run of the checker.
+
+**The measured ranges, over the 27 corners.** One input slew (0.08 ns) and
+two `Q` loads (20 fF and 100 fF per bit) were measured. Each view carries its
+own corner's values, and `reports/sram_256x32.liberty-coverage.json` names
+the record row behind each one.
+
+| | |
+|---|---|
+| Clock-to-`Q` | rise 2.569 .. 6.039 ns and fall 2.546 .. 5.980 ns at 20 fF, rise 2.972 .. 6.885 ns and fall 2.923 .. 6.729 ns at 100 fF -- the last 50 % crossing of the slowest bit and read |
+| `Q` transition | 10-90 % of VDD, the elapsed time between each bit's own threshold crossings (t90 - t10 for a rise, t10 - t90 for a fall): rise 0.272 .. 0.567 ns and fall 0.235 .. 0.484 ns at 20 fF, rise 1.136 .. 2.366 ns and fall 0.947 .. 1.923 ns at 100 fF -- the largest paired transition of all 32 bits and timed reads (#838); OpenSTA propagates these on `Q` instead of a zero slew |
+| Setup / hold | the closed end of each bracket: `A`, `CEN` and `GWEN` 0.00 ns setup and 0.75 ns hold in read and in write mode; `D` setup -0.60 .. -0.30 ns for a rising input and -0.60 .. -0.20 ns for a falling one, hold 0.30 .. 0.70 ns for a falling input and 0.40 .. 0.80 ns for a rising one (the falling-setup and rising-hold tables at all 27 corners); `WEN` setup -0.60 .. -0.20 ns and hold 0.40 .. 0.70 ns. The `D` and `WEN` setup values are negative by measurement |
+| `CLK` widths stated | one pair per corner, recorded passing with both phases applied (#1104): high / low 4 / 4 ns at 2 corners, 6 / 4 ns at 14, 8 / 4 ns at 2, 8 / 6 ns at 8 and 10 / 6 ns at `ss_125c_2.97v`. See "The `CLK` widths" below |
+| Min `CLK` width per phase | each with the other phase at 10 ns, not usable together at 9 corners: high 6 ns at 20 corners, 8 ns at 5 and 4 ns at 2 (the sweep's grid floor); low 4 ns at 26 corners (grid floor) and 6 ns at `ss_125c_2.97v` |
 
 **Where every number comes from.** The generator reads the graded record
 `sim/macro-timing/records/20261222-123250-f385d44c.md` (issue #939: the
@@ -640,10 +540,11 @@ ships nothing and names, for every corner, the decks it lacks
 
 The two `D` transitions those collections did not exercise -- setup of a
 falling input and hold of a rising one -- come from a third record,
-`sim/macro-timing/records/20261221-162319-8bb55827.md`
-(issue #840, the `arc_d_zero` deck: the target word is written all ones and
-read back, the edge must capture zeros, and a read tells a missed write from
-a captured one). It was measured on the same DUT revision, reduced array,
+`sim/macro-timing/records/20261222-123920-f385d44c.md`
+(issue #840, the `arc_d_zero` deck, re-collected in the same campaign as
+the first: the target word is written all ones and read back, the edge must
+capture zeros, and a read tells a missed write from a captured one). It was
+measured on the same DUT revision, reduced array,
 `Q` load, input slew and 32-point offset grid as `arc_d`; the generator
 refuses a record that states another DUT revision or reduced array, a
 different exercised transition, a summary that miscounts its table, or a
@@ -719,7 +620,12 @@ thresholds, which the header sets) and two `Q` loads (20 and 100 fF per
 bit) were measured, so `cell_rise`, `cell_fall`, `rise_transition` and
 `fall_transition` are one-row, two-column tables and every constraint is a
 scalar. The header comment of each file says so and the checker holds the
-files to it. The transitions are measured, not modelled from the delays:
+files to it. The generator keeps that ramp once (`INPUT_RAMP_NS`) and writes
+the header's ramp and slew, the tables' slew index and the coverage report's
+`input_slew_ns` from it, and it is the ramp every record must state;
+`scripts/ci/test_gen_liberty.py` holds each header's slew to the records'
+ramp and to the index of its file's `Q` tables (#2410). The transitions are
+measured, not modelled from the delays:
 #838 collected every `Q` bit's 10 % and 90 % crossing series on the CLK-to-Q
 deck's own circuit, stimulus and load, and the 50 % crossings collected in
 the same runs give the delay record's CLK-to-Q numbers at every corner.
@@ -779,17 +685,15 @@ with `set_case_analysis 1 GWEN` (read) or `0 GWEN` (write) resolves every
   `fall_constraint` the low width of one pair recorded passing together (see
   "The `CLK` widths"), not necessarily each minimum.
 * The 1 x 2 tables interpolate linearly between the two
-  measured loads (3.80 ns at 0.06 pF between 3.622 and 4.185 ns) and a
-  reader extrapolates outside them on its own.
+  measured loads and a reader extrapolates outside them on its own.
 * `Q` carries `rise_transition` / `fall_transition` (#838), so OpenSTA
   raises no `STA-1210` and propagates the table's slew to the output port:
-  0.377 ns rising and 0.320 ns falling at 20 fF, 1.581 ns and 1.273 ns at
+  0.377 ns rising and 0.318 ns falling at 20 fF, 1.581 ns and 1.273 ns at
   100 fF at `tt_025C_3v30`, each read with `-fields {slew}` at exactly the
-  load's table value; at a load between the two it interpolates linearly
-  (0.979 ns rising and 0.797 ns falling at 0.060 pF), as it does for the
-  delay. Before #838 the file stated no `Q` transition, OpenSTA warned
-  `STA-1210` twice per file and computed every downstream delay from a zero
-  slew on `Q`.
+  load's table value; at a load between the two it interpolates linearly,
+  as it does for the delay. Before #838 the file stated no `Q` transition,
+  OpenSTA warned `STA-1210` twice per file and computed every downstream
+  delay from a zero slew on `Q`.
 
 **Input pin capacitance** (issue #1014). Every input pin and input bus
 carries `rise_capacitance`, `fall_capacitance` and `capacitance` (the larger
@@ -829,7 +733,7 @@ lists them as unmeasured for; and bit-to-bit equivalence
 of `D` and `WEN` (each bit supplied one grid offset per sweep) or of `A`
 (`A[2]`, `A[5]`, `A[6]` never moved, and only as a group). The numbers are
 schematic-level and nominal: the macro top netlist
-`design/netlist/sram_256x32.spice` at `8b483b6d` with a reduced array
+`design/netlist/sram_256x32.spice` at `70515821` with a reduced array
 (rows 0, 15 and 41 populated, a 20 fF stand-in per bit line for the other
 rows) and no wire RC -- a full-array or extracted run would move every
 delay. Whether the committed layout is that netlist is the macro LVS
@@ -897,8 +801,8 @@ which this guide links to rather than repeats.
 setup / hold tables over
 slew, the clock widths as pin attributes (`min_pulse_width_high :
 3.287265`, `min_pulse_width_low : 3.891015`) and `min_period : 8.55972`.
-This repo's `sram_256x32__tt_025C_3v30.lib` states `CLK -> Q` 3.622 ns at
-20 fF and 4.185 ns at 100 fF at one slew, scalar constraints, the widths as
+This repo's `sram_256x32__tt_025C_3v30.lib` states `CLK -> Q` 3.745 ns at
+20 fF and 4.308 ns at 100 fF at one slew, scalar constraints, the widths as
 a `min_pulse_width` timing group (6 ns and 4 ns, the 2 ns grid of a
 functional sweep), and no `min_period`. Same order of magnitude at the same
 corner; faster because it is a reduced-array schematic simulation with no
@@ -971,7 +875,7 @@ Liberty; the same applies here. Read directly from the PDK's shipped
 | Pin `USE`/`DIRECTION` | Standard LEF vocabulary: `INPUT`/`OUTPUT`/`INOUT`, `SIGNAL`/`POWER`/`GROUND` | Same vocabulary, this repo's own name-based heuristic (issue #120 Scope item 1): `WL*` `INPUT`/`SIGNAL`, `BL*`/`BLB*` `INOUT`/`SIGNAL`, `VDD` `INOUT`/`POWER`, `VSS` `INOUT`/`GROUND` | Same vocabulary, from two stated sources: `DIRECTION` is the behavioural model's port declaration, `USE` is `SIGNAL` or, for `VDD`/`VSS`, `POWER`/`GROUND` |
 | Pin `geometry_source` | 100% real drawn geometry (a hand/tool-authored macro LEF, not `klt`-generated) | 100% (322/322) drawn, 0% synthesized, 0% none (klt 0.10.1) -- see "Pin geometry" above | 100% (109/109) drawn, 0% synthesized, 0% none (klt 0.10.1) |
 | `OBS` layers | `Nwell`, `Metal1`, `Metal2`, `Metal3` | `Metal1`, `Metal2` (`Metal3` is entirely `PORT`; `Poly2` and `Nwell` excluded -- neither is `TYPE ROUTING` in the resolved tech LEF, so `klt lef-abstract` never represents them, matching its own documented scope: "irrelevant to a digital router working only in metal") | `Metal1`, `Metal2`, `Metal3` (`Poly2`/`Nwell` excluded as before) |
-| `OBS` shape count / form | A handful of large `RECT`s per layer (a coarse, macro-interior guard-box abstraction) | 32,896 shapes (32,832 Metal1 + 64 Metal2), a mix of `RECT` and `POLYGON` -- every individually-merged shape reported exactly, no coarsening. This is a real, honest difference in abstraction philosophy, not a defect in either: the foundry's own LEF trades precision for a small file (26 KB); `klt lef-abstract`'s default is exact and this repo keeps it, so this repo's abstract is exact but large (`sram_256x32_array.lef` is ~5 MB) | 42,246 shapes, mostly `POLYGON` -- exact as well, so large in proportion (`sram_256x32.lef` is ~7.1 MB); `--obs-mode coarse` is noted under "The full-macro abstract" |
+| `OBS` shape count / form | A handful of large `RECT`s per layer (a coarse, macro-interior guard-box abstraction) | 32,896 shapes (32,832 Metal1 + 64 Metal2), a mix of `RECT` and `POLYGON` -- every individually-merged shape reported exactly, no coarsening. This is a real, honest difference in abstraction philosophy, not a defect in either: the foundry's own LEF trades precision for a small file (26 KB); `klt lef-abstract`'s default is exact and this repo keeps it, so this repo's abstract is exact but large (`sram_256x32_array.lef` is ~5 MB) | 42,238 shapes, mostly `POLYGON` -- exact as well, so large in proportion (`sram_256x32.lef` is ~7.1 MB); `--obs-mode coarse` is noted under "The full-macro abstract" |
 | `FOREIGN`/`ORIGIN` | `FOREIGN gf180mcu_fd_ip_sram__sram256x8m8wm1 ; ORIGIN 0.000 0.000 ;` | `FOREIGN sram_256x32_array 0.0000 0.0000 ; ORIGIN 0 0 ;` (same convention, `klt`'s own formatting; the array GDS is drawn at the origin) | `FOREIGN sram_256x32 0.0000 -252.5250 ; ORIGIN 0 0 ;` places the GDS lower-left at the LEF origin |
 
 Macro-level area comparison is not meaningful for the array core, for the

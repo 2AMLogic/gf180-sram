@@ -118,7 +118,9 @@ graded rows; quote it, not hand-typed figures.
   read's own cycle, 50 % of each corner's own VDD (the `crossings` level
   `frac_of`), read on ideal buffer aliases `Qn[b]` (a bracketed node name
   does not resolve in the crossing series). `first` is a bit's first crossing
-  after the edge and `last` its last. Each read window ends before the next
+  after the edge and `last` its last. The timed reads are the cycles the
+  deck builder records for them; the settling read before them is sampled
+  and graded as a word, never timed. Each read window ends before the next
   measured CLK rise, and the final window runs through the request's transient
   stop. A truncated CLK series can still bound reads between returned edges,
   and a truncated Q series covers crossings through its last returned time.

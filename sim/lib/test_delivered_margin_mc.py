@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "write-pulse"))
 import check_margin_mc as check
 import klt_bench
 import margin_mc as mc
+from run_mc_campaign import derive_seed
 from test_write_margin_delivered import (
     fold_report,
     init_record,
@@ -59,6 +60,12 @@ def nominal_report(pair, labels=(LABEL,)):
                      "runner_models_lib_sha256": env["models_lib_sha256"],
                      "runner_model_library_closure": [model_group(s) for s in sections]}
     return report
+
+
+def unsplit_request(count, *, clock=CLOCK, pair=(10, 6), kind="mm"):
+    """The one request of an unsplit population."""
+    request, = mc.population_requests(LABEL, clock, pair, kind, count, SEED, "../testbench").values()
+    return request
 
 
 def response(pair, request, seeds, *, missing=(), failures=()):
@@ -129,6 +136,48 @@ class Campaign(unittest.TestCase):
             self.assertEqual(overlay.count(f"coeff_vth='mc_inj_{dev}_vth_delta'"), 1)
             self.assertEqual(overlay.count(f"coeff_k='mc_inj_{dev}_k_delta'"), 1)
 
+    def test_terminal_named_like_the_model_keeps_every_connection_and_the_model_position(self):
+        reference = mc.draw_cell(wm.split_cell()).splitlines()
+        for name, model in mc.devices():
+            device = "xdraw" + name.lower().removeprefix("xm")
+            for terminal in range(4):
+                with self.subTest(name=name, terminal=terminal):
+                    lines = wm.split_cell()
+                    index = next(i for i, line in enumerate(lines) if line.startswith(name + " "))
+                    fields = lines[index].split(maxsplit=6)
+                    fields[1 + terminal] = model
+                    lines[index] = " ".join(fields)
+                    cell = mc.draw_cell(lines).splitlines()
+                    draw = cell[index].split(maxsplit=8)
+                    self.assertEqual(draw[0], device)
+                    self.assertEqual(draw[1:5], fields[1:5])
+                    self.assertEqual(draw[5], f"wm_{model}")
+                    self.assertEqual(draw[6:8], [f"coeff_vth='mc_inj_{device}_vth_delta'",
+                                                 f"coeff_k='mc_inj_{device}_k_delta'"])
+                    self.assertEqual(draw[8], fields[6])
+                    self.assertEqual(cell[:index] + cell[index + 1:], reference[:index] + reference[index + 1:])
+
+    def test_altered_observer_cards_keep_their_diagnostics(self):
+        lines = wm.split_cell()
+        index = next(i for i, line in enumerate(lines) if line.startswith("XMPL "))
+        fields = lines[index].split()
+
+        def with_card(*card):
+            return lines[:index] + [" ".join(card)] + lines[index + 1:]
+
+        last = mc.mosfets(lines)[-1][0]
+        end = next(i for i in range(last + 1, len(lines)) if not lines[i].startswith("+"))
+        for altered, reason in (
+            (with_card("XMPL", *fields[1:5]), "XMPL: expected four terminals, a model and parameters"),
+            (with_card("XMPL", *fields[1:6]), "XMPL: expected four terminals, a model and parameters"),
+            (with_card(*fields[:5], "fet_03v3", *fields[5:]), "XMPL: unsupported observer device fet_03v3"),
+            (with_card("XMPR", *fields[1:]), "expected six distinct observer MOSFETs"),
+            (lines[:last] + lines[end:], "expected six distinct observer MOSFETs"),
+        ):
+            for read in (mc.draw_cell, mc.devices):
+                with self.subTest(reader=read.__name__, reason=reason), self.assertRaisesRegex(ValueError, re.escape(reason)):
+                    read(altered)
+
     def test_stage_replays_and_every_top_uses_the_corresponding_nominal_bench(self):
         pins = json.loads((wm.HERE.parent / "testbenches.signoff.json").read_text())["provenance"]["input"]["paths"]
         pinned = {p["path"]: p["content_hash"] for p in pins}
@@ -164,8 +213,8 @@ class Campaign(unittest.TestCase):
         seeds = set()
         for clock, pair in ((CLOCK, (10, 6)), ("high", (8, 10))):
             for kind in mc.KINDS:
-                tag, req = mc.make_request(LABEL, clock, pair, kind, 3, SEED, "../testbench")
-                self.assertEqual(tag, wp.variant_tag(*pair))
+                req = unsplit_request(3, clock=clock, pair=pair, kind=kind)
+                self.assertEqual(req["netlist"], f"../testbench/{mc.deck_name(wp.variant_tag(*pair))}")
                 unit, = req["corners"]["units"]
                 self.assertEqual(unit["params"], {"wmwrite": int(kind != "nc")})
                 spec = req["monte_carlo"]
@@ -187,7 +236,7 @@ class Campaign(unittest.TestCase):
             return measures
 
         with patch.object(wm, "margin_measures", spaced_measures):
-            _, req = mc.make_request(LABEL, CLOCK, (10, 6), "mm", 3, SEED, "../testbench")
+            req = unsplit_request(3)
         probes = {m["name"]: m["spice"].split() for m in req["measurements"]}
         for case in wm.CASES:
             for j in range(len(wm.FLOORS)):
@@ -242,7 +291,7 @@ class Evidence(unittest.TestCase):
         self.report = response((10, 6), self.request, self.seeds, missing=(1,))
 
     def request_draws(self, count):
-        self.tag, self.request = mc.make_request(LABEL, CLOCK, (10, 6), "mm", count, SEED, "../testbench")
+        self.tag, self.request = wp.variant_tag(10, 6), unsplit_request(count)
         self.seeds = [{"sample_index": i, "seed": 432 + i, "process_seed": 1, "mismatch_seed": 32 + i,
                        "injected": [{"instance": "xdrawpl", "parameter": "k", "draw": i, "relative_delta": 0.0}]}
                       for i in range(count)]
@@ -423,43 +472,47 @@ class Evidence(unittest.TestCase):
                     self.assertEqual(bool(samples["measurements"]), anchored)
 
     def test_one_reduction_reads_each_include_once_and_still_checks_every_population(self):
+        def observer_entry(closure):
+            entry, = (e for e in closure if Path(e["path"]).name == mc.OVERLAY)
+            return entry
+
         points = [(LABEL, CLOCK), (LABEL, "high")]
-        pairs = [dict(wp.offered()[LABEL])[clock] for _, clock in points]
-        tags = [wp.variant_tag(*pair) for pair in pairs]
-        self.assertEqual(len(set(tags)), 2)
-        decks = {mc.deck_name(tag) for tag in tags}
-        includes = {wp.DUT_COPY, mc.OVERLAY, wm.ROW_DUT, *(wm.deck_name(tag) for tag in tags)}
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             stage = root / "stage"
             mc.stage(stage, points, (2, 2, 2), SEED)
+            overlay = wp.TB_DIR / mc.OVERLAY
+            # CRLF endings tell the text view apart from the raw bytes the digest covers.
+            initial = overlay.read_bytes().replace(b"\n", b"\r\n")
+            initial_sha = hashlib.sha256(initial).hexdigest()
+            initial_text = overlay.read_text()
+
+            clocks = dict(wp.offered()[LABEL])
+            decks = set()
+            includes = {wp.DUT_COPY, mc.OVERLAY, wm.ROW_DUT}
             nominal = []
-            for pair, tag in zip(pairs, tags):
+            for label, clock in points:
+                pair = clocks[clock]
+                tag = wp.variant_tag(*pair)
+                decks.add(mc.deck_name(tag))
+                includes.add(wm.deck_name(tag))
                 nominal.append(root / f"{tag}.json")
                 nominal[-1].write_text(json.dumps(nominal_report(pair)))
-            for (label, clock), pair in zip(points, pairs):
                 for kind in mc.KINDS:
                     stem = mc.request_stem(label, clock, kind)
                     req = json.loads((stage / "requests" / f"{stem}.json").read_text())
+                    report = response(pair, req, self.seeds)
+                    closure = report["environment"]["netlist_closure"]
+                    observer_entry(closure)["sha256"] = initial_sha
                     path = root / "reports" / stem / "report.json"
                     path.parent.mkdir(parents=True)
-                    path.write_text(json.dumps(response(pair, req, self.seeds)))
-            last, saved = path, json.loads(path.read_text())
+                    path.write_text(json.dumps(report))
+            self.assertEqual(len(decks), 2)
+            last_path, last_report, pristine_closure = path, report, closure
 
             reads, replayed = [], []
             read_bytes, read_text = Path.read_bytes, Path.read_text
             fold = wm.fold
-            overlay = wp.TB_DIR / mc.OVERLAY
-            # CRLF endings tell the text view apart from the raw bytes the digest covers.
-            initial = read_bytes(overlay).replace(b"\n", b"\r\n")
-            initial_text = read_text(overlay)
-            for path in (root / "reports").glob("*/report.json"):
-                report = json.loads(path.read_text())
-                for entry in report["environment"]["netlist_closure"]:
-                    if Path(entry["path"]).name == mc.OVERLAY:
-                        entry["sha256"] = hashlib.sha256(initial).hexdigest()
-                path.write_text(json.dumps(report))
-            saved = json.loads(last.read_text())
 
             def observed(source):
                 """Count a testbench read; the observer is replaced after its first one."""
@@ -494,16 +547,16 @@ class Evidence(unittest.TestCase):
                     self.assertEqual(sorted(n for n in reads if n in includes), sorted(includes))
                     self.assertEqual(sum(n in decks for n in reads), len(points) * len(mc.KINDS))
                 for fault in ("stale", "missing", "duplicate"):
-                    report = deepcopy(saved)
-                    closure = report["environment"]["netlist_closure"]
-                    entry, = (e for e in closure if Path(e["path"]).name == mc.OVERLAY)
+                    closure = deepcopy(pristine_closure)
+                    last_report["environment"]["netlist_closure"] = closure
+                    entry = observer_entry(closure)
                     if fault == "stale":
                         entry["sha256"] = "stale"
                     elif fault == "missing":
                         closure.remove(entry)
                     else:
                         closure.append(dict(entry))
-                    last.write_text(json.dumps(report))
+                    last_path.write_text(json.dumps(last_report))
                     with self.subTest(fault=fault), \
                             self.assertRaisesRegex(ValueError, f"netlist closure entry for {mc.OVERLAY}"):
                         check.reduce_campaign(stage, root / "reports", nominal)
@@ -732,12 +785,34 @@ class FleetJobs(unittest.TestCase):
         staged = mc.population_requests(LABEL, CLOCK, (10, 6), "mm", 5, SEED, "../testbench", 2)
         self.assertEqual(list(staged), [f"ss_2.970V_125C_liberty_mm_b{i:02d}" for i in range(3)])
         self.assertEqual([r["monte_carlo"]["n"] for r in staged.values()], [2, 2, 1])
-        self.assertEqual(len({r["monte_carlo"]["seed"] for r in staged.values()}), 3)
+        seeds = [r["monte_carlo"]["seed"] for r in staged.values()]
+        self.assertEqual(seeds, [derive_seed(SEED, LABEL, "mm", index, side=CLOCK) for index in range(3)])
+        self.assertEqual(len(set(seeds)), 3)
         # An unsplit population keeps the request and seed it had before blocks existed.
-        _, whole = mc.make_request(LABEL, CLOCK, (10, 6), "mm", 2, SEED, "../testbench")
-        self.assertEqual(staged["ss_2.970V_125C_liberty_mm_b00"], whole)
         unsplit = mc.population_requests(LABEL, CLOCK, (10, 6), "mm", 2, SEED, "../testbench", None)
-        self.assertEqual(unsplit, {"ss_2.970V_125C_liberty_mm": whole})
+        self.assertEqual(unsplit, {"ss_2.970V_125C_liberty_mm": staged["ss_2.970V_125C_liberty_mm_b00"]})
+
+    def test_blocks_share_one_bench_and_each_declares_its_own_injections(self):
+        with patch.object(wm, "request", wraps=wm.request) as bench:
+            staged = list(mc.population_requests(LABEL, CLOCK, (10, 6), "mm", 5, SEED, "../testbench", 2).values())
+        bench.assert_called_once()
+        self.assertEqual([r["monte_carlo"]["n"] for r in staged], [2, 2, 1])
+        before = [wm.request_identity(r) for r in staged]
+        staged[0]["monte_carlo"]["injected"][0]["relative_sigma"] *= 2
+        after = [wm.request_identity(r) for r in staged]
+        self.assertNotEqual(after[0], before[0])
+        self.assertEqual(after[1:], before[1:])
+
+    def test_a_population_without_draws_is_refused_whether_or_not_it_is_split(self):
+        for block in (None, 16):
+            for count in (0, -1):
+                with self.subTest(block=block, count=count), tempfile.TemporaryDirectory() as tmp:
+                    with self.assertRaisesRegex(ValueError, "positive sample count"):
+                        mc.population_requests(LABEL, CLOCK, (10, 6), "ctrl", count, SEED, "../testbench", block)
+                    out = Path(tmp) / "stage"
+                    with self.assertRaisesRegex(ValueError, "positive sample count"):
+                        mc.stage(out, [(LABEL, CLOCK)], (3, count, 1), SEED, block=block)
+                    self.assertFalse(out.exists())
 
     def test_every_block_is_in_exactly_one_job_within_the_job_limits(self):
         plan = {"points": [[LABEL, CLOCK], [LABEL, "high"]], "seed": SEED, "block": 16,
@@ -902,7 +977,7 @@ class SeedReplay(unittest.TestCase):
             from klayout_tools.sim_monte_carlo import derive_mc_seed  # noqa: F401
         except ImportError:
             self.skipTest("seed replay needs the collection klt")
-        _, request = mc.make_request(LABEL, CLOCK, (10, 6), "mm", 3, SEED, "../testbench")
+        request = unsplit_request(3)
         with patch.object(sim_injected, "draw", wraps=sim_injected.draw) as draw:
             rows, sample = check.seed_replay(request)
             draw.assert_not_called()

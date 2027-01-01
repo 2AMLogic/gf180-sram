@@ -224,17 +224,27 @@ def _write(dk, label, addr, data, late=None) -> int:
 def deck_clkq(load_ff: int, slew: bool = False) -> Deck:
     """The CLK-to-Q deck at a per-bit `Q` load, or (`slew`) the transition
     deck built on the same cycles: `levels` is the fractions of VDD each `Q`
-    bit's crossing series is collected at."""
+    bit's crossing series is collected at. `timed` is the cycles of the
+    timed reads, as the deck assigned them: the reads whose `Q` edges the
+    graders time. The settling read before them is sampled, never timed."""
     dk = Deck(f"clkq_slew_c{load_ff}" if slew else f"clkq_c{load_ff}")
     dk.qload = load_ff
     dk.levels = SLEW_LEVELS if slew else (0.5,)
     dk.init_words()
     addrs = [P_ADDR, T_ADDR]
     _read(dk, "read P (untimed settle)", P_ADDR, DATA_P)
+    dk.timed = []
     for i in range(CLKQ_READS):
         a = addrs[(i + 1) % 2]
-        _read(dk, f"timed read {i}", a, DATA_T if a == T_ADDR else DATA_P)
+        dk.timed.append(_read(dk, f"timed read {i}", a, DATA_T if a == T_ADDR else DATA_P))
     return dk
+
+
+def timed_edges(dk: Deck) -> int:
+    """The `Q` edges a CLK-to-Q deck times: one per bit of every timed read.
+    The denominator of a graded corner and of an uncollected one, whatever
+    part of the stimulus a report's CLK series bounds."""
+    return len(dk.timed) * 32
 
 
 def is_slew(name: str) -> bool:
@@ -653,7 +663,6 @@ def write_followups(paths, out_dir=FOLLOWUP_DIR) -> list[Path]:
 # --- grading -------------------------------------------------------------------
 
 PASS, FAIL, OPEN = "PASS", "FAIL", "OPEN"
-TIMED_FIRST = 4  # clkq: the first read whose Q transition is timed (cycle 4)
 _NS = 1e-9
 
 
@@ -688,15 +697,16 @@ def _admitted_crossings(corner, dk) -> tuple[dict, list[str]]:
     return crossings, invalid
 
 
-def _read_windows(corner, dk, out) -> tuple[list[tuple[float, float, float]], float, dict]:
-    """The timed reads' windows `(t0, t1, window_end)` from the CLK rising
-    50 % series, with the transient stop `tstop` of the deck request: read
-    `k` opens at `times_clk[k]` and ends at the next recorded rising edge,
-    or for the last read of a complete series at the transient stop
-    (`window_end` is the lesser of that edge and the stop). An unexpected
-    edge count in a complete CLK series leaves the cycle numbering
-    ambiguous; a truncated prefix can bound early reads. A series that
-    bounds no read says why in `out["note"]`.
+def _read_windows(corner, dk, out) -> tuple[list[tuple[int, float, float, float]], float, dict]:
+    """The timed reads' windows `(k, t0, t1, window_end)` from the CLK rising
+    50 % series, with the transient stop `tstop` of the deck request: the
+    read of cycle `k` (one of `dk.timed`) opens at `times_clk[k]` and ends at
+    the next recorded rising edge, or for the last read of a complete series
+    at the transient stop (`window_end` is the lesser of that edge and the
+    stop). An unexpected edge count in a complete CLK series leaves the
+    cycle numbering ambiguous; a truncated prefix can bound early reads,
+    and a timed read it does not bound has no window. A series that bounds
+    no read says why in `out["note"]`.
 
     Return the windows, stop and admitted crossing rows for both edge
     graders. Diagnostics for excluded series join `out["note"]`."""
@@ -715,7 +725,7 @@ def _read_windows(corner, dk, out) -> tuple[list[tuple[float, float, float]], fl
     tstop = transient_stop_ns(dk) * _NS
     if invalid:
         out["note"] = "; ".join(filter(None, (out.get("note"), "invalid crossing levels: " + ", ".join(invalid))))
-    windows = [(times_clk[k], next_edges[k], min(next_edges[k], tstop)) for k in range(TIMED_FIRST, len(next_edges))]
+    windows = [(k, times_clk[k], next_edges[k], min(next_edges[k], tstop)) for k in dk.timed if k < len(next_edges)]
     return windows, tstop, crossings
 
 
@@ -792,7 +802,7 @@ def grade_clkq(corner, dk) -> dict:
         "fall": None,
         "rise_first": None,
         "fall_first": None,
-        "arcs_expected": (len(dk.ops) - TIMED_FIRST) * 32,
+        "arcs_expected": timed_edges(dk),
         "arcs": 0,
         "multi": 0,
         "missing": 0,
@@ -800,7 +810,7 @@ def grade_clkq(corner, dk) -> dict:
     }
     windows, tstop, crossings = _read_windows(corner, dk, out)
     q_mid = [_crossing_series(crossings.get(q_series(b, 0.5), {})) for b in range(32)]
-    for k, (t0, t1, window_end) in enumerate(windows, start=TIMED_FIRST):
+    for k, t0, t1, window_end in windows:
         direction = "rise" if dk.ops[k][6] == DATA_T else "fall"
         for b, series in enumerate(q_mid):
             hits, covered = _window_hits(*series, t0, t1, window_end, tstop)
@@ -848,7 +858,7 @@ def grade_slew(corner, dk) -> dict:
         "fall": None,
         "rise_delay": None,
         "fall_delay": None,
-        "arcs_expected": (len(dk.ops) - TIMED_FIRST) * 32,
+        "arcs_expected": timed_edges(dk),
         "arcs": 0,
         "missing": 0,
         "ambiguities": [],
@@ -861,7 +871,7 @@ def grade_slew(corner, dk) -> dict:
             (k, b, [(f, e, round((t - t0) / _NS, 3)) for f, (hits, _covered) in zip(dk.levels, per_level) for t, e in hits])
         )
 
-    for k, (t0, t1, window_end) in enumerate(windows, start=TIMED_FIRST):
+    for k, t0, t1, window_end in windows:
         direction = "rise" if dk.ops[k][6] == DATA_T else "fall"
         for b in range(32):
             per_level = [_window_hits(*series, t0, t1, window_end, tstop) for series in q_levels[b]]
@@ -1027,10 +1037,15 @@ def duplicate_note(n: int) -> str:
 DUPLICATE_KEY = "duplicate_rows"  # marks the stand-in for a corner a report carries repeatedly
 
 
-def duplicate_corner(n: int) -> dict:
-    """The record `merged` picks for a corner one report carries `n` times: no
-    copy may be graded, so it holds only the count and `ran` is false for it."""
-    return {DUPLICATE_KEY: n}
+def _selected_corner(rows: list[dict]) -> dict:
+    """Keep a measured row for grading. For an uncollected corner, retain only
+    the duplicate count or diagnostics so all-null measurements can be freed."""
+    if len(rows) > 1:
+        return {DUPLICATE_KEY: len(rows)}
+    row = rows[0]
+    if ran(row):
+        return row
+    return {key: row[key] for key in ("diagnostics", DUPLICATE_KEY) if key in row}
 
 
 def not_collected(corner) -> str:
@@ -1046,8 +1061,11 @@ def not_collected(corner) -> str:
 
 def _merge_report(path, decks: dict, ids_by_key: dict) -> None:
     """Keep the decoded report and its corner index local to this call so
-    unselected rows can be released before the next decode."""
-    rep = path if isinstance(path, dict) else json.loads(Path(path).read_text())
+    unselected rows can be released before the next decode. A report passed
+    as a dictionary has no path, so its source is named by its deck and its
+    one-based place among that deck's reports."""
+    in_memory = isinstance(path, dict)
+    rep = path if in_memory else json.loads(Path(path).read_text())
     m = re.search(r"tb_macro_timing_(\w+)\.klt\.spice", rep.get("netlist", {}).get("path", ""))
     if not m:
         raise ValueError(f"report is not a macro-timing deck: {rep.get('netlist')}")
@@ -1056,22 +1074,22 @@ def _merge_report(path, decks: dict, ids_by_key: dict) -> None:
     if name not in decks:
         decks[name] = (DECKS[name](), report_identity, [], {})
     _, first_identity, srcs, picked = decks[name]
+    src = f"in-memory {name} report {len(srcs) + 1}" if in_memory else str(path)
     if report_identity != first_identity:
         raise ValueError(
-            f"{path} and {srcs[0]} are both `{name}` reports but declare different netlist identities "
+            f"{src} and {srcs[0]} are both `{name}` reports but declare different netlist identities "
             f"({report_identity} vs {first_identity}): they measured different circuits and cannot merge"
         )
-    srcs.append(str(path))
+    srcs.append(src)
     index = index_corners(rep["corners"])
     for key, cid in ids_by_key.items():
         rows = index.get(key)
         if not rows:
             continue
-        c = duplicate_corner(len(rows)) if len(rows) > 1 else rows[0]
         prev = picked.get(cid)
         # Keep the latest attempt until a report supplies a value.
         if prev is None or not ran(prev[1]):
-            picked[cid] = (len(srcs) - 1, c)
+            picked[cid] = (len(srcs) - 1, _selected_corner(rows))
 
 
 def merged(paths) -> dict[str, tuple[Deck, str | None, list[str], dict]]:
@@ -1079,14 +1097,16 @@ def merged(paths) -> dict[str, tuple[Deck, str | None, list[str], dict]]:
     srcs, picked)}`: the deck, the netlist identity its first report
     declares, the report paths in input order and, per ratified corner id,
     the report and corner it is read from (`picked[cid] == (report index,
-    corner)`, an index into `srcs`).
+    corner)`, an index into `srcs`). A report given as a decoded dictionary
+    is listed as `in-memory <deck> report <n>`, `n` counting that deck's
+    reports from one.
 
     Several reports of one deck -- a campaign and the follow-up that
     re-collected what the fleet lost -- grade as one table: a corner is read
     from the first report that has values for it, so a re-collected corner
     never duplicates its campaign row and a corner only the campaign carries
-    keeps its verdict. A corner no report has values for keeps the record of
-    the last report that carries one (the latest attempt's diagnostic).
+    keeps its verdict. A corner no report has values for keeps only the
+    diagnostic from the last report that carries it.
 
     Reports of one deck must declare the same netlist identity; a mismatch
     raises `ValueError` before any corner is selected, so `followup`,
@@ -1218,26 +1238,32 @@ def coverage_lines(names) -> list[str]:
 
 
 def envelope_lines(arc_decks) -> list[str]:
-    """Per arc sweep, the range over the corners of the bracket's bounds, from
-    the same folded rows the per-corner tables print. A corner whose sweep is
-    not a plain bracket is counted in `other`, never folded into the range."""
+    """Summarize each sweep from the folded rows in the per-corner tables.
+    Only complete corners count. Clean brackets set the ranges and the
+    remaining complete corners count as `other`."""
+
+    def signed_span(span) -> str:
+        return f"{_sz(span[0])} .. {_sz(span[1])}" if span else "n/a"
+
     rows = ["| Deck | Arc | Sweep | corners bracketed | closed end (ns) range | open end (ns) range | other (sentinel / OPEN / noted) |", "|---|---|---|---|---|---|---|"]
     for name, sweeps, corner_rows, _ in arc_decks:
         for key in sweeps:
-            closed, opened, other, n = [], [], 0, 0
+            sign = -1 if key[2] == "setup" else 1
+            closed = opened = None
+            complete = bracketed = 0
             for g in corner_rows.values():
                 if g is None or g["status"] != PASS:
                     continue
-                n += 1
+                complete += 1
                 f = g["folded"][key]
                 if f["kind"] == "bracket" and not f["note"]:
-                    sg = -1 if key[2] == "setup" else 1
-                    closed.append(sg * f["pass"])
-                    opened.append(sg * f["fail"])
-                else:
-                    other += 1
-            rng = lambda xs: f"{_sz(min(xs))} .. {_sz(max(xs))}" if xs else "n/a"
-            rows.append(f"| `{name}` | {ARC_TITLE[key[:2]]} | {key[2]} | {len(closed)} of {n} complete | {rng(closed)} | {rng(opened)} | {other} |")
+                    bracketed += 1
+                    closed = _widen(closed, sign * f["pass"])
+                    opened = _widen(opened, sign * f["fail"])
+            rows.append(
+                f"| `{name}` | {ARC_TITLE[key[:2]]} | {key[2]} | {bracketed} of {complete} complete"
+                f" | {signed_span(closed)} | {signed_span(opened)} | {complete - bracketed} |"
+            )
     return rows
 
 
@@ -1294,7 +1320,7 @@ def slew_table(dk: Deck, rows: dict, errs: dict) -> list[str]:
     edges' 50 % delays, the edge counts that keep a corner from a clean PASS, and the
     verdict. `min..max` runs over every paired bit and read; a corner with
     no paired edge prints `n/a` and its note."""
-    n = (len(dk.ops) - TIMED_FIRST) * 32
+    n = timed_edges(dk)
     out = ["| " + " | ".join(SLEW_HEAD) + " |", "|" + "---|" * len(SLEW_HEAD)]
     for cid, g in rows.items():
         if g is None:
@@ -1348,7 +1374,7 @@ def record_markdown(paths, pulse_widths: bool = True) -> str:
         out.append("|" + "---|" * len(CLKQ_HEAD))
         for cid, g in rows.items():
             if g is None:
-                out.append(f"| `{cid}` | {errs[cid]} | n/a | n/a | 0/{(len(dk.ops) - TIMED_FIRST) * 32} | 0 | 0 | n/a | n/a | OPEN |")
+                out.append(f"| `{cid}` | {errs[cid]} | n/a | n/a | 0/{timed_edges(dk)} | 0 | 0 | n/a | n/a | OPEN |")
                 continue
             out.append(
                 f"| `{cid}` | {_words(g)} | {_cell(g['rise_first'], g['rise'])} | {_cell(g['fall_first'], g['fall'])}"
