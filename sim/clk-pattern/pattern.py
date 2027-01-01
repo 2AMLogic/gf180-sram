@@ -152,11 +152,31 @@ IDLE_OPS = list(OPS[:8]) + [
 ] + [OPS[9], ("read 3C after idle", 0, 1, 0x3C, 0x00000000, M32, 0x12345678)]
 IDLE = {i: (high, low) for i, (_, high, low) in enumerate(IDLE_CYCLES, start=8)}
 
+# The operand of the deck's own `.include` card: the DUT path, relative to
+# the deck. The layout-load banner names the DUT from this one string, so
+# that sentence cannot drift from the card it describes (#1058 moved this
+# path and the banners went on naming the old one).
+DUT_PATH = DUT_INCLUDE.split("'")[1]
+
 # The file the `.include` card names and what it is, ending the sentence
-# "The DUT include is" at either bit-line load.
+# "The DUT include is" at the 20 fF load. This names the DUT by basename
+# only: the six 20 fF deck bodies are pinned by sha256 in the stored reports
+# that attest them, so their bytes are frozen and this wording is carried
+# unchanged (issue #1098 fences it, and `tb_clkpat_*.klt.spice` must stay
+# byte-identical). The layout-load wording below is the correct one.
 BANNER_DUT = [
     "* sram_256x32.noarray.spice, the array-stripped copy of",
     "* design/netlist/sram_256x32.spice. Functional only; see the records' Limits.",
+]
+
+# The same sentence at the layout-derived load, naming the DUT by the card's
+# own operand rather than by basename. The basename alone also identifies the
+# bench-local copy this deck included before #1058, and no file of that name
+# sits beside the deck any more.
+BANNER_DUT_LAYOUT = [
+    f"* {DUT_PATH},",
+    "* the array-stripped copy of design/netlist/sram_256x32.spice.",
+    "* Functional only; see the records' Limits.",
 ]
 BANNER = [
     "* Clock-pattern bench -- klt sim circuit BODY (issue #1006).",
@@ -290,14 +310,16 @@ def bench_banner(load: str, load_lines: list[str]) -> list[str]:
     """The bench's banner, naming its bit-line load. `20ff` is the committed
     banner; the layout-derived load is named by `pulse.py`'s own load lines
     (the load file, its sha256, and that series resistance is not modelled),
-    so the two benches state one load the same way. Both loads name the DUT
-    include with the same lines (`BANNER_DUT`)."""
+    so the two benches state one load the same way. Both loads name the file
+    the deck's `.include` card names: the layout-load banner spells the card's
+    whole operand (`BANNER_DUT_LAYOUT`), while the 20 fF banner carries the
+    frozen basename wording (`BANNER_DUT`; see its comment)."""
     if load == "20ff":
         return BANNER
     return BANNER[:3] + [
         "* The sim/macro-smoke bench under the clock shape named below, its bit lines",
         "* at the load named after it. The DUT include is",
-        *BANNER_DUT,
+        *BANNER_DUT_LAYOUT,
         *load_lines,
     ]
 

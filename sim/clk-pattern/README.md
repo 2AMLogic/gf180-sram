@@ -124,13 +124,17 @@ at the sha256 below, and the bench-local DUT copy at
 | `tb_clkpat_h08_l04_blload.klt.spice` | `b27896845c703e92425b25009aaf883c8b3ed91c2808d907cf47c1c8e7a2795b` |
 | `tb_clkpat_h08_l06_blload.klt.spice` | `fbadb0f2fc975df7ff295f8380de544cf91ec05f0bbe5fbce7adcd91fd4041ff` |
 
-Two lines of each `_blload` deck have changed since, and no run was
-re-collected for either change:
+The `.include` card and the banner's DUT sentence have changed since, and no
+run was re-collected for either change:
 
 | Change | What moved in each `_blload` deck |
 |---|---|
 | #1058 (PR #1683) | The `.include` card: `./sram_256x32.noarray.spice` became `../../macro-smoke/testbench/sram_256x32.noarray.spice`. The shared DUT has the same sha256 as the bench-local copy. |
-| #1098 | One banner comment line was added, so the banner names the array-stripped file the deck includes. It used to name `design/netlist/sram_256x32.spice` as the include. No executable card changed. |
+| #1098 | The banner's DUT sentence (three comment lines, replacing two) now names the card's own operand, `../../macro-smoke/testbench/sram_256x32.noarray.spice`. It used to name `design/netlist/sram_256x32.spice` as the include, and then the bare basename, which also identifies the pre-#1058 bench-local copy. No executable card changed. |
+
+The six 20 fF decks keep the basename wording in their own banners: their
+bytes are pinned by the reports that attest them, so they are left alone here
+(issue #1098 fences them) and `pattern.py` carries the two wordings apart.
 
 The hashes of the current decks are pinned in
 [`../testbenches.signoff.json`](../testbenches.signoff.json).
