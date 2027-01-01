@@ -221,12 +221,8 @@ jobs:
       - name: Check signoff pins (pinned-file drift, offline)
         run: ./scripts/ci/check-signoff-pins.sh
 
-      # The gate is only worth a status check if it can go red: this runs
-      # the real script against fixture trees holding the three wrappers
-      # and every member they pin (stale workflow pin, a changed member
-      # from the design and from the simulation wrapper, a missing member,
-      # restore to green, malformed wrapper) and asserts it never writes to
-      # the tree it checks.
+      # The gate is only worth a status check if it can go red: small fixture
+      # trees with a changed file, a missing file and an unusable wrapper.
       - name: Pin-check self-tests (fixture trees)
         run: ./scripts/ci/tests/test-check-signoff-pins.sh
 
