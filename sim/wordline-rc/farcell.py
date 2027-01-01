@@ -56,7 +56,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 import deck_adapter as da  # noqa: E402
 import mint_corner_records as mcr  # noqa: E402
 import threshold_campaign as tc  # noqa: E402
-from corner_matrix import VDDS, corner_id, corner_ids  # noqa: E402
+from corner_matrix import VDDS, corner_axes, corner_id, corner_ids  # noqa: E402
 from render_signoff_table import measured_values, parse_record_text  # noqa: E402
 from repo_root import find_repo_root  # noqa: E402
 
@@ -518,18 +518,13 @@ def build_request(variant, stage_dir, *, pdk_dir=None, repo_root=REPO_ROOT, corn
 # --------------------------------------------------------------------------
 
 
-CORNER_ID_RE = re.compile(r"^(ff|tt|ss)_(-?\d+)c_([0-9.]+)v$")
-
-
 def expected_corner_inc(cid: str) -> str:
     """The launcher's `corner.inc` for one ratified corner, `$PDK_ROOT`-relative
     (what `deck_adapter.build_request` stages when `--pdk-dir` is not given)."""
-    m = CORNER_ID_RE.match(cid)
-    if not m:
+    axes = corner_axes().get(cid)
+    if axes is None:
         raise ValueError(f"not a corner id: {cid!r}")
-    return da.compose_corner_inc(
-        m.group(1), m.group(2), m.group(3), f"$PDK_ROOT/{da.DESIGN_INC_REL}", f"$PDK_ROOT/{da.MODEL_REL}"
-    )
+    return da.compose_corner_inc(*axes, f"$PDK_ROOT/{da.DESIGN_INC_REL}", f"$PDK_ROOT/{da.MODEL_REL}")
 
 
 def reduce_variant(variant: str, request: dict, report: dict, outdir) -> dict:
