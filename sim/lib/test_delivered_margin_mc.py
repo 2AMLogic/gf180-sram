@@ -817,19 +817,18 @@ class FleetJobs(unittest.TestCase):
     def test_every_block_is_in_exactly_one_job_within_the_job_limits(self):
         plan = {"points": [[LABEL, CLOCK], [LABEL, "high"]], "seed": SEED, "block": 16,
                 "counts": {"mm": 200, "ctrl": 4, "nc": 100}}
-        jobs = [job.split() for job in mc.shards(plan)]
-        self.assertEqual(len(jobs), 40)
+        jobs = [job.split() for job in mc.shards(deepcopy(plan))]  # a copy, so `plan` stays the reference
         sizes = {kind: mc.blocks(count, 16) for kind, count in plan["counts"].items()}
-        seen = []
         for job in jobs:
             self.assertEqual(job[:5], [str(SEED), "200", "4", "100", "16"])
             parts = [part.split(":") for part in job[7:]]
             self.assertLessEqual(len(parts), mc.JOB_BLOCKS)
             self.assertLessEqual(sum(sizes[kind][int(index)] for kind, index in parts), 16)
-            seen += [(job[5], job[6], kind, int(index)) for kind, index in parts]
-        expected = [(label, clock, kind, index) for label, clock in plan["points"]
-                    for kind in mc.KINDS for index in range(len(sizes[kind]))]
-        self.assertEqual(sorted(seen), sorted(expected))
+        # The printed list is exact. A later collection submits only the lines naming its missing blocks, and
+        # the grader refuses a block collected twice, so a block must not move to another line.
+        lines = [*(f"mm:{i}" for i in range(12)), *(f"nc:{i}" for i in range(6)), "mm:12 ctrl:0", "nc:6"]
+        self.assertEqual([" ".join(job[5:]) for job in jobs],
+                         [f"{label} {clock} {line}" for label, clock in plan["points"] for line in lines])
         with self.assertRaisesRegex(ValueError, "--block"):
             mc.shards(plan | {"block": None})
 
