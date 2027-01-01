@@ -53,7 +53,8 @@ The flow behind these steps -- netlist reader, strip placer, router, route /
 emit helpers and the ``dff`` chain table -- lives in the shared periphery
 engine, ``layout/periphery/engine.py`` (#505 extracted it from this file);
 this file holds only what is specific to the two column-path cells
-(full-width rails and implants, the ``Metal3`` bus tracks, the bit-line stubs
+(full-width rail extents and tie contacts, the ``Metal3`` bus tracks, the
+bit-line stubs
 and the band tiling).
 
 ## Grid
@@ -125,26 +126,18 @@ sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..", "..", "..")))
 
 from layout.common import L_METAL3_LBL, load_module, nm, save_options  # noqa: E402
 from layout.periphery.engine import (  # noqa: E402
-    COMP_HALF,
     G,
     HCO,
     HWIRE,
     HPAD,
-    IMP_ENC_COMP,
-    L_COMP,
     L_CONTACT,
     L_METAL1,
     L_METAL1_LBL,
     L_METAL3,
-    L_NWELL,
-    L_NPLUS,
-    L_PPLUS,
     M1,
     M1_WIDE_SPACE,
     M3,
     NCOLS,
-    NW_ENC_NCOMP,
-    RAIL_H,
     SLICE_W,
     STUB_W,
     X,
@@ -157,6 +150,7 @@ from layout.periphery.engine import (  # noqa: E402
     add_strap,
     bitcell,
     dff_chains,
+    draw_rail,
     draw_rows,
     emit_routes,
     layout_strip,
@@ -169,22 +163,16 @@ N_SLICES = 32
 MAX_BUMP = 6
 
 # ---------------------------------------------------------------------------
-# Rails, ties, wells, implants (full slice width -- the engine's Plan /
-# draw_plan draw these per strip for the blocks whose rails do not span the
-# whole cell)
+# Rails, ties, wells, implants (full slice width, via the engine's draw_rail;
+# its Plan / draw_plan place them per strip for the blocks whose rails do not
+# span the whole cell)
 # ---------------------------------------------------------------------------
 def draw_rails(ctx: Ctx) -> None:
     for j, net in sorted(ctx.rails.items()):
         y = Y(j)
-        ctx.metal1((0.0, y - 0.5 * RAIL_H, SLICE_W, y + 0.5 * RAIL_H), net, M1_WIDE_SPACE)
-        ctx.box(L_COMP, X(0) - COMP_HALF, y - 0.19, X(NCOLS - 1) + COMP_HALF, y + 0.19)
+        draw_rail(ctx, j, net, 0, NCOLS - 1, 0.0, SLICE_W, 0.0)
         for c in range(0, NCOLS, 2):
             ctx.box(L_CONTACT, X(c) - HCO, y - HCO, X(c) + HCO, y + HCO)
-        if net == "VSS":
-            ctx.box(L_PPLUS, 0.0, y - 0.19 - IMP_ENC_COMP, SLICE_W, y + 0.19 + IMP_ENC_COMP)
-        else:
-            ctx.box(L_NPLUS, 0.0, y - 0.19 - IMP_ENC_COMP, SLICE_W, y + 0.19 + IMP_ENC_COMP)
-            ctx.box(L_NWELL, 0.0, y - 0.19 - NW_ENC_NCOMP, SLICE_W, y + 0.19 + NW_ENC_NCOMP)
         ctx.labels.append((L_METAL1_LBL, net, 0.5 * SLICE_W, y))
     # Rails of one supply at different y are separate Metal1 bars (and, for
     # VDD, separate wells): join them with one vertical Metal2 strap per

@@ -20,6 +20,7 @@ process. It lives here once now, unchanged in behaviour:
 * the route / emit / GDS helpers (``add_bottom_pin``, ``route``,
   ``route_with_bumps``, ``emit_routes``, ``to_cell``) and the ``dff`` chain table
   (``dff_chains``),
+* the supply rail body every generator draws (``draw_rail``),
 * the per-strip rail / implant / strap helpers the row generator
   contributed (``Plan`` / ``layout_cells`` / ``draw_plan`` / ``add_strap``).
 
@@ -847,22 +848,33 @@ def layout_cells(ctx, plan: Plan, devmap, strip, jrb, c_vss, c_vdd, c_end) -> in
     return jrt
 
 
+def draw_rail(
+    ctx: Ctx, j: int, net: str, c0: int, c1: int, x0: float, x1: float, nwell_overhang: float
+) -> None:
+    """Draw the body of one supply rail on row ``j``: the Metal1 bar, its tie
+    COMP stripe between grid columns ``c0`` and ``c1``, and the tie implant
+    (plus, for VDD, the N-well reaching ``nwell_overhang`` past the rail's
+    ``x0``/``x1``). Contacts, via exclusions, labels and straps are the
+    caller's."""
+    y = Y(j)
+    ctx.metal1((x0, y - 0.5 * RAIL_H, x1, y + 0.5 * RAIL_H), net, M1_WIDE_SPACE)
+    ctx.box(L_COMP, X(c0) - COMP_HALF, y - 0.19, X(c1) + COMP_HALF, y + 0.19)
+    if net == "VSS":
+        ctx.box(L_PPLUS, x0, y - 0.19 - IMP_ENC_COMP, x1, y + 0.19 + IMP_ENC_COMP)
+    else:
+        ctx.box(L_NPLUS, x0, y - 0.19 - IMP_ENC_COMP, x1, y + 0.19 + IMP_ENC_COMP)
+        ctx.box(L_NWELL, x0 - nwell_overhang, y - 0.19 - NW_ENC_NCOMP, x1 + nwell_overhang,
+                y + 0.19 + NW_ENC_NCOMP)
+
+
 def draw_plan(ctx, plan: Plan) -> None:
     for (j, net, c0, c1) in plan.rails:
         y = Y(j)
-        x0, x1 = X(c0) - EDGE, X(c1) + EDGE
-        ctx.metal1((x0, y - 0.5 * RAIL_H, x1, y + 0.5 * RAIL_H), net, M1_WIDE_SPACE)
-        ctx.box(L_COMP, X(c0) - COMP_HALF, y - 0.19, X(c1) + COMP_HALF, y + 0.19)
+        draw_rail(ctx, j, net, c0, c1, X(c0) - EDGE, X(c1) + EDGE, 0.05)
         for c in range(c0 + 1, c1 + 1, 2):
             ctx.box(L_CONTACT, X(c) - HCO, y - HCO, X(c) + HCO, y + HCO)
             ctx.router.noviablock.add((c, j))
         ctx.router.noviablock.add((c0, j))
-        if net == "VSS":
-            ctx.box(L_PPLUS, x0, y - 0.19 - IMP_ENC_COMP, x1, y + 0.19 + IMP_ENC_COMP)
-        else:
-            ctx.box(L_NPLUS, x0, y - 0.19 - IMP_ENC_COMP, x1, y + 0.19 + IMP_ENC_COMP)
-            ctx.box(L_NWELL, x0 - 0.05, y - 0.19 - NW_ENC_NCOMP, x1 + 0.05,
-                    y + 0.19 + NW_ENC_NCOMP)
     draw_rows(ctx, plan.rows)
 
 
