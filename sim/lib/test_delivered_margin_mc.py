@@ -1,6 +1,7 @@
 """Contracts for the delivered-drive Monte Carlo fixture. Synthetic grades are not evidence."""
 from __future__ import annotations
 
+import gc
 import hashlib
 import io
 import json
@@ -11,7 +12,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
+import weakref
 from copy import deepcopy
 from decimal import Decimal
 from hashlib import sha256
@@ -105,12 +108,13 @@ def seed_replay(samples, replayed=None):
     """A `check.seed_replay` for these samples: new seed rows on each call and one row's complete record.
 
     `replayed` collects the mismatch seed of every row whose device draw is requested."""
-    def replay(request, overlay_text=None):
+    def replay(request, overlay_text=None, block=None):
         def sample(row):
             if replayed is not None:
                 replayed.append(row["mismatch_seed"])
             return samples[row["sample_index"]]
-        return [{k: v for k, v in seeds.items() if k != "injected"} for seeds in samples], sample
+        origin = {} if block is None else {"block": block}
+        return [origin | {k: v for k, v in seeds.items() if k != "injected"} for seeds in samples], sample
     return replay
 
 
@@ -305,8 +309,8 @@ class Evidence(unittest.TestCase):
                 path.write_text(json.dumps(self.report))
             include_shas = {}
             overlay_text = check.read_overlay(include_shas)
-            return check.read_population(path, LABEL, (10, 6), self.tag, self.request,
-                                         include_shas=include_shas, overlay_text=overlay_text)
+            return check.population_record(*check.read_block(
+                path, LABEL, (10, 6), self.tag, self.request, include_shas=include_shas, overlay_text=overlay_text))
 
     def test_positive_or_missing_draw_and_missing_job(self):
         index = klt_bench.measurement_values
@@ -470,6 +474,10 @@ class Evidence(unittest.TestCase):
                     point, = draws["points"]
                     self.assertEqual(point["controls_match_nominal"], anchored)
                     self.assertEqual(bool(samples["measurements"]), anchored)
+            # Without --block a population is one request: one report digest, and no block on its draws.
+            populations = point["populations"]
+            self.assertEqual(populations["ctrl"]["report_sha256"], sha256(ctrl_path.read_bytes()).hexdigest())
+            self.assertFalse(any("block" in d for population in populations.values() for d in population["draws"]))
 
     def test_one_reduction_reads_each_include_once_and_still_checks_every_population(self):
         def observer_entry(closure):
@@ -528,9 +536,9 @@ class Evidence(unittest.TestCase):
                     return read_text(source, *args, **kwargs)
                 return io.TextIOWrapper(io.BytesIO(observed(source)), *args, **kwargs).read()
 
-            def replay(request, overlay_text=None):
+            def replay(request, overlay_text=None, block=None):
                 replayed.append(overlay_text)
-                return seed_replay(self.seeds)(request, overlay_text)
+                return seed_replay(self.seeds)(request, overlay_text, block)
 
             def uncounted_fold(*args, **kwargs):
                 # The nominal grading keeps its own digests; count the population reads alone.
@@ -584,6 +592,55 @@ class NominalEvidence(unittest.TestCase):
             rows = fold_report(*reports)
         self.assertCountEqual([call.args for call in timing.call_args_list], [pair for pair, _ in variants.values()])
         self.assertEqual(wm.counts(rows), {wm.PASS: 54, wm.FAIL: 0, wm.OPEN: 0})
+
+    def test_fold_releases_each_report_before_reading_the_next(self):
+        class Measurements(list):
+            """Weakly referenceable, unlike the list that json decodes."""
+
+        refs, alive = [], []
+        loads, read_bytes = json.loads, Path.read_bytes
+
+        def tracked(text, **kwargs):
+            report = loads(text, **kwargs)
+            # A request's corners are a mapping, and its units decode to a list.
+            if isinstance(report, dict) and isinstance(report.get("corners"), list):
+                for corner in report["corners"]:
+                    corner["measurements"] = Measurements(corner["measurements"])
+                    refs.append(weakref.ref(corner["measurements"]))
+            return report
+
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = []
+            for tag, (pair, _) in wp.variants(wp.offered()).items():
+                paths.append(Path(tmp) / f"{tag}.json")
+                paths[-1].write_text(json.dumps(nominal_report(pair, labels=None)))
+
+            def counted(source):
+                if source in paths:
+                    gc.collect()  # Reachability, not the timing of reference counts.
+                    alive.append(sum(ref() is not None for ref in refs))
+                return read_bytes(source)
+
+            with patch.object(json, "loads", tracked), patch.object(Path, "read_bytes", counted):
+                rows = wm.fold(paths)
+        self.assertEqual(len(refs), 54)
+        self.assertEqual(alive, [0] * len(paths))
+        self.assertEqual(wm.counts(rows), {wm.PASS: 54, wm.FAIL: 0, wm.OPEN: 0})
+
+    def test_rows_keep_offered_order_for_any_report_order_or_subset(self):
+        offered = wp.offered()
+        reports = {tag: nominal_report(pair, labels=None) for tag, (pair, _) in wp.variants(offered).items()}
+        rows = fold_report(*reports.values())
+        self.assertEqual(list(rows), [(label, src) for label, clocks in offered.items() for src, _ in clocks])
+        self.assertEqual(list(fold_report(*reversed(reports.values())).items()), list(rows.items()))
+        kept = list(reports)[::2]
+        expected = [
+            (key, row if wp.variant_tag(*row["pair"]) in kept
+             else {"pair": row["pair"], "status": wm.OPEN, "why": "not collected", "cases": {}})
+            for key, row in rows.items()
+        ]
+        self.assertEqual(list(fold_report(*(reports[tag] for tag in reversed(kept))).items()), expected)
+        self.assertEqual(wm.counts(dict(expected))[wm.OPEN], 31)
 
     def test_retained_nominal_uses_its_own_jobs_netlist_verification(self):
         report = resumed_report(sharded=True)
@@ -712,10 +769,11 @@ class NominalEvidence(unittest.TestCase):
             replacement = root / "resumed.json"
             replacement.write_text(json.dumps(nominal))
 
-            def pending_draws(request, overlay_text=None):
+            def pending_draws(request, *replay_args):
                 if replacement.exists():
                     replacement.replace(path)
-                return seed_replay([{"sample_index": i} for i in range(request["monte_carlo"]["n"])])(request)
+                seeds = [{"sample_index": i} for i in range(request["monte_carlo"]["n"])]
+                return seed_replay(seeds)(request, *replay_args)
 
             with patch.object(check, "seed_replay", side_effect=pending_draws):
                 draws, _ = check.reduce_campaign(stage, root / "reports", [path])
@@ -892,6 +950,17 @@ class FleetJobs(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "differs from the output the job recorded"):
                 wm.fold([path], batch_only=True)
 
+    def test_fold_digests_a_shared_job_output_once(self):
+        reports = {f"wrmargin_{tag}": in_job(nominal_report(pair, labels=None))
+                   for tag, (pair, _) in wp.variants(wp.offered()).items()}
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = list(collect(Path(tmp) / "g/s00", "rs-g-s00", reports).values())
+            with patch.object(wm, "tree_digest", wraps=wm.tree_digest) as digest:
+                rows = wm.fold(paths, batch_only=True)
+        self.assertEqual(len(paths), 8)
+        digest.assert_called_once()
+        self.assertEqual(wm.counts(rows), {wm.PASS: 54, wm.FAIL: 0, wm.OPEN: 0})
+
     def test_blocked_reduction_joins_the_blocks_of_collected_jobs(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -913,12 +982,27 @@ class FleetJobs(unittest.TestCase):
             collect(reports / "g1/s00", "rs-g1-s00", {f"{stem}_mm_b00": answer(f"{stem}_mm_b00", failures=(1,)),
                                                     f"{stem}_ctrl_b00": answer(f"{stem}_ctrl_b00")})
             collect(reports / "g1/s01", "rs-g1-s01", {f"{stem}_nc_b00": answer(f"{stem}_nc_b00", failures=(0, 1))})
-            def replay(request, overlay_text=None):
-                return seed_replay(replayed(request))(request, overlay_text)
+            seeded = []
 
-            with patch.object(check, "seed_replay", side_effect=replay):
+            def replay(request, overlay_text=None, block=None):
+                rows, sample = seed_replay(replayed(request))(request, overlay_text, block)
+                seeded.append(rows)
+                return rows, sample
+
+            with patch.object(check, "seed_replay", side_effect=replay), \
+                    patch.object(check, "population_record", wraps=check.population_record) as tallied:
                 draws, samples = check.reduce_campaign(stage, reports, [nominal])
                 point, = draws["points"]
+                # Four requests make three populations. Each is tallied once, and publishes
+                # the rows its blocks were seeded with, in request order.
+                self.assertEqual((len(seeded), tallied.call_count), (4, 3))
+                published = [d for population in point["populations"].values() for d in population["draws"]]
+                original = [row for rows in seeded for row in rows]
+                self.assertEqual(len(published), 7)
+                self.assertTrue(all(ours is theirs for ours, theirs in zip(published, original, strict=True)))
+                # The block leads every draw, a population's only block included.
+                self.assertEqual({next(iter(d)) for d in published}, {"block"})
+                self.assertEqual([d["block"] for d in published], [0, 0, 1, 0, 0, 0, 0])
                 mm = point["populations"]["mm"]
                 self.assertEqual([(d["block"], d["sample_index"], d["status"], d.get("job_id")) for d in mm["draws"]],
                                  [(0, 0, wm.PASS, "rs-g1-s00"), (0, 1, wm.FAIL, "rs-g1-s00"), (1, 0, wm.OPEN, None)])
@@ -992,6 +1076,30 @@ class SeedReplay(unittest.TestCase):
         self.assertEqual(second, rows[1] | {"injected": second["injected"]})
         self.assertEqual(len(second["injected"]), 12)
         self.assertEqual(list(check.expected_samples(request)), [sample(row) for row in rows])
+
+    def test_a_blocks_rows_lead_with_the_block_which_klts_record_leaves_out(self):
+        """The row layout is the grader's own: stand-ins for klt's seeds and device draws check it without klt."""
+        devices = types.SimpleNamespace(
+            validate=lambda spec: ([], spec["injected_scale"]), resolve=lambda declarations, overlays: None,
+            draw=lambda resolved, seed, scale: [{"param": "p", "scale": scale, "instance": "x", "draw": seed}])
+        seeds = types.SimpleNamespace(
+            derive_mc_seed=lambda seed, stream, *key: len(stream) + sum(k for k in key if type(k) is int))
+        request = unsplit_request(2)
+        with patch.dict(sys.modules, {"klayout_tools": types.SimpleNamespace(sim_injected=devices),
+                                      "klayout_tools.sim_monte_carlo": seeds}):
+            unsplit, sample = check.seed_replay(request, "")
+            first, in_first = check.seed_replay(request, "", 0)
+            fourth, _ = check.seed_replay(request, "", 3)
+        self.assertEqual([tuple(row) for row in unsplit], [check.SEED_FIELDS] * 2)
+        self.assertEqual(len({row["seed"] for row in unsplit}), 2)
+        # Block zero is still a block, and leads the row as it leads the published draw.
+        self.assertEqual([tuple(row) for row in first], [("block", *check.SEED_FIELDS)] * 2)
+        self.assertEqual(first, [{"block": 0} | row for row in unsplit])
+        self.assertEqual(fourth, [{"block": 3} | row for row in unsplit])
+        # klt publishes no block, so a block's graded row replays the record of the unsplit row.
+        graded = first[1] | {"status": wm.OPEN, "why": "not collected"}
+        self.assertEqual(in_first(graded), sample(unsplit[1]))
+        self.assertEqual(tuple(in_first(graded)), (*check.SEED_FIELDS, "injected"))
 
 
 class YieldPipeline(unittest.TestCase):

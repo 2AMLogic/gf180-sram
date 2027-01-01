@@ -672,38 +672,43 @@ def verify_workers(
 def fold(reports, *, batch_only=False, report_hashes: dict[str, str] | None = None) -> dict:
     """Grade every offered clock, including OPEN rows for missing corners.
 
+    Each report is graded as it is read, so only its rows outlive it.
     If supplied, fill report_hashes with the SHA-256 of the bytes graded for each deck.
     """
     bounds = wp.offered()
     by_variant = wp.variants(bounds)
     decks = {deck_name(t): t for t in by_variant}
-    by_tag: dict[str, dict] = {}
     include_shas: dict[str, str] = {}
     digests: dict[Path, str] = {}
-    for path in reports:
+    windows_by_pair = {}
+    out = {
+        (label, src): {"pair": pair, "status": OPEN, "why": "not collected", "cases": {}}
+        for label, clocks in bounds.items() for src, pair in clocks
+    }
+
+    def grade_report(path) -> None:
+        # Its own scope: returning releases the bytes and the decoded corners.
         raw = Path(path).read_bytes()
         rep = json.loads(raw, parse_float=Decimal)
         deck = Path(str((rep.get("netlist") or {}).get("path"))).name
-        tag = decks.get(deck)
-        if tag is None or tag in by_tag:
+        tag = decks.pop(deck, None)  # a variant is accepted once
+        if tag is None:
             raise ValueError(f"{path}: not a write-margin variant, or repeated")
         verify(rep, deck, include_shas, batch_only=batch_only,
                producer=repo_script_job(path, digests) if batch_only else None)
-        by_tag[tag] = wp.index_report(tag, rep["corners"], by_variant[tag][1])
+        corners = wp.index_report(tag, rep["corners"], by_variant[tag][1])
         if report_hashes is not None:
             report_hashes[deck] = hashlib.sha256(raw).hexdigest()
-    windows_by_pair = {}
-    out = {}
-    for label, clocks in bounds.items():
-        for src, pair in clocks:
-            corner = by_tag.get(wp.variant_tag(*pair), {}).get(label)
-            if corner is None:
-                row = {"status": OPEN, "why": "not collected", "cases": {}}
-            else:
+        for label, corner in corners.items():
+            for src, pair in bounds[label]:  # each source is graded at its own numeric pair
+                if wp.variant_tag(*pair) != tag:
+                    continue
                 if pair not in windows_by_pair:
                     windows_by_pair[pair] = timing(*pair)["windows"]
-                row = grade(corner, *pair, windows=windows_by_pair[pair])
-            out[label, src] = {"pair": pair, **row}
+                out[label, src] = {"pair": pair, **grade(corner, *pair, windows=windows_by_pair[pair])}
+
+    for path in reports:
+        grade_report(path)
     return out
 
 
