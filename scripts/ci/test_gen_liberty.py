@@ -555,6 +555,7 @@ ARC_D_ZERO = ("#### `arc_d_zero`", "Raw pass/fail maps of `arc_d_zero`")
 D_ZERO_ROW = "| `tt_25c_3.30v` | complete | -0.50 < T_su <= -0.40 ns | +0.40 < T_h <= +0.50 ns |"
 D_FALL_SETUP, D_RISE_HOLD = "-0.40", "0.50"
 D_BLOCK, A_BLOCK = ("    bus (D)", "    bus (WEN)"), ("    bus (A)", "    pin (CEN)")
+CLK_BLOCK = ("    pin (CLK)", "    bus (D)")
 WEN_BLOCK = ("    bus (WEN)", "    bus (Q)")
 D_HOLD = 'timing_type : hold_rising;\n        when : "!CEN & !GWEN";\n        fall_constraint'
 WEN_HOLD = 'timing_type : hold_rising;\n        when : "!CEN & !GWEN";\n        rise_constraint'
@@ -3104,202 +3105,204 @@ class CheckerTest(Scratch):
         self.assertEqual(text.count(old), 1, old)
         return self.text.replace(text, text.replace(old, new, 1))
 
+    def fault(
+        self,
+        name: str,
+        old: str,
+        new: str,
+        *messages: str,
+        block: tuple[str, str] | None = None,
+    ) -> None:
+        """Check one malformed view, once: the nominal file with `old`
+        replaced by `new` at its only occurrence -- in the whole file, or
+        inside one pin/bus `block`. The checker must reject it with at most
+        six diagnostics, and each of `messages` must be part of one of them."""
+        with self.subTest(name):
+            if block:
+                text = self.in_block(block, old, new)
+            else:
+                self.assertEqual(self.text.count(old), 1, old)
+                text = self.text.replace(old, new, 1)
+            errors = self.errors_for(text)
+            self.assertTrue(errors, "the checker accepted the fault")
+            self.assertLessEqual(len(errors), 6, errors)
+            for message in messages:
+                self.assertTrue(any(message in e for e in errors), (message, errors))
+
     def test_each_fault_is_caught_with_a_readable_report(self):
-        clk, wen = (
-            self.block("    pin (CLK)", "    bus (D)"),
-            self.block("    bus (WEN)", "    bus (Q)"),
+        """Faults that need only be rejected, in at most six diagnostics.
+        Those whose diagnostic is also pinned are declared once, in
+        `test_each_rule_names_itself`, and held to the same bound there."""
+        fault = self.fault
+        fault("missing semicolon", "nom_temperature : 25;", "nom_temperature : 25")
+        fault(
+            "unclosed group",
+            "      pg_type : primary_ground;\n    }\n  }\n}",
+            "      pg_type : primary_ground;\n  }\n}",
         )
-        faults = {
-            "missing semicolon": (
-                self.text,
-                "nom_temperature : 25;",
-                "nom_temperature : 25",
+        fault("non-ascii", "supply 3.30 V.", "supply 3.30 V \u2212 text.")
+        fault(
+            "library name",
+            "library (sram_256x32__tt_025C_3v30) {",
+            "library (sram_256x32__tt_025C_3v63) {",
+        )
+        fault("nom_temperature", "nom_temperature : 25;", "nom_temperature : 125;")
+        fault("voltage map", "voltage_map (VDD, 3.3);", "voltage_map (VDD, 0);")
+        fault(
+            "slew threshold",
+            "slew_upper_threshold_pct_rise : 90.000;",
+            "slew_upper_threshold_pct_rise : 50.000;",
+        )
+        fault(
+            "extra pin",
+            "    pg_pin (VDD) {",
+            "    pin (FOO) {\n      direction : input;\n    }\n    pg_pin (VDD) {",
+        )
+        fault(
+            "wrong direction",
+            "      bus_type : DATA_BUS;\n      direction : output;",
+            "      bus_type : DATA_BUS;\n      direction : input;",
+        )
+        fault(
+            "unknown timing type",
+            'timing_type : hold_rising;\n        when : "GWEN";',
+            'timing_type : recovery_rising;\n        when : "GWEN";',
+        )
+        fault("missing D hold type, when and table name", D_HOLD, "", block=D_BLOCK)
+        fault(
+            "related pin missing",
+            'related_pin : "CLK";\n        timing_type : min_pulse_width;',
+            'related_pin : "CLKK";\n        timing_type : min_pulse_width;',
+        )
+        fault(
+            "missing boundary between D setup tables",
+            D_SETUP_END,
+            "",
+            block=D_BLOCK,
+        )
+        fault(
+            "not a number",
+            A_READ_SETUP,
+            A_READ_SETUP.replace(
+                'fall_constraint (scalar) {\n          values ("0.00");',
+                'fall_constraint (scalar) {\n          values ("n/a");',
             ),
-            "unclosed group": (
-                self.text,
-                "      pg_type : primary_ground;\n    }\n  }\n}",
-                "      pg_type : primary_ground;\n  }\n}",
-            ),
-            "non-ascii": (self.text, "supply 3.30 V.", "supply 3.30 V \u2212 text."),
-            "library name": (
-                self.text,
-                "library (sram_256x32__tt_025C_3v30) {",
-                "library (sram_256x32__tt_025C_3v63) {",
-            ),
-            "nom_voltage": (self.text, "nom_voltage : 3.3;", "nom_voltage : 3.6;"),
-            "nom_temperature": (
-                self.text,
-                "nom_temperature : 25;",
-                "nom_temperature : 125;",
-            ),
-            "operating conditions": (
-                self.text,
-                "    temperature : 25;",
-                "    temperature : 125;",
-            ),
-            "voltage map": (
-                self.text,
-                "voltage_map (VDD, 3.3);",
-                "voltage_map (VDD, 0);",
-            ),
-            "slew threshold": (
-                self.text,
-                "slew_upper_threshold_pct_rise : 90.000;",
-                "slew_upper_threshold_pct_rise : 50.000;",
-            ),
-            "area": (self.text, f"area : {AREA};", "area : 1;"),
-            "missing bus": (self.text, wen, ""),
-            "extra pin": (
-                self.text,
-                "    pg_pin (VDD) {",
-                "    pin (FOO) {\n      direction : input;\n    }\n    pg_pin (VDD) {",
-            ),
-            "wrong direction": (
-                self.text,
-                "      bus_type : DATA_BUS;\n      direction : output;",
-                "      bus_type : DATA_BUS;\n      direction : input;",
-            ),
-            "clock not declared": (self.text, "      clock : true;\n", ""),
-            "unknown timing type": (
-                self.text,
-                'timing_type : hold_rising;\n        when : "GWEN";',
-                'timing_type : recovery_rising;\n        when : "GWEN";',
-            ),
-            "when names no pin": (
-                self.in_block(D_BLOCK, D_HOLD, D_HOLD.replace("!GWEN", "!WEN[0]")),
-                D_HOLD.replace("!GWEN", "!WEN[0]"),
-                "",
-            ),
-            "related pin missing": (
-                self.text,
-                'related_pin : "CLK";\n        timing_type : min_pulse_width;',
-                'related_pin : "CLKK";\n        timing_type : min_pulse_width;',
-            ),
-            "repeated table": (self.in_block(D_BLOCK, D_SETUP_END, TWICE), TWICE, ""),
-            "not a number": (
-                self.text,
-                A_READ_SETUP,
-                A_READ_SETUP.replace(
-                    'fall_constraint (scalar) {\n          values ("0.00");',
-                    'fall_constraint (scalar) {\n          values ("n/a");',
-                ),
-            ),
-            "table shape": (
-                self.text,
-                'index_2 ("0.020, 0.100");\n          ' + TT_CELL_RISE + ";",
-                'index_2 ("0.020, 0.100");\n          ' + values(TT_RISE[:1]) + ";",
-            ),
-            "unknown attribute": (
-                self.text,
-                "      clock : true;",
-                "      clock : true;\n      capacitance : 0.01;",
-            ),
-            "unexercised polarity added": (
-                self.in_block(WEN_BLOCK, WEN_HOLD, WEN_HOLD_ADDED),
-                WEN_HOLD_ADDED,
-                "",
-            ),
-            "repeated timing group": (
-                self.in_block(D_BLOCK, D_HOLD_GROUP, D_HOLD_GROUP * 2),
-                D_HOLD_GROUP * 2,
-                "",
-            ),
-            "missing clock pulse width": (
-                self.text,
-                clk,
-                clk.replace("        timing_type : min_pulse_width;\n", ""),
-            ),
-            "timing_sense on a check": (
-                self.text,
-                'timing_type : setup_rising;\n        when : "!CEN & GWEN";',
-                'timing_type : setup_rising;\n        timing_sense : positive_unate;\n        when : "!CEN & GWEN";',
-            ),
-            "repeated library attribute": (
-                self.text,
-                "nom_voltage : 3.3;",
-                "nom_voltage : 9;\n  nom_voltage : 3.3;",
-            ),
-            "repeated table values": (self.text, A_READ_SETUP, A_VALUES_TWICE),
-            "repeated voltage map": (
-                self.text,
-                "voltage_map (VDD, 3.3);",
-                "voltage_map (VDD, 9);\n  voltage_map (VDD, 3.3);",
-            ),
-        }
-        for name, (text, old, new) in faults.items():
-            with self.subTest(name):
-                self.assertEqual(text.count(old), 1)
-                errors = self.errors_for(text.replace(old, new, 1))
-                self.assertTrue(errors, "the checker accepted the fault")
-                self.assertLessEqual(len(errors), 6, errors)
+        )
+        fault(
+            "table shape",
+            'index_2 ("0.020, 0.100");\n          ' + TT_CELL_RISE + ";",
+            'index_2 ("0.020, 0.100");\n          ' + values(TT_RISE[:1]) + ";",
+        )
+        fault(
+            "unknown attribute",
+            "      clock : true;",
+            "      clock : true;\n      capacitance : 0.01;",
+        )
+        fault(
+            "missing WEN hold type, when and table name",
+            WEN_HOLD,
+            "",
+            block=WEN_BLOCK,
+        )
+        fault(
+            "missing clock pulse width",
+            "        timing_type : min_pulse_width;\n",
+            "",
+            block=CLK_BLOCK,
+        )
+        fault(
+            "timing_sense on a check",
+            'timing_type : setup_rising;\n        when : "!CEN & GWEN";',
+            'timing_type : setup_rising;\n        timing_sense : positive_unate;\n        when : "!CEN & GWEN";',
+        )
 
     def test_each_rule_names_itself(self):
-        def one(text: str, message: str) -> None:
-            errors = self.errors_for(text)
-            self.assertTrue(any(message in e for e in errors), (message, errors))
-
-        one(
-            self.text.replace("nom_voltage : 3.3;", "nom_voltage : 3.6;"),
+        """Faults whose diagnostic is pinned, each declared and checked once.
+        Besides being rejected in at most six diagnostics, one of them
+        states the rule the view broke."""
+        fault = self.fault
+        fault(
+            "nom_voltage",
+            "nom_voltage : 3.3;",
+            "nom_voltage : 3.6;",
             "nom_voltage is '3.6', expected 3.30",
         )
-        one(self.text.replace("      clock : true;\n", ""), "CLK is not declared clock")
-        one(
-            self.text.replace("    temperature : 25;", "    temperature : 125;"),
+        fault(
+            "clock not declared",
+            "      clock : true;\n",
+            "",
+            "CLK is not declared clock",
+        )
+        fault(
+            "operating conditions",
+            "    temperature : 25;",
+            "    temperature : 125;",
             "operating_conditions 'tt_025C_3v30' is not 25 C and 3.30 V",
         )
-        one(
-            self.text.replace(f"area : {AREA};", "area : 1;"),
+        fault(
+            "area",
+            f"area : {AREA};",
+            "area : 1;",
             f"cell area is '1', the coverage report says {AREA}",
         )
-        bad_when = D_HOLD.replace("!GWEN", "!WEN[0]")
-        one(
-            self.in_block(D_BLOCK, D_HOLD, bad_when),
+        fault(
+            "when names no pin",
+            D_HOLD,
+            D_HOLD.replace("!GWEN", "!WEN[0]"),
             "when '!CEN & !WEN[0]' is not a boolean expression over declared pins",
+            block=D_BLOCK,
         )
-        one(
-            self.in_block(D_BLOCK, D_SETUP_END, TWICE),
+        fault(
+            "repeated table",
+            D_SETUP_END,
+            TWICE,
             "D setup_rising timing carries tables ['rise_constraint', 'rise_constraint', 'fall_constraint']",
+            block=D_BLOCK,
         )
-        one(
-            self.in_block(D_BLOCK, D_HOLD_GROUP, D_HOLD_GROUP * 2),
+        fault(
+            "repeated timing group",
+            D_HOLD_GROUP,
+            D_HOLD_GROUP * 2,
             "D hold_rising timing repeats fall_constraint",
+            block=D_BLOCK,
         )
-        one(
-            self.in_block(D_BLOCK, D_HOLD_GROUP, ""),
+        fault(
+            "missing D hold timing group",
+            D_HOLD_GROUP,
+            "",
             "D has no hold_rising timing carrying []",
+            block=D_BLOCK,
         )
-        errors = self.errors_for(
-            self.text.replace(self.block("    bus (WEN)", "    bus (Q)"), "")
+        fault(
+            "missing bus",
+            self.block(*WEN_BLOCK),
+            "",
+            "pins differ from the ratified interface: missing ['WEN[0]'",
+            "WEN has no setup_rising timing",
         )
-        self.assertTrue(
-            any(
-                "pins differ from the ratified interface: missing ['WEN[0]'" in e
-                for e in errors
-            ),
-            errors,
-        )
-        self.assertTrue(
-            any("WEN has no setup_rising timing" in e for e in errors), errors
-        )
-        one(
-            self.in_block(WEN_BLOCK, WEN_HOLD, WEN_HOLD_ADDED),
+        fault(
+            "unexercised polarity added",
+            WEN_HOLD,
+            WEN_HOLD_ADDED,
             "fall_constraint of WEN hold_rising ('!CEN & !GWEN') is in the file but not in the coverage report",
+            block=WEN_BLOCK,
         )
-        one(
-            self.text.replace(
-                "nom_voltage : 3.3;", "nom_voltage : 9;\n  nom_voltage : 3.3;"
-            ),
+        fault(
+            "repeated library attribute",
+            "nom_voltage : 3.3;",
+            "nom_voltage : 9;\n  nom_voltage : 3.3;",
             "library (sram_256x32__tt_025C_3v30) repeats nom_voltage",
         )
-        one(
-            self.text.replace(A_READ_SETUP, A_VALUES_TWICE),
+        fault(
+            "repeated table values",
+            A_READ_SETUP,
+            A_VALUES_TWICE,
             "bus (A) / timing () / rise_constraint (scalar) repeats values",
         )
-        one(
-            self.text.replace(
-                "voltage_map (VDD, 3.3);",
-                "voltage_map (VDD, 9);\n  voltage_map (VDD, 3.3);",
-            ),
+        fault(
+            "repeated voltage map",
+            "voltage_map (VDD, 3.3);",
+            "voltage_map (VDD, 9);\n  voltage_map (VDD, 3.3);",
             "library (sram_256x32__tt_025C_3v30) repeats voltage_map (VDD)",
         )
 
