@@ -208,16 +208,17 @@ class LibertyError(ValueError):
     """The text is not a Liberty file of the shape this checker reads."""
 
 
+# Every character is in a match, so the scan passes over none: what is
+# neither skipped nor a word -- punctuation, or a quote no string starts at
+# (issue #2689) -- is a one-character token for the grammar to accept or
+# refuse.
 _TOKEN = re.compile(
     r"(?P<skip>\s+|\\[ \t]*\r?\n|/\*.*?\*/|//[^\n]*)"
-    r'|(?P<string>"(?:[^"\\\n]|\\[^\n])*")'
-    r'|(?P<escaped_lf>"(?:[^"\\\n]|\\.)*")'
-    r"|(?P<punct>[(){};:,])"
-    r'|(?P<word>[^\s(){};:,"\\/]+|[/\\])',
+    r'|(?P<word>"(?:[^"\\\n]|\\.)*"|[^\s(){};:,"\\/]+|[/\\])'
+    r"|.",
     re.S,
 )
 _ESCAPE = re.compile(r"\\(.)", re.S)
-WORDS = ("string", "word")
 
 
 class Group:
@@ -250,37 +251,38 @@ def parse_liberty(text: str, label: str) -> list[Group]:
     (the semicolon after a complex attribute may be omitted, as vendor
     libraries do after a table's values) and named groups with one argument.
     A quoted string with an escaped line feed is a token, but no name or
-    value."""
+    value, and neither is a quote no string starts at."""
     matches = (m for m in _TOKEN.finditer(text) if m.lastgroup != "skip")
-
-    def read() -> list:
-        """The next token as ``[text, offset, kind]``; empty at end of file,
-        so that looking into it there raises ``IndexError``."""
-        m = next(matches, None)
-        return [] if m is None else [m.group(), m.start(), m.lastgroup]
-
-    current = read()
+    # The token looked at is the match itself: its text is ``[0]``. Past the
+    # last one it is this empty list, so that looking into it there raises
+    # ``IndexError``.
+    eof: list = []
+    current = next(matches, eof)
     if not current:
         raise LibertyError(f"{label}: no Liberty statements")
 
     def line(pos: int) -> str:
         return f"{label} line {text.count(chr(10), 0, pos) + 1}"
 
-    def take(expected: str | None = None) -> tuple[str, int, str]:
+    def take(expected: str | None = None) -> re.Match:
         nonlocal current
         if not current:
             raise LibertyError(f"{label}: unexpected end of file")
-        tok, pos, kind = current
-        if expected is not None and tok != expected:
-            raise LibertyError(f"{line(pos)}: expected {expected!r}, found {tok!r}")
-        current = read()
-        return tok, pos, kind
+        tok = current
+        if expected is not None and tok[0] != expected:
+            raise LibertyError(
+                f"{line(tok.start())}: expected {expected!r}, found {tok[0]!r}"
+            )
+        current = next(matches, eof)
+        return tok
 
     def word() -> tuple[str, int]:
-        tok, pos, kind = take()
-        if kind not in WORDS:
-            raise LibertyError(f"{line(pos)}: expected a name or value, found {tok!r}")
-        return tok, pos
+        tok = take()
+        if tok.lastgroup != "word" or "\n" in tok[0]:
+            raise LibertyError(
+                f"{line(tok.start())}: expected a name or value, found {tok[0]!r}"
+            )
+        return tok[0], tok.start()
 
     def unquote(tok: str) -> str:
         """A quoted string without its quotes and with its escapes read
