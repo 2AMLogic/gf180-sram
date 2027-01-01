@@ -88,7 +88,13 @@ def _statements(text: str):
     reader to split into words if it reads it. A block keyword
     (``MACRO n``, ``PIN n``, ``PORT``, ``OBS``, ``END [n]``) is a statement on
     its own; any other statement runs to its ``;`` across line breaks. ``#``
-    starts a comment. A ``;`` with nothing before it is refused."""
+    starts a comment. A ``;`` with nothing before it is refused.
+
+    A statement that ends on its own line is yielded from that line, and only
+    the lines before a ``;`` on a later one are joined to it (#2458): what
+    ``klt lef-abstract`` emits is complete on one line, and each of the
+    abstract's tens of thousands of statements was buffered only to be joined
+    back alone."""
     pending: list[str] = []
     for raw in _lines(text):
         line = raw.split("#", 1)[0].strip()
@@ -97,13 +103,16 @@ def _statements(text: str):
         if not pending and line.split(None, 1)[0].upper() in _BLOCKS:
             yield line
             continue
-        pending.append(line)
         if line.endswith(";"):
-            statement = " ".join(pending)[:-1]
+            if pending:
+                line = f"{' '.join(pending)} {line}"
+                pending = []
+            statement = line[:-1]
             if not statement:
                 raise LefError("empty statement: ';' terminates nothing")
             yield statement
-            pending = []
+        else:
+            pending.append(line)
     if pending:
         raise LefError(f"unterminated statement '{' '.join(pending)}'")
 
