@@ -50,6 +50,7 @@ from klt_bench import (  # noqa: E402
     matrix_key_ids,
     measurement_values,
     pwl,
+    write_deck_and_request,
 )
 from smoke import BIAS_CARDS, BL_STANDIN_FF, TRISE, reduced_array  # noqa: E402
 
@@ -199,9 +200,7 @@ def gen_klt() -> None:
     REQ_DIR.mkdir(exist_ok=True)
     probes = measurements()
     for variant in ("main", "empty", "solo"):
-        stem = variant_stem(variant)
-        (TB_DIR / f"tb_{stem}.klt.spice").write_text(body(variant))
-        (REQ_DIR / f"{stem}.json").write_text(json.dumps(request(variant, probes), indent=2) + "\n")
+        write_deck_and_request(TB_DIR, REQ_DIR, request(variant, probes), body(variant))
 
 
 def grade_corner(corner: dict, pins=None) -> dict:

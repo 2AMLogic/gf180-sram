@@ -52,7 +52,7 @@ from pathlib import Path
 
 import writepulse as wp
 from deck_adapter import SPICEINIT_TEXT
-from klt_bench import grade_ops_corner, measurement_values
+from klt_bench import grade_ops_corner, measurement_values, write_deck_and_request
 from smoke import OPS
 
 HERE, TB_DIR, REQ_DIR = wp.HERE, wp.TB_DIR, wp.REQ_DIR
@@ -256,13 +256,12 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR) -> list[Path]:
     (out_tb / ROW_DUT).write_bytes(ROW_SRC.read_bytes())
     written = [out_tb / ROW_DUT]
     for tag, (pair, labels) in wp.variants(wp.offered()).items():
-        tb, rq = out_tb / deck_name(tag), out_req / f"wrmargin_{tag}.json"
         tm = timing(*pair)
         base = wp.body(tag, pair, prepared_load=prepared_load, tm=tm, generator_lines=GENERATOR_LINES)
         observers = cell + fixture(tm["windows"])
-        tb.write_text(base.rstrip("\n") + "\n" + "\n".join(observers) + "\n")
-        rq.write_text(json.dumps(request(tag, pair, labels, tm=tm), indent=2) + "\n")
-        written += [tb, rq]
+        deck = base.rstrip("\n") + "\n" + "\n".join(observers) + "\n"
+        req = request(tag, pair, labels, tm=tm)
+        written.extend(write_deck_and_request(out_tb, out_req, req, deck))
     return written
 
 

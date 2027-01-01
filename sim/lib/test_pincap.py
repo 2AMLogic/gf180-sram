@@ -2,6 +2,7 @@
 """Check the macro connections and report grading for the pin-capacitance bench."""
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -48,6 +49,20 @@ class PinCapInstanceTest(unittest.TestCase):
                         if line.startswith("XDUT ")
                     ]
                     self.assertEqual(cards, [["XDUT", *pins, "sram_256x32"]])
+
+
+class PinCapGenerationTest(unittest.TestCase):
+    def test_gen_klt_reproduces_the_committed_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out_tb, out_req = Path(tmp, "testbench"), Path(tmp, "requests")
+            with patch.object(pincap, "TB_DIR", out_tb), patch.object(pincap, "REQ_DIR", out_req):
+                self.assertIsNone(pincap.gen_klt())
+            for out, committed in ((out_tb, pincap.TB_DIR), (out_req, pincap.REQ_DIR)):
+                names = sorted(path.name for path in committed.iterdir())
+                self.assertEqual(sorted(path.name for path in out.iterdir()), names)
+                for name in names:
+                    with self.subTest(name=name):
+                        self.assertEqual((out / name).read_bytes(), (committed / name).read_bytes())
 
 
 class PinCapGradeCornerTest(unittest.TestCase):

@@ -53,6 +53,7 @@ from klt_bench import (  # noqa: E402
     ops_q_probes,
     refuse_repeated_corners,
     report_label,
+    write_deck_and_request,
 )
 from liberty_corner import liberty_corner  # noqa: E402
 from record_markdown import PULSE_RECORD_LAYOUT, pulse_result_rows  # noqa: E402
@@ -261,11 +262,10 @@ def gen_all(out_tb: Path = TB_DIR, out_req: Path = REQ_DIR) -> list[Path]:
     (out_tb / DUT_COPY).write_bytes((HERE.parent / "macro-smoke" / "testbench" / DUT_COPY).read_bytes())
     written = [out_tb / DUT_COPY]
     for tag, (pair, corner_labels) in variants(offered()).items():
-        tb, rq = out_tb / deck_name(tag), out_req / f"wrpulse_{tag}.json"
         tm = timing(*pair)
-        tb.write_text(body(tag, pair, prepared_load=prepared_load, tm=tm))
-        rq.write_text(json.dumps(request(tag, pair, corner_labels, tm=tm), indent=2) + "\n")
-        written += [tb, rq]
+        deck = body(tag, pair, prepared_load=prepared_load, tm=tm)
+        req = request(tag, pair, corner_labels, tm=tm)
+        written.extend(write_deck_and_request(out_tb, out_req, req, deck))
     return written
 
 
