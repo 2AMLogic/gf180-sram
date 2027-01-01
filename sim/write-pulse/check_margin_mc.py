@@ -25,13 +25,15 @@ def read_overlay(include_shas):
 SEED_FIELDS = ("sample_index", "seed", "mismatch_seed", "process_seed")
 
 
-def seed_replay(request, overlay_text=None):
+def seed_replay(request, overlay_text=None, block=None):
     """Replay klt's seeds for this single-PVT, mismatch-only request.
 
     Returns a new seed row for each requested draw, and a function giving the complete
     record klt publishes for one row. Only that function draws device coefficients.
     The observer declarations are resolved here, once, whether or not any row is replayed.
-    `overlay_text` is the observer include a caller has already read; without it the file is read here."""
+    `overlay_text` is the observer include a caller has already read; without it the file is read here.
+    `block` numbers the request within a split population. Each row then leads with it, so block and
+    sample index identify a draw. klt does not publish it, and the complete record leaves it out."""
     from klayout_tools import sim_injected
     from klayout_tools.sim_monte_carlo import derive_mc_seed
 
@@ -41,11 +43,12 @@ def seed_replay(request, overlay_text=None):
         overlay_text = (wm.TB_DIR / mc.OVERLAY).read_text()
     resolved = sim_injected.resolve(declarations, [overlay_text])
     proc = derive_mc_seed(spec["seed"], "process", 0, "fixed")
+    origin = {} if block is None else {"block": block}
     rows = []
     for index in range(spec["n"]):
         mismatch = derive_mc_seed(spec["seed"], "mismatch", 0, index)
-        rows.append({"sample_index": index, "seed": derive_mc_seed(spec["seed"], "rndseed", proc, mismatch) or 1,
-                     "mismatch_seed": mismatch, "process_seed": proc})
+        seed = derive_mc_seed(spec["seed"], "rndseed", proc, mismatch) or 1
+        rows.append(origin | {"sample_index": index, "seed": seed, "mismatch_seed": mismatch, "process_seed": proc})
 
     def sample(row):
         draws = sim_injected.draw(resolved, row["mismatch_seed"], scale)
@@ -102,23 +105,20 @@ def find_report(reports, stem):
     return found[0] if found else direct
 
 
-def join_blocks(parts):
-    """One population from its independently seeded blocks. Block and sample index identify a draw."""
-    draws = [{"block": block, **draw} for block, part in enumerate(parts.values()) for draw in part["draws"]]
-    return population_record(draws, {stem: part["report_sha256"] for stem, part in parts.items()})
+def read_block(path, label, pair, tag, req, *, include_shas, overlay_text, digests=None, block=None):
+    """Grade one returned request: its draws in request order, and the digest of the report they were graded from.
 
-
-def read_population(path, label, pair, tag, req, *, include_shas, overlay_text, digests=None):
-    """Grade one returned request. `include_shas` is verify_netlist()'s per-invocation cache.
-
+    A request whose report was not collected keeps every draw OPEN, with no digest.
+    `include_shas` is verify_netlist()'s per-invocation cache.
     `overlay_text` comes from the same read as that cache's observer digest.
     `digests` is repo_script_job()'s cache of collected output digests.
+    `block` numbers the request within a split population; an unsplit population has none.
     Every requested draw keeps its seeds. Device coefficients are replayed only for a row that ran."""
-    draws, sample = seed_replay(req, overlay_text)
+    draws, sample = seed_replay(req, overlay_text, block)
     for draw in draws:
         draw.update(status=wm.OPEN, why="not collected")
     if not path.exists():
-        return population_record(draws, None)
+        return draws, None
 
     raw = path.read_bytes()
     report = json.loads(raw, parse_float=Decimal)
@@ -164,7 +164,7 @@ def read_population(path, label, pair, tag, req, *, include_shas, overlay_text, 
                 result["why"] = "measured observer coefficients differ from the replayed device draw or are missing"
                 continue
         result.update(summarize(wm.grade(corner, *pair, float_values=values, windows=windows)))
-    return population_record(draws, hashlib.sha256(raw).hexdigest())
+    return draws, hashlib.sha256(raw).hexdigest()
 
 
 def controls_match_nominal(controls, nominal):
@@ -281,15 +281,19 @@ def reduce_campaign(stage, reports, nominal_reports):
         for kind in mc.KINDS:
             staged = mc.population_requests(label, clock, pair, kind, plan["counts"][kind], plan["seed"],
                                             plan["testbench_from_requests"], block, cards=cards)
-            parts = {}
-            for stem, req in staged.items():
+            draws, report_shas = [], {}
+            for index, (stem, req) in enumerate(staged.items()):
                 if json.loads((stage / "requests" / f"{stem}.json").read_text()) != req:
                     raise ValueError(f"{stem}: staged request differs from the campaign")
                 if overlay_text is None:
                     overlay_text = read_overlay(include_shas)
-                parts[stem] = read_population(find_report(reports, stem), label, pair, tag, req,
-                                              include_shas=include_shas, overlay_text=overlay_text, digests=digests)
-            populations[kind] = join_blocks(parts) if block is not None else parts[stem]
+                rows, report_shas[stem] = read_block(
+                    find_report(reports, stem), label, pair, tag, req, include_shas=include_shas,
+                    overlay_text=overlay_text, digests=digests, block=None if block is None else index)
+                draws += rows
+            # One population from its independently seeded blocks, tallied once. Unsplit, it is
+            # one request: its draws carry no block and the population a single digest.
+            populations[kind] = population_record(draws, report_shas if block is not None else report_shas[stem])
 
         mm, nc = populations["mm"], populations["nc"]
         anchored = controls_match_nominal(populations["ctrl"]["draws"], anchor)
