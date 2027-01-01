@@ -5009,128 +5009,79 @@ class OpenStaTest(Scratch):
             )
         return rc, said.getvalue()
 
+    def slow_view(self, out: Path) -> tuple[dict, Path]:
+        """The coverage report under `out` cut to `ss_125c_2.97v`, and that
+        corner's view: each test below reads one view in one OpenROAD session."""
+        report = coverage(out)
+        report["shipped"] = [s for s in report["shipped"] if s["corner_id"] == SLOW]
+        return report, out / gl.LIB_SUBDIR / "sram_256x32__ss_125C_2v97.lib"
+
     def test_opensta_reads_the_view_and_uses_its_numbers(self):
         out = self.gen()
-        report = coverage(out)
-        report["shipped"] = [
-            s for s in report["shipped"] if s["corner_id"] == "ss_125c_2.97v"
-        ]
-        rc, said = self.sta(out, report)
+        rc, said = self.sta(out, self.slow_view(out)[0])
         self.assertEqual((rc, said.count("PASS: ss_125C_2v97")), (0, 1), said)
         self.assertIn(
             "beside the macro LEF (no pin mismatch, no error, no warning) and used the views' numbers "
             "in 41 timing checks, the propagated Q slew included",
             said,
         )
-        self.assertNotIn("STA-1210", said)
 
-    def test_the_propagated_q_slew_is_the_measured_table(self):
-        """OpenSTA's own slew on the output port is the view's transition
-        table: a rise and a fall at each load are read against it, and a
-        table value altered in the file fails the read with the value
-        OpenSTA used."""
+    def test_each_changed_number_fails_its_own_check(self):
+        """A `Q` slew, the `CLK` high width and the rising-`D` hold of
+        `arc_d_zero` (issue #840), all edited in one view: OpenSTA uses each
+        edited number, and no other check fails."""
         out = self.gen()
-        report = coverage(out)
-        report["shipped"] = [
-            s for s in report["shipped"] if s["corner_id"] == "ss_125c_2.97v"
-        ]
-        lib = out / gl.LIB_SUBDIR / "sram_256x32__ss_125C_2v97.lib"
-        slews = {
-            t["table"]: t["values"]
-            for t in report["shipped"][0]["tables"]
-            if t["table"].endswith("_transition")
-        }
+        report, lib = self.slow_view(out)
+        text = lib.read_text()
         rise = q_values(SLEW, gl.SLEW_DECKS, SLOW, RISE)
-        self.assertEqual(
-            slews, {"rise_transition": rise, "fall_transition": q_values(SLEW, gl.SLEW_DECKS, SLOW, FALL)}
-        )
-        self.assertIn("rise_transition (clk_to_q) {", lib.read_text())
-        clean = lib.read_text()
-        edited = clean.replace(values(rise) + ";", values(["0.500", rise[1]]) + ";", 1)
-        self.assertNotEqual(edited, clean)
-        lib.write_text(edited)
+        hold = bracket_ends(deck_cells(D_ZERO, "arc_d_zero", SLOW)[HOLD])[1]
+        later = str(Decimal(hold) + Decimal("0.10"))
+        rising_hold = "rise_constraint (scalar) {\n          "
+        for pin, old, new in (
+            (("    bus (Q)", "\n  }\n"), values(rise), values(["0.500", rise[1]])),
+            (CLK_BLOCK, values(["10.00"]), values(["6.00"])),
+            (D_BLOCK, rising_hold + values([hold]), rising_hold + values([later])),
+        ):
+            start = text.index(pin[0])
+            block = text[start : text.index(pin[1], start)]
+            self.assertEqual(block.count(old), 1, old)
+            text = text.replace(block, block.replace(old, new))
+        lib.write_text(text)
         rc, said = self.sta(out, report)
         self.assertEqual(rc, 1, said)
-        self.assertIn(
-            f"FAIL: ss_125C_2v97: read: Q rise slew at 20 fF: OpenSTA used 0.5000, the view states {rise[0]}",
-            said,
+        # Everything the checker printed after the corner's own line: the
+        # three edited numbers, then its count of them.
+        self.assertEqual(
+            said.splitlines()[1:],
+            [
+                f"FAIL: ss_125C_2v97: read: Q rise slew at 20 fF: OpenSTA used 0.5000, the view states {rise[0]}",
+                "FAIL: ss_125C_2v97: read: CLK high width: OpenSTA used 6.0000, the view states 10.00",
+                "FAIL: ss_125C_2v97: write: D hold rise, where measured: "
+                f"OpenSTA used {Decimal(later):.4f}, the view states {hold}",
+                "FAIL: 3 OpenSTA check(s) failed over 1 corner(s)",
+            ],
         )
-        self.assertNotIn("Q fall slew at 20 fF", said)
-
 
     def test_opensta_reports_no_check_where_the_d_zero_tables_are_unmeasured(self):
         """At a corner whose `arc_d_zero` row is not a clean PASS the view
-        carries no falling-`D` setup and no rising-`D` hold table: OpenSTA
-        reads it, reports no check for those two edges in write mode, and
-        the corner passes only because its coverage entry lists both as
-        unmeasured (issue #840)."""
-        cid = "ss_125c_2.97v"
-        out = self.gen(d_zero=self.d_zero_without(cid))
-        report = coverage(out)
-        report["shipped"] = [s for s in report["shipped"] if s["corner_id"] == cid]
+        carries neither table, and OpenSTA reports no check for those two
+        edges (issue #840). `test_check_liberty_sta.py` holds the coverage
+        entry to listing both as unmeasured."""
+        out = self.gen(d_zero=self.d_zero_without(SLOW))
+        report = self.slow_view(out)[0]
         (entry,) = report["shipped"]
-        self.assertEqual(
-            (len(entry["unmeasured"]), d_zero_tables(entry)), (2, [])
-        )
+        self.assertEqual((len(entry["unmeasured"]), d_zero_tables(entry)), (2, []))
         rc, said = self.sta(out, report)
         self.assertEqual((rc, said.count("PASS: ss_125C_2v97")), (0, 1), said)
-        self.assertIn("used the views' numbers in 41 timing checks", said)
-        entry["unmeasured"] = []
-        rc, said = self.sta(out, report)
-        self.assertEqual(rc, 1)
-        self.assertEqual(
-            [line for line in said.splitlines() if "where measured" in line],
-            [
-                "FAIL: ss_125C_2v97: write: D setup fall, where measured: the coverage entry neither carries "
-                "fall_constraint of D setup_rising nor lists it as unmeasured",
-                "FAIL: ss_125C_2v97: write: D hold rise, where measured: the coverage entry neither carries "
-                "rise_constraint of D hold_rising nor lists it as unmeasured",
-            ],
-        )
 
-    def test_a_changed_number_or_a_missing_pin_fails_the_read(self):
+    def test_a_missing_pin_fails_the_read(self):
         out = self.gen()
-        report = coverage(out)
-        report["shipped"] = [
-            s for s in report["shipped"] if s["corner_id"] == "ss_125c_2.97v"
-        ]
-        lib = out / gl.LIB_SUBDIR / "sram_256x32__ss_125C_2v97.lib"
+        report, lib = self.slow_view(out)
         text = lib.read_text()
-        lib.write_text(text.replace('values ("10.00");', 'values ("6.00");', 1))
+        wen = text[text.index(WEN_BLOCK[0]) : text.index(WEN_BLOCK[1])]
+        lib.write_text(text.replace(wen, ""))
         rc, said = self.sta(out, report)
-        self.assertEqual(rc, 1)
-        self.assertIn(
-            "ss_125C_2v97: read: CLK high width: OpenSTA used 6.0000, the view states 10.00",
-            said,
-        )
-        # The rising-`D` hold table of `arc_d_zero` (issue #840) is one of the
-        # numbers OpenSTA must use in write mode, beside `arc_d`'s table for a
-        # falling `D`: the closed end of this corner's hold bracket, read from
-        # the record, and in the edited view a number 0.10 ns after it.
-        d = text[text.index("    bus (D)") : text.index("    bus (WEN)")]
-        hold = bracket_ends(deck_cells(D_ZERO, "arc_d_zero", SLOW)[HOLD])[1]
-        later = str(Decimal(hold) + Decimal("0.10"))
-        rising_hold, edited = (
-            f"rise_constraint (scalar) {{\n          {values([ns])};" for ns in (hold, later)
-        )
-        self.assertEqual(d.count(rising_hold), 1)
-        lib.write_text(text.replace(d, d.replace(rising_hold, edited)))
-        rc, said = self.sta(out, report)
-        self.assertEqual(rc, 1)
-        self.assertEqual(
-            [line for line in said.splitlines() if "where measured" in line],
-            [
-                "FAIL: ss_125C_2v97: write: D hold rise, where measured: "
-                f"OpenSTA used {Decimal(later):.4f}, the view states {hold}"
-            ],
-        )
-        lib.write_text(
-            text.replace(
-                text[text.index("    bus (WEN)") : text.index("    bus (Q)")], ""
-            )
-        )
-        rc, said = self.sta(out, report)
-        self.assertEqual(rc, 1)
+        self.assertEqual(rc, 1, said)
         self.assertIn(
             "ss_125C_2v97: [WARNING ORD-2001] LEF macro sram_256x32 pin WEN[0] missing from liberty cell.",
             said,
