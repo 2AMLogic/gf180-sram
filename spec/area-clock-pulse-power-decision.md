@@ -80,7 +80,7 @@ so it is a lower bound on any macro-level area/bit.
    "recorded, no pass threshold" form lets later figures be attached to rows
    with a known status.
 4. **Comparison, not targets.** Foundry rows in
-   `ratification/market-key/comps/sram.md` (e.g. `sram256x8m8wm1`, 71.9 µm²/bit,
+   `spec/kb-scale-integration.md` (e.g. `sram256x8m8wm1`, 71.9 µm²/bit,
    whole macro incl. periphery) and OpenRAM output (per CLAUDE.md) are
    references to cite. They are not copied in as thresholds, and the
    array-core-only per-bit figure above is not like-for-like with them.
@@ -119,4 +119,4 @@ itself.
   `layout/README.md` § "Area" and § "Tool / PDK versions" — area sources
   (`views/sram_256x32_array.lef` last changed at `2408c71`; `layout/bitcell/sram_bitcell_6t.gds` last changed at `c9faa82`, 2026-08-22; both unchanged through `68654da`, where the figures were read).
 - `spec/periphery-architecture.md` — the periphery absent from the LEF core.
-- `ratification/market-key/comps/sram.md` — foundry comparison rows.
+- `spec/kb-scale-integration.md` — foundry comparison rows.

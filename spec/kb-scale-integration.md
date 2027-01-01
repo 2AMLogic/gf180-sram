@@ -19,9 +19,15 @@ placed or timed a tiled memory.
 | State | Ships in the PDK with Liberty views at 15 corners | Bronze (T1): validated in simulation, no silicon | Experimental |
 
 **Use the foundry macro by default.** At `tt_025C_3v30` its `CLK`-to-`Q` rise
-delay is 6.92 to 8.13 ns. The three shallower macros (`64×8`, `128×8` and
-`256×8`) are little faster and take more area per bit
-([sizes and delays](../ratification/market-key/comps/sram.md)).
+delay is 6.92 to 8.13 ns. The three shallower macros are little faster and take
+more area per bit:
+
+| Foundry macro | Size (µm) | Area | Area per bit | `CLK`-to-`Q` rise delay |
+|---|---|---|---|---|
+| `64×8` | 431.86 × 232.88 | 0.1006 mm² | 196.4 µm² | 6.17 to 7.36 ns |
+| `128×8` | 431.86 × 268.88 | 0.1161 mm² | 113.4 µm² | 6.29 to 7.48 ns |
+| `256×8` | 431.86 × 340.88 | 0.1472 mm² | 71.9 µm² | 6.50 to 7.71 ns |
+| `512×8` | 431.86 × 484.88 | 0.2094 mm² | 51.1 µm² | 6.92 to 8.13 ns |
 
 **Use `sram_256x32` when you need a 32-bit port.** One macro gives you 1 KB behind
 that port in 0.41 mm². Four foundry `256×8` macros do the same in 0.59 mm². First
