@@ -162,6 +162,11 @@ EOF
 #    is_release) and the grading invocation (exit 0/3 = rendered report) are
 #    the one contract shared with CI, scripts/ci/signoff_grader.py. The report
 #    lands in $WORK first, so a failed grade never truncates the committed one.
+#    That contract also refuses a `met` item whose cited DRC, LVS, ERC or PEX
+#    report was made from a different input than the committed one: nothing
+#    above runs those checks, so steps 1b and 1c alone would re-pin a changed
+#    layout onto reports of the old one (issue #2601). Regenerate the reports
+#    the message names, then run this script again.
 python3 "$ROOT/scripts/ci/signoff_grader.py" --klt "$WORK/venv/bin/klt" \
     > "$WORK/signoff-report.json"
 mv "$WORK/signoff-report.json" signoff/signoff-report.json
