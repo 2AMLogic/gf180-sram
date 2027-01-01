@@ -296,86 +296,32 @@ SLEW_PAIRINGS = (
     "the elapsed time between one bit's own 10 % and 90 % crossings (t90 - t10 for a rise, t10 - t90 for a fall)",
     "the 90 % crossing of one bit's own edge minus that edge's 10 % crossing",
 )
-CONSTRAINT_ARCS = (
-    (
-        "A",
-        "setup",
-        "!CEN & GWEN",
-        (
-            ("rise_constraint", "arc_a_r"),
-            ("fall_constraint", "arc_a_r"),
-        ),
-    ),
-    (
-        "A",
-        "hold",
-        "!CEN & GWEN",
-        (
-            ("rise_constraint", "arc_a_r"),
-            ("fall_constraint", "arc_a_r"),
-        ),
-    ),
-    (
-        "A",
-        "setup",
-        "!CEN & !GWEN",
-        (
-            ("rise_constraint", "arc_a_w"),
-            ("fall_constraint", "arc_a_w"),
-        ),
-    ),
-    (
-        "A",
-        "hold",
-        "!CEN & !GWEN",
-        (
-            ("rise_constraint", "arc_a_w"),
-            ("fall_constraint", "arc_a_w"),
-        ),
-    ),
-    ("CEN", "setup", "GWEN", (("fall_constraint", "arc_cen_r"),)),
-    ("CEN", "hold", "GWEN", (("rise_constraint", "arc_cen_r"),)),
-    ("CEN", "setup", "!GWEN", (("fall_constraint", "arc_cen_w"),)),
-    ("CEN", "hold", "!GWEN", (("rise_constraint", "arc_cen_w"),)),
-    (
-        "GWEN",
-        "setup",
-        "!CEN",
-        (
-            ("rise_constraint", "arc_gwen_r"),
-            ("fall_constraint", "arc_gwen_w"),
-        ),
-    ),
-    (
-        "GWEN",
-        "hold",
-        "!CEN",
-        (
-            ("fall_constraint", "arc_gwen_r"),
-            ("rise_constraint", "arc_gwen_w"),
-        ),
-    ),
-    (
-        "D",
-        "setup",
-        "!CEN & !GWEN",
-        (
-            ("rise_constraint", "arc_d"),
-            ("fall_constraint", D_ZERO_DECK),
-        ),
-    ),
-    (
-        "D",
-        "hold",
-        "!CEN & !GWEN",
-        (
-            ("fall_constraint", "arc_d"),
-            ("rise_constraint", D_ZERO_DECK),
-        ),
-    ),
-    ("WEN", "setup", "!CEN & !GWEN", (("fall_constraint", "arc_wen"),)),
-    ("WEN", "hold", "!CEN & !GWEN", (("rise_constraint", "arc_wen"),)),
-)
+
+
+def _constraint_arcs() -> tuple:
+    rise = ("rise_constraint",)
+    fall = ("fall_constraint",)
+    both = rise + fall
+    # Each mode lists its source decks in table order, with setup then hold edges.
+    modes = (
+        ("A", "!CEN & GWEN", (("arc_a_r", both, both),)),
+        ("A", "!CEN & !GWEN", (("arc_a_w", both, both),)),
+        ("CEN", "GWEN", (("arc_cen_r", fall, rise),)),
+        ("CEN", "!GWEN", (("arc_cen_w", fall, rise),)),
+        ("GWEN", "!CEN", (("arc_gwen_r", rise, fall), ("arc_gwen_w", fall, rise))),
+        ("D", "!CEN & !GWEN", (("arc_d", rise, fall), (D_ZERO_DECK, fall, rise))),
+        ("WEN", "!CEN & !GWEN", (("arc_wen", fall, rise),)),
+    )
+    groups = []
+    for pin, when, sources in modes:
+        setup = tuple((table, deck) for deck, edges, _ in sources for table in edges)
+        hold = tuple((table, deck) for deck, _, edges in sources for table in edges)
+        groups.append((pin, "setup", when, setup))
+        groups.append((pin, "hold", when, hold))
+    return tuple(groups)
+
+
+CONSTRAINT_ARCS = _constraint_arcs()
 SIGNAL_PINS = ("A", "CEN", "GWEN", "CLK", "D", "WEN", "Q")
 CLKQ_WHEN = "!CEN & GWEN"
 INPUT_SLEW_NS = "0.080"
