@@ -5,6 +5,7 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ## Archives
 
+- [2026-11](work_log/WORK_LOG_2026-11.md)
 - [2026-10](work_log/WORK_LOG_2026-10.md)
 - [2026-09](work_log/WORK_LOG_2026-09.md)
 - [2026-08](work_log/WORK_LOG_2026-08.md)
@@ -13,6 +14,55 @@ by the Guide role's document maintenance phase. Newest entries first.
 
 ### 2027-01-01
 
+- **PR #2453**: Quote the deck header in sense-amp offset records
+- **PR #2446**: Use KLayout's probe_net to find the net under each antenna pin label
+- **PR #2450**: Derive the Liberty input slew from one linear ramp duration
+- **PR #2433**: Avoid 183 redundant Liberty parses in the coverage fault test
+- **PR #2439**: Read credited write-margin rows from the grader's table in process
+- **PR #2388**: Accumulate setup and hold envelope bounds with _widen
+- **PR #2435**: Use the parsed transistor model field in the Monte Carlo overlay
+- **PR #2396**: Grade CLK-to-Q delay and slew from the deck's timed reads
+- **PR #2445**: Build the ordered KLT corner label lookup once per bench
+- **PR #2394**: Require all route checks even when paths are overridden
+- **PR #2447**: Set the CRLF digest before writing synthetic observer reports
+- **PR #2438**: Stop running the full macro LEF check twice in the source-export test
+- **PR #2437**: Build the signoff pin test fixture once instead of 11 times
+- **PR #2436**: Use the ratified corner matrix in the far-cell reducer
+- **PR #2377**: Generate Liberty views once per capacitance test class
+- **PR #2461**: Collect far-cell write headroom under device mismatch at the limiting corner (#1006)
+- **PR #2448**: Read the Result table through the shared reader in the clock-pulse replay
+- **PR #2443**: Drop six unused fields from the far-cell reduction
+- **PR #2441**: Derive OpenSTA CEN checks and GWEN settings from one mode
+- **PR #2434**: Use the shared deck writer for macro smoke and access power
+- **PR #2390**: Append routed DEF paths directly to their net
+- **PR #2381**: Build the access-time PEX paths from one testbench-relative prefix
+- **PR #2400**: Derive Liberty record headings from the constraint sources
+- **PR #2387**: Read nominal Q rise times from the slew record in two Liberty tests
+- **PR #2385**: Release each macro timing report before decoding the next
+- **PR #2386**: Encode sense-amp archive logs one corner at a time
+- **PR #2429**: Pass the Python test suites when TMPDIR is a symlink
+- **PR #2403**: Use the ratified axis lookup in the Liberty corner table reader
+- **PR #2406**: Replay write-margin device coefficients only for draws that ran
+- **PR #2391**: Stream draws.json when publishing write-margin results
+- **PR #2398**: Require the negative-control knobs in the private Monte Carlo planner
+- **PR #2378**: Skip full-grid axis conversion for explicit simulation units
+- **PR #2402**: Take the Liberty fixtures' summary rows from the records by deck
+- **PR #2379**: Use the recorded failed clock pair directly in Liberty sweep selection
+- **PR #2411**: Split the shared LEF reader's lines a batch at a time
+- **PR #2397**: Build synthetic timing crossings at each corner’s supply
+- **PR #2395**: Publish the write-margin sample file graded by KLT
+- **PR #2392**: Reuse the clock-pattern corner map for validation, requests and fold output
+- **PR #2399**: Pass the clock pair to the synthetic write-margin report fixtures
+- **PR #2389**: Reuse decoded Decimal samples in write-margin grading
+- **PR #2393**: Check each distinct malformed Liberty view once
+- **PR #2372**: Record nominal far-cell write margin at the offered clocks: 54 of 54 pass
+- **PR #2376**: Keep only voltage extrema and latch minima in the smoke read-path table
+- **PR #2384**: Select write-margin observer nodes when emitting SPICE measurements
+- **PR #2382**: Check read counts during the clock-pulse record replay
+- **PR #2375**: Derive wordline RC output filenames from the simulation request
+- **PR #2369**: Name the DUT include by its full path in the 20 fF clock-pattern deck banners
+- **PR #2357**: Record why the delivered-drive write-margin rows are still OPEN
+- **PR #2348**: Name the array-stripped DUT in the layout-load clock-pattern banners
 - **PR #2349**: Refresh the SRAM roadmap for timing qualification and the Bronze release
 - **PR #2331**: Read macro LVS pins from the rendered reference stub
 - **PR #2318**: Keep one macro socket position per expected pin
@@ -48,6 +98,54 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **PR #2277**: Remove the per-expansion move list from the periphery router
 - **PR #2269**: Share the write-margin open_pdks revision lookup
 - **PR #2268**: Keep only replay result lines in sense-amp unit evidence
+- **Issue #2421** (closed): Quote the deck header in sense-amp offset records instead of an outdated bench description
+- **Issue #2405** (closed): Use KLayout's probe_net to find the net under each antenna pin label
+- **Issue #2410** (closed): Derive the Liberty input slew from one linear ramp duration
+- **Issue #2416** (closed): Avoid 183 repeated Liberty parses in the coverage fault test
+- **Issue #2415** (closed): Skip 15 CLI launches in the write-margin row tests
+- **Issue #2338** (closed): Reuse the span accumulator for setup and hold envelopes
+- **Issue #2414** (closed): Use the parsed transistor model field in the Monte Carlo overlay
+- **Issue #2373** (closed): Grade CLK-to-Q delay and slew from the deck’s timed reads
+- **Issue #2424** (closed): Build the ordered KLT corner label lookup once per bench
+- **Issue #2347** (closed): Stop letting route-checker arguments switch off check groups
+- **Issue #2425** (closed): Set the CRLF digest before writing synthetic observer reports
+- **Issue #2428** (closed): Stop running the full macro LEF check a second time in the source-export test
+- **Issue #2422** (closed): Build the signoff pin test fixture once instead of 11 times
+- **Issue #2408** (closed): Use the ratified corner lookup in the far-cell reducer
+- **Issue #2345** (closed): Generate the Liberty capacitance test fixture once per class
+- **Issue #2412** (closed): Reuse the Result table reader in clock-pulse replay tests
+- **Issue #2426** (closed): Drop six far-cell reduction fields that the record never reads
+- **Issue #2404** (closed): Declare the GWEN setting once per OpenSTA CEN scene
+- **Issue #2423** (closed): Write the macro smoke and access-power decks through the shared deck writer
+- **Issue #2351** (closed): Append routed DEF paths directly to their net
+- **Issue #2335** (closed): Build access-time PEX paths from one testbench-relative prefix
+- **Issue #2366** (closed): Derive Liberty record headings from the constraint sources
+- **Issue #2370** (closed): Read nominal Q rise times from the slew record in two Liberty tests
+- **Issue #2353** (closed): Release each macro timing report before decoding the next
+- **Issue #2329** (closed): Encode sense-amp archive logs one corner at a time
+- **Issue #2413** (closed): Grade far-cell write margins without a temporary list of floor results
+- **Issue #2417** (closed): test_bitline_load.py fails when TMPDIR is a symlink
+- **Issue #2420** (closed): Release write-pulse measurements after grading each clock variant
+- **Issue #2344** (closed): Use the ratified axis lookup in the Liberty corner table reader
+- **Issue #2371** (closed): Replay write-margin device coefficients only for draws that ran
+- **Issue #2365** (closed): Stream draws.json when publishing write-margin results
+- **Issue #2352** (closed): Require the negative-control knobs in the private Monte Carlo planner
+- **Issue #2339** (closed): Build only the needed axes in explicit simulation requests
+- **Issue #2374** (closed): Stop hard-coding simulation minutes in Liberty test fixtures
+- **Issue #2342** (closed): Use the recorded failed clock pair directly in Liberty sweep selection
+- **Issue #2350** (closed): Drop the whole-file line list from the shared LEF reader
+- **Issue #2358** (closed): Build synthetic timing crossings at each corner’s supply
+- **Issue #2361** (closed): Publish the sample file that KLT graded in the write-margin reducer
+- **Issue #2337** (closed): Reuse one clock-pattern corner map for validation, units and fold output
+- **Issue #2356** (closed): Remove the 27-view Liberty scan from synthetic write-margin report setup
+- **Issue #2368** (closed): Reuse decoded Decimal samples in write-margin grading
+- **Issue #2362** (closed): Check each distinct malformed Liberty view once
+- **Issue #2326** (closed): Keep only voltage extrema and latch minima in the smoke read-path table
+- **Issue #2346** (closed): Emit write-margin observer nodes directly in Monte Carlo measurement cards
+- **Issue #2332** (closed): Check read counts during the clock-pulse record replay
+- **Issue #2360** (closed): Derive wordline RC output filenames from the simulation request
+- **Issue #2355** (closed): Name the DUT include by its full path in the 20 fF clock-pattern deck banners
+- **Issue #1098** (closed): Correct the DUT include description in layout-load clock-pattern deck banners
 - **Issue #2343** (closed): ROADMAP.md describes a tracker state that has fully resolved (Now, Next and Blocked sections cite only closed work)
 - **Issue #2310** (closed): Read macro LVS pins from the rendered reference stub
 - **Issue #2304** (closed): Keep one position per expected pin in the macro socket generator
@@ -1990,9 +2088,3 @@ by the Guide role's document maintenance phase. Newest entries first.
 - **PR #306**: ci: run check_macro_pins.py from the array-schematics drift gate
 - **Issue #304** (closed): check_macro_pins.py is documented as a guard but never runs: wire it into CI or delete it
 
-### 2026-11-01
-
-- **PR #300**: refactor: share router A* search, override only the heuristic in FastRouter
-- **Issue #299** (closed): Dedupe FastRouter._search: ~50-line copy of the column A* router differing only in heuristic
-- **PR #273**: chore(pdk): default remaining scripts to ~/.ciel and add dated re-pin entries
-- **Issue #173** (closed): Re-pin open_pdks to f6eeac7 (ciel) — fleet retires volare c6d73a3
