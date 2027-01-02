@@ -41,6 +41,7 @@ put() { mkdir -p "$(dirname "$1")" && echo stub > "$1"; }
 opt() { local name=$1; while [[ $2 != "$name" ]]; do shift; done; echo "$3"; }
 git() { echo abc1234; }
 date() { echo 20261224-120000; }
+cp() { [[ -z ${CP_EXIT-} ]] || return "$CP_EXIT"; command cp "$@"; }
 mktemp() { mkdir "$FX/scratch" && echo "$FX/scratch"; }
 klt() {
     stub klt "$@" || { set -- $?; echo '{"status": "error"}'; return "$1"; }
@@ -114,7 +115,7 @@ def run(bench: str, **scenario: str) -> tuple[str, str]:
 def actual() -> str:
     out = []
     for bench, extra in (
-        (WRITE_MARGIN, ({"NO_OUTDIR": "1"}, {"MINTED": "no id"}, {"MINTED": "record-id:"})),
+        (WRITE_MARGIN, ({"CP_EXIT": "17"}, {"NO_OUTDIR": "1"}, {"MINTED": "no id"}, {"MINTED": "record-id:"})),
         (ACCESS_TIME, ({"FAIL_CALL": "2", "FAIL_EXIT": "1"}, {"FAIL_CALL": "2", "FAIL_EXIT": "3"},
                        {"NO_PDK": "1"}, {"OLD_RUN": "1"})),
     ):

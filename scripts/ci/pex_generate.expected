@@ -7,9 +7,9 @@
 === 2/3: deck-mode 27-corner grid + record mint, per leg ===
 --- SCHEMATIC leg (pex-write-margin-schematic) ---
   $ROOT> python3 sim/lib/deck_adapter.py build pex-write-margin-schematic --stage-dir $SCRATCH/pex-write-margin-schematic --request-out $SCRATCH/pex-write-margin-schematic/request.json
-  $ROOT> klt sim $SCRATCH/pex-write-margin-schematic/request.json --backend batch --wait-for-capacity 600 -o $SCRATCH/store-pex-write-margin-schematic/out --report-out $SCRATCH/report-pex-write-margin-schematic.json --format json
-  $ROOT> python3 sim/lib/deck_adapter.py reduce pex-write-margin-schematic $SCRATCH/report-pex-write-margin-schematic.json --request $SCRATCH/pex-write-margin-schematic/request.json --outdir $SCRATCH/store-pex-write-margin-schematic/out --json-out $SCRATCH/reduced-pex-write-margin-schematic.json
-  $ROOT> python3 sim/lib/mint_corner_records.py pex-write-margin-schematic $SCRATCH/reduced-pex-write-margin-schematic.json --request $SCRATCH/pex-write-margin-schematic/request.json --report $SCRATCH/report-pex-write-margin-schematic.json --unit-dir $SCRATCH/store-pex-write-margin-schematic/out --corner-logs-to $SCRATCH/store-pex-write-margin-schematic --claim 'spec/sram.md Characterization -- write margin (write trip voltage), post-layout PEX by-hand workflow (issue #95), SCHEMATIC leg'
+  $ROOT> klt sim $SCRATCH/pex-write-margin-schematic/request.json --backend batch --wait-for-capacity 600 -o $SCRATCH/store-pex-write-margin-schematic/out --report-out $SCRATCH/store-pex-write-margin-schematic/klt-sim-report.json --format json
+  $ROOT> python3 sim/lib/deck_adapter.py reduce pex-write-margin-schematic $SCRATCH/store-pex-write-margin-schematic/klt-sim-report.json --request $SCRATCH/pex-write-margin-schematic/request.json --outdir $SCRATCH/store-pex-write-margin-schematic/out --json-out $SCRATCH/store-pex-write-margin-schematic/reduced.json
+  $ROOT> python3 sim/lib/mint_corner_records.py pex-write-margin-schematic $SCRATCH/store-pex-write-margin-schematic/reduced.json --request $SCRATCH/pex-write-margin-schematic/request.json --report $SCRATCH/store-pex-write-margin-schematic/klt-sim-report.json --unit-dir $SCRATCH/store-pex-write-margin-schematic/out --corner-logs-to $SCRATCH/store-pex-write-margin-schematic --claim 'spec/sram.md Characterization -- write margin (write trip voltage), post-layout PEX by-hand workflow (issue #95), SCHEMATIC leg'
 record-id: id-pex-write-margin-schematic
   $ROOT> python3 scripts/store_artifacts.py pex-write-margin-schematic id-pex-write-margin-schematic $SCRATCH/store-pex-write-margin-schematic --skip-committed --note 'raw run outputs behind sim/pex/write-margin/records/id-pex-write-margin-schematic.md (SCHEMATIC leg of the by-hand PEX write-margin workflow, issue #95)'
     stores corners/tt.log
@@ -19,9 +19,9 @@ record-id: id-pex-write-margin-schematic
     stores request.json
 --- EXTRACTED leg (pex-write-margin-extracted) ---
   $ROOT> python3 sim/lib/deck_adapter.py build pex-write-margin-extracted --stage-dir $SCRATCH/pex-write-margin-extracted --request-out $SCRATCH/pex-write-margin-extracted/request.json
-  $ROOT> klt sim $SCRATCH/pex-write-margin-extracted/request.json --backend batch --wait-for-capacity 600 -o $SCRATCH/store-pex-write-margin-extracted/out --report-out $SCRATCH/report-pex-write-margin-extracted.json --format json
-  $ROOT> python3 sim/lib/deck_adapter.py reduce pex-write-margin-extracted $SCRATCH/report-pex-write-margin-extracted.json --request $SCRATCH/pex-write-margin-extracted/request.json --outdir $SCRATCH/store-pex-write-margin-extracted/out --json-out $SCRATCH/reduced-pex-write-margin-extracted.json
-  $ROOT> python3 sim/lib/mint_corner_records.py pex-write-margin-extracted $SCRATCH/reduced-pex-write-margin-extracted.json --request $SCRATCH/pex-write-margin-extracted/request.json --report $SCRATCH/report-pex-write-margin-extracted.json --unit-dir $SCRATCH/store-pex-write-margin-extracted/out --corner-logs-to $SCRATCH/store-pex-write-margin-extracted --claim 'spec/sram.md Characterization -- write margin (write trip voltage), post-layout PEX by-hand workflow (issue #95), EXTRACTED leg'
+  $ROOT> klt sim $SCRATCH/pex-write-margin-extracted/request.json --backend batch --wait-for-capacity 600 -o $SCRATCH/store-pex-write-margin-extracted/out --report-out $SCRATCH/store-pex-write-margin-extracted/klt-sim-report.json --format json
+  $ROOT> python3 sim/lib/deck_adapter.py reduce pex-write-margin-extracted $SCRATCH/store-pex-write-margin-extracted/klt-sim-report.json --request $SCRATCH/pex-write-margin-extracted/request.json --outdir $SCRATCH/store-pex-write-margin-extracted/out --json-out $SCRATCH/store-pex-write-margin-extracted/reduced.json
+  $ROOT> python3 sim/lib/mint_corner_records.py pex-write-margin-extracted $SCRATCH/store-pex-write-margin-extracted/reduced.json --request $SCRATCH/pex-write-margin-extracted/request.json --report $SCRATCH/store-pex-write-margin-extracted/klt-sim-report.json --unit-dir $SCRATCH/store-pex-write-margin-extracted/out --corner-logs-to $SCRATCH/store-pex-write-margin-extracted --claim 'spec/sram.md Characterization -- write margin (write trip voltage), post-layout PEX by-hand workflow (issue #95), EXTRACTED leg'
 record-id: id-pex-write-margin-extracted
   $ROOT> python3 scripts/store_artifacts.py pex-write-margin-extracted id-pex-write-margin-extracted $SCRATCH/store-pex-write-margin-extracted --skip-committed --note 'raw run outputs behind sim/pex/write-margin/records/id-pex-write-margin-extracted.md (EXTRACTED leg of the by-hand PEX write-margin workflow, issue #95)'
     stores corners/tt.log
@@ -51,22 +51,20 @@ FAIL_CALL=3 FAIL_EXIT=4, last call  $ROOT> python3 sim/lib/deck_adapter.py build
 FAIL_CALL=4 FAIL_EXIT=4, last call  $ROOT> klt sim $SCRATCH/pex-write-margin-schematic/request.json --backend batch --wait-f
   exit 4
 
-FAIL_CALL=5 FAIL_EXIT=4, last call  $ROOT> python3 sim/lib/deck_adapter.py reduce pex-write-margin-schematic $SCRATCH/report
+FAIL_CALL=5 FAIL_EXIT=4, last call  $ROOT> python3 sim/lib/deck_adapter.py reduce pex-write-margin-schematic $SCRATCH/store-
   exit 4
 
-FAIL_CALL=6 FAIL_EXIT=4, last call  $ROOT> python3 sim/lib/mint_corner_records.py pex-write-margin-schematic $SCRATCH/reduce
+FAIL_CALL=6 FAIL_EXIT=4, last call  $ROOT> python3 sim/lib/mint_corner_records.py pex-write-margin-schematic $SCRATCH/store-
   exit 4
 
 FAIL_CALL=7 FAIL_EXIT=4, last call  $ROOT> python3 scripts/store_artifacts.py pex-write-margin-schematic id-pex-write-margin
   exit 10
   ! record id-pex-write-margin-schematic was minted but its raw run outputs are NOT stored: do NOT commit it.
   ! once the cause is fixed, store $SCRATCH/store-pex-write-margin-schematic as run 'id-pex-write-margin-schematic' with --skip-committed (manifests/README.md), then commit both.
-  ! if staging itself failed, re-stage request, reduced and report from $SCRATCH first; the unit tree is $SCRATCH/store-pex-write-margin-schematic/out.
+  ! the unit tree must be at $SCRATCH/store-pex-write-margin-schematic/out; without it the run is incomplete.
   ! scratch kept for a store retry: $SCRATCH
   left scratch/mint-pex-write-margin-schematic.log: record-id: id-pex-write-margin-schematic
   left scratch/pex-write-margin-schematic/request.json: stub
-  left scratch/reduced-pex-write-margin-schematic.json: stub
-  left scratch/report-pex-write-margin-schematic.json: stub
   left scratch/store-pex-write-margin-schematic/corners/tt.log: stub
   left scratch/store-pex-write-margin-schematic/klt-sim-report.json: stub
   left scratch/store-pex-write-margin-schematic/out/tt/stdout.bin: stub
@@ -81,11 +79,11 @@ FAIL_CALL=9 FAIL_EXIT=4, last call  $ROOT> klt sim $SCRATCH/pex-write-margin-ext
   exit 4
   left tree/manifests/artifacts/pex-write-margin-schematic-id-pex-write-margin-schematic.manifest.json: stub
 
-FAIL_CALL=10 FAIL_EXIT=4, last call  $ROOT> python3 sim/lib/deck_adapter.py reduce pex-write-margin-extracted $SCRATCH/report
+FAIL_CALL=10 FAIL_EXIT=4, last call  $ROOT> python3 sim/lib/deck_adapter.py reduce pex-write-margin-extracted $SCRATCH/store-
   exit 4
   left tree/manifests/artifacts/pex-write-margin-schematic-id-pex-write-margin-schematic.manifest.json: stub
 
-FAIL_CALL=11 FAIL_EXIT=4, last call  $ROOT> python3 sim/lib/mint_corner_records.py pex-write-margin-extracted $SCRATCH/reduce
+FAIL_CALL=11 FAIL_EXIT=4, last call  $ROOT> python3 sim/lib/mint_corner_records.py pex-write-margin-extracted $SCRATCH/store-
   exit 4
   left tree/manifests/artifacts/pex-write-margin-schematic-id-pex-write-margin-schematic.manifest.json: stub
 
@@ -93,16 +91,12 @@ FAIL_CALL=12 FAIL_EXIT=4, last call  $ROOT> python3 scripts/store_artifacts.py p
   exit 10
   ! record id-pex-write-margin-extracted was minted but its raw run outputs are NOT stored: do NOT commit it.
   ! once the cause is fixed, store $SCRATCH/store-pex-write-margin-extracted as run 'id-pex-write-margin-extracted' with --skip-committed (manifests/README.md), then commit both.
-  ! if staging itself failed, re-stage request, reduced and report from $SCRATCH first; the unit tree is $SCRATCH/store-pex-write-margin-extracted/out.
+  ! the unit tree must be at $SCRATCH/store-pex-write-margin-extracted/out; without it the run is incomplete.
   ! scratch kept for a store retry: $SCRATCH
   left scratch/mint-pex-write-margin-extracted.log: record-id: id-pex-write-margin-extracted
   left scratch/mint-pex-write-margin-schematic.log: record-id: id-pex-write-margin-schematic
   left scratch/pex-write-margin-extracted/request.json: stub
   left scratch/pex-write-margin-schematic/request.json: stub
-  left scratch/reduced-pex-write-margin-extracted.json: stub
-  left scratch/reduced-pex-write-margin-schematic.json: stub
-  left scratch/report-pex-write-margin-extracted.json: stub
-  left scratch/report-pex-write-margin-schematic.json: stub
   left scratch/store-pex-write-margin-extracted/corners/tt.log: stub
   left scratch/store-pex-write-margin-extracted/klt-sim-report.json: stub
   left scratch/store-pex-write-margin-extracted/out/tt/stdout.bin: stub
@@ -120,23 +114,27 @@ FAIL_CALL=13 FAIL_EXIT=4, last call  $ROOT> python3 sim/lib/compare_corner_recor
   left tree/manifests/artifacts/pex-write-margin-extracted-id-pex-write-margin-extracted.manifest.json: stub
   left tree/manifests/artifacts/pex-write-margin-schematic-id-pex-write-margin-schematic.manifest.json: stub
 
-NO_OUTDIR=1, last call  $ROOT> python3 sim/lib/mint_corner_records.py pex-write-margin-schematic $SCRATCH/reduce
+CP_EXIT=17, last call  $ROOT> python3 sim/lib/deck_adapter.py build pex-write-margin-schematic --stage-dir $SCR
+  exit 17
+
+NO_OUTDIR=1, last call  $ROOT> python3 sim/lib/mint_corner_records.py pex-write-margin-schematic $SCRATCH/store-
   exit 10
   ! record id-pex-write-margin-schematic was minted but its raw run outputs are NOT stored: do NOT commit it.
   ! once the cause is fixed, store $SCRATCH/store-pex-write-margin-schematic as run 'id-pex-write-margin-schematic' with --skip-committed (manifests/README.md), then commit both.
-  ! if staging itself failed, re-stage request, reduced and report from $SCRATCH first; the unit tree is $SCRATCH/store-pex-write-margin-schematic/out.
+  ! the unit tree must be at $SCRATCH/store-pex-write-margin-schematic/out; without it the run is incomplete.
   ! scratch kept for a store retry: $SCRATCH
   left scratch/mint-pex-write-margin-schematic.log: record-id: id-pex-write-margin-schematic
   left scratch/pex-write-margin-schematic/request.json: stub
-  left scratch/reduced-pex-write-margin-schematic.json: stub
-  left scratch/report-pex-write-margin-schematic.json: stub
   left scratch/store-pex-write-margin-schematic/corners/tt.log: stub
+  left scratch/store-pex-write-margin-schematic/klt-sim-report.json: stub
+  left scratch/store-pex-write-margin-schematic/reduced.json: stub
+  left scratch/store-pex-write-margin-schematic/request.json: stub
 
-MINTED=no id, last call  $ROOT> python3 sim/lib/mint_corner_records.py pex-write-margin-schematic $SCRATCH/reduce
+MINTED=no id, last call  $ROOT> python3 sim/lib/mint_corner_records.py pex-write-margin-schematic $SCRATCH/store-
   exit 1
   ! no record-id line in $SCRATCH/mint-pex-write-margin-schematic.log -- the mint wrote no record; not comparing
 
-MINTED=record-id:, last call  $ROOT> python3 sim/lib/mint_corner_records.py pex-write-margin-schematic $SCRATCH/reduce
+MINTED=record-id:, last call  $ROOT> python3 sim/lib/mint_corner_records.py pex-write-margin-schematic $SCRATCH/store-
   exit 1
   ! no record-id line in $SCRATCH/mint-pex-write-margin-schematic.log -- the mint wrote no record; not comparing
 
