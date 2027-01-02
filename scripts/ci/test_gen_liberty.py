@@ -173,6 +173,13 @@ rule that must catch it:
   partner-less row; the checker still reports a coverage entry whose corner
   id is not a corner (#690, #714); one read of the table asks the ratified
   matrix once for the axes under each id and takes no id apart (#2344);
+* the pin-capacitance record states each load once (#2712): a pin with two
+  rows in the wire table -- the second after or before the first, identical
+  to it, or the name without its backticks -- fails the generator before it
+  creates its output and fails the checker's own read by the pin's name, and
+  so does a corner with two rows in either device-load table; the six wire
+  rows are read the same in all 720 orders, and a table the views are not
+  read from still repeats its labels;
 * the parser also reads the foundry ``gf180mcu_fd_ip_sram`` Liberty files
   (when the PDK is installed), with their tabs, comments, ``memory()``
   groups, omitted semicolons and multi-row values;
@@ -190,6 +197,7 @@ from __future__ import annotations
 
 import copy
 import io
+import itertools
 import json
 import re
 import shutil
@@ -5583,6 +5591,181 @@ class CapacitanceTest(GeneratedViews):
             path.write_text(text.replace(stated, bad))
             with self.assertRaisesRegex(gl.RecordError, "bit spread"):
                 gl.collect_capacitance(path)
+
+    def cap_table(self, section: str) -> tuple[str, list[str], str]:
+        """``(text before, data rows, text after)`` of the committed record
+        around the table of `section`: a fixture changes the rows and joins
+        the three back."""
+        text = CAP.read_text()
+        body = text.index("|\n", text.index("|---", text.index(f"### {section}\n"))) + 2
+        end = text.index("\n\n", body) + 1
+        return text[:body], text[body:end].splitlines(), text[end:]
+
+    def cap_record(self, before: str, rows: list[str], after: str) -> Path:
+        path = self.tmp / "cap.md"
+        path.write_text(before + "".join(row + "\n" for row in rows) + after)
+        return path
+
+    def test_a_pin_with_two_wire_rows_is_refused_by_both_readers(self):
+        """A second wire row of a pin is not that pin's load (#2712). Before,
+        both readers kept the last row of a name, so a second `CLK` row after
+        the first wrote its 1.080 fF in place of 10.802 fF into all 27 views,
+        which then passed the checker, and the same row before the first
+        changed nothing. Each of the six pins is refused by both, by name,
+        whichever row comes last, whether or not the two agree and whether or
+        not both are spelled alike -- and the generator creates no output."""
+        before, rows, after = self.cap_table(gl.CAP_WIRE_SECTION)
+        self.assertEqual(
+            [row.split(" | ")[0] for row in rows],
+            [f"| `{pin}`" for pin in (*gl.CAP_PINS, "CLK")],
+        )
+        for at, row in enumerate(rows):
+            pin, bits, _, _ = (cell.strip("`") for cell in row.strip("| ").split(" | "))
+            other = f"| `{pin}` | {bits} | 1.080 | 1.080 |"
+            self.assertNotEqual(other, row)
+            for case, stated in (
+                ("another load, after", rows[: at + 1] + [other] + rows[at + 1 :]),
+                ("another load, before", rows[:at] + [other] + rows[at:]),
+                ("the same load", rows[:at] + [row] + rows[at:]),
+                ("the same load, bare name", rows + [row.replace("`", "")]),
+            ):
+                with self.subTest(pin=pin, case=case):
+                    self.assertEqual(len(stated), 7)
+                    path = self.cap_record(before, stated, after)
+                    out = self.tmp / "refused"
+                    self.assertEqual(
+                        cli(gl, "--out-dir", out, "--cap-record", path),
+                        (
+                            1,
+                            f"FAIL: RecordError: {path.name}: {gl.CAP_WIRE_SECTION}: "
+                            f"pin {pin} appears twice\n",
+                        ),
+                    )
+                    self.assertFalse(out.exists())
+                    self.assertEqual(
+                        validate(self.out, cap=path),
+                        (
+                            [
+                                "cannot read the ratified interface or the records: "
+                                f"{path.name}: {cl.CAP_WIRE_SECTION}: row {pin} appears twice"
+                            ],
+                            None,
+                        ),
+                    )
+
+    def test_a_corner_with_two_device_rows_is_refused_by_both_readers(self):
+        """The same rule over the two per-corner tables the loads are summed
+        from: a second row of a corner, after or before the first, is refused
+        by both readers at each of the 54 rows (#2712). The generator already
+        refused it; the checker kept the last."""
+        for section in (gl.CAP_LOW_SECTION, gl.CAP_CLK_SECTION):
+            before, rows, after = self.cap_table(section)
+            self.assertEqual(
+                [row.split(" | ")[0] for row in rows],
+                [f"| `{cid}`" for cid in gl.corner_ids()],
+            )
+            for at, (cid, row) in enumerate(zip(gl.corner_ids(), rows, strict=True)):
+                cells = row.split(" | ")
+                other = " | ".join([cells[0], "9.999", *cells[2:]])
+                self.assertNotEqual(other, row)
+                for stated in (
+                    rows[: at + 1] + [other] + rows[at + 1 :],
+                    rows[:at] + [other] + rows[at:],
+                ):
+                    path = self.cap_record(before, stated, after)
+                    with self.assertRaisesRegex(
+                        gl.RecordError,
+                        f"^{re.escape(f'{path.name}: {section}: corner {cid} appears twice')}$",
+                    ):
+                        gl.collect_capacitance(path)
+                    with self.assertRaisesRegex(
+                        cl.LibertyError,
+                        f"^{re.escape(f'{section}: row {cid} appears twice')}$",
+                    ):
+                        cl.record_tables(path.read_text())
+
+    def test_the_wire_rows_are_read_the_same_in_any_order(self):
+        """One row per pin is the whole requirement: all 720 orders of the
+        six wire rows give both readers the committed record's loads, with
+        the names in backticks as the record writes them or bare (#2712)."""
+        before, rows, after = self.cap_table(gl.CAP_WIRE_SECTION)
+        collected = gl.collect_capacitance(CAP)
+        columns = cl.cap_columns(cl.record_tables(CAP.read_text()))
+        self.assertEqual(sorted(columns[cl.CAP_WIRE_SECTION]), sorted((*gl.CAP_PINS, "CLK")))
+        orders = list(itertools.permutations(rows))
+        self.assertEqual(len(orders), 720)
+        for n, order in enumerate(orders):
+            # Every order as written, and every other one with bare names.
+            stated = [row.replace("`", "") for row in order] if n % 2 else list(order)
+            path = self.cap_record(before, stated, after)
+            self.assertEqual(gl.collect_capacitance(path), collected, stated)
+            got = cl.cap_columns(cl.record_tables(path.read_text()))
+            self.assertEqual(
+                {pin: row["largest"] for pin, row in got[cl.CAP_WIRE_SECTION].items()},
+                {pin: row["largest"] for pin, row in columns[cl.CAP_WIRE_SECTION].items()},
+                stated,
+            )
+            self.assertEqual(
+                [got[s] for s in (cl.CAP_LOW_SECTION, cl.CAP_CLK_SECTION)],
+                [columns[s] for s in (cl.CAP_LOW_SECTION, cl.CAP_CLK_SECTION)],
+            )
+
+    def test_a_wire_table_that_is_not_the_six_pins_is_refused(self):
+        """The generator's other refusals of the wire table, now the shared
+        row reader's: a renamed column, a pin that is not an input of the
+        macro and a pin with no row each fail the run by name."""
+        before, rows, after = self.cap_table(gl.CAP_WIRE_SECTION)
+        label = f"cap.md: {gl.CAP_WIRE_SECTION}"
+        head = "| Pin | bits | smallest | largest |"
+        self.assertTrue(before.endswith(head + "\n|---|---|---|---|\n"), before[-80:])
+        for case, text, message in (
+            (
+                "renamed column",
+                (before.replace(head, head.replace("largest", "max")), rows, after),
+                f"{label}: header is ['Pin', 'bits', 'smallest', 'max'], "
+                "expected ['Pin', 'bits', 'smallest', 'largest']",
+            ),
+            (
+                "unknown pin",
+                (before, rows + ["| `Q` | 32 | 1.000 | 1.000 |"], after),
+                f"{label}: pin cell is not one of A, CEN, GWEN, D, WEN, CLK: '`Q`'",
+            ),
+            (
+                "missing pins",
+                (before, rows[1:-1], after),
+                f"{label}: no row for A, CLK",
+            ),
+        ):
+            with self.subTest(case):
+                path = self.cap_record(*text)
+                with self.assertRaisesRegex(gl.RecordError, f"^{re.escape(message)}$"):
+                    gl.collect_capacitance(path)
+
+    def test_a_table_no_load_is_read_from_may_repeat_its_labels(self):
+        """Only the three tables the loads are read from hold a label to one
+        row (#2712). The committed record's own array-content table states
+        `CLK` on several rows, and its `CLK`-high tables are in no view: the
+        checker still keeps the last row of a label there, and a corner
+        stated twice in one changes what neither reader collects."""
+        section = "Array content and simultaneous switching (`tt_25c_3.30v`, fF)"
+        _, rows, _ = self.cap_table(section)
+        stated = [[cell.strip() for cell in row.strip()[1:-1].split("|")] for row in rows]
+        last = {cells[0].strip("`"): cells for cells in stated}
+        self.assertGreater(sum(cells[0] == "`CLK`" for cells in stated), 1)
+        self.assertEqual(cl.record_tables(CAP.read_text())[section]["rows"], last)
+        held = "Device load, CLK high, held 0 (fF)"
+        self.assertNotIn(held, cl.CAP_SECTIONS)
+        before, rows, after = self.cap_table(held)
+        cells = rows[0].split(" | ")
+        path = self.cap_record(
+            before, rows + [" | ".join([cells[0], "9.999", *cells[2:]])], after
+        )
+        self.assertEqual(gl.collect_capacitance(path), gl.collect_capacitance(CAP))
+        tables = cl.record_tables(path.read_text())
+        self.assertEqual(tables[held]["rows"][gl.corner_ids()[0]][1], "9.999")
+        self.assertEqual(
+            cl.cap_columns(tables), cl.cap_columns(cl.record_tables(CAP.read_text()))
+        )
 
     def test_an_output_with_a_capacitance_fails(self):
         errors = self.failures("      direction : output;\n", "      direction : output;\n      capacitance : 0.001000;\n")

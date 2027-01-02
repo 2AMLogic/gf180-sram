@@ -288,27 +288,36 @@ def pin_widths() -> dict[str, int]:
 
 
 def index_rows(
-    rows: list[list[str]], head: list[str], label: str
+    rows: list[list[str]],
+    head: list[str],
+    label: str,
+    pins: tuple[str, ...] | None = None,
 ) -> dict[str, list[str]]:
-    """{corner id: cells} of a per-corner table with header `head`; a corner
-    twice, a corner that is not ratified, or a missing corner is an error. Each
-    corner cell must be exactly one ratified id in single backticks, looked up
-    in a map built once per table; the missing-row report is in matrix order
-    (#603)."""
+    """{row key: cells} of a table with header `head` and one row per key; a
+    key twice, a first cell that is no key, or a missing key is an error, so
+    no row replaces another. The keys are the ratified corner ids: each corner
+    cell must be exactly one ratified id in single backticks, looked up in a
+    map built once per table; the missing-row report is in matrix order
+    (#603). Given `pins`, the keys are those names instead, in any row order,
+    and a pin cell is its name bare or in backticks -- one pin either way, so
+    the two spellings of a name are that pin twice (#2712)."""
     if rows[0] != head:
         raise RecordError(f"{label}: header is {rows[0]}, expected {head}")
-    ratified = {f"`{c}`": c for c in corner_ids()}
+    if pins is None:
+        kind, known = "corner", "a ratified corner id"
+        keys = {f"`{c}`": c for c in corner_ids()}
+    else:
+        kind, known = "pin", f"one of {', '.join(pins)}"
+        keys = {p: p for p in pins}
     out: dict[str, list[str]] = {}
     for row in rows[1:]:
-        cid = ratified.get(row[0])
-        if cid is None:
-            raise RecordError(
-                f"{label}: corner cell is not a ratified corner id: {row[0]!r}"
-            )
-        if cid in out:
-            raise RecordError(f"{label}: corner {cid} appears twice")
-        out[cid] = row
-    missing = [c for c in ratified.values() if c not in out]
+        key = keys.get(row[0] if pins is None else row[0].strip("`"))
+        if key is None:
+            raise RecordError(f"{label}: {kind} cell is not {known}: {row[0]!r}")
+        if key in out:
+            raise RecordError(f"{label}: {kind} {key} appears twice")
+        out[key] = row
+    missing = [k for k in keys.values() if k not in out]
     if missing:
         raise RecordError(f"{label}: no row for {', '.join(missing)}")
     return out
@@ -876,7 +885,11 @@ def collect_d_zero(record: Path, provenance: dict) -> tuple[dict, dict]:
 def collect_capacitance(record: Path) -> dict[str, list[dict]]:
     """``{corner id: entries}`` of the pin-capacitance record over the ratified
     matrix, one entry per input pin or bus: the device load and wire
-    capacitance it was summed from (fF) and the three values written (pF)."""
+    capacitance it was summed from (fF) and the three values written (pF).
+    All three tables are read through :func:`index_rows`, the wire table by
+    its six pins: a pin stated twice there fails the run in either order and
+    whatever the second row states, since the last row would otherwise be
+    that pin's wire load in every corner's view (#2712)."""
     sections = read_sections(record.read_text(), record.name)
 
     def rows(name: str) -> list[list[str]]:
@@ -898,18 +911,15 @@ def collect_capacitance(record: Path) -> dict[str, list[dict]]:
             f"{record.name}: the bit spread is not stated or exceeds {CAP_MAX_SPREAD_PCT} %, "
             "so a bus's largest bit is not a usable bound"
         )
-    wire_rows = rows(CAP_WIRE_SECTION)
-    if wire_rows[0] != CAP_WIRE_HEAD:
-        raise RecordError(
-            f"{record.name}: {CAP_WIRE_SECTION}: header is {wire_rows[0]}, expected {CAP_WIRE_HEAD}"
+    wire_rows, low, clk = (
+        index_rows(rows(name), head, f"{record.name}: {name}", pins)
+        for name, head, pins in (
+            (CAP_WIRE_SECTION, CAP_WIRE_HEAD, (*CAP_PINS, "CLK")),
+            (CAP_LOW_SECTION, CAP_LOW_HEAD, None),
+            (CAP_CLK_SECTION, CAP_CLK_HEAD, None),
         )
-    wire = {r[0].strip("`"): femtofarads(r[3]) for r in wire_rows[1:]}
-    if set(wire) != {*CAP_PINS, "CLK"}:
-        raise RecordError(f"{record.name}: wire capacitance rows are {sorted(wire)}")
-    low, clk = (
-        index_rows(rows(name), head, f"{record.name}: {name}")
-        for name, head in ((CAP_LOW_SECTION, CAP_LOW_HEAD), (CAP_CLK_SECTION, CAP_CLK_HEAD))
     )
+    wire = {pin: femtofarads(row[3]) for pin, row in wire_rows.items()}
     out = {}
     for cid in corner_ids():
         load = {
