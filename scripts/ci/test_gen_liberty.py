@@ -109,6 +109,13 @@ rule that must catch it:
   not the ratified matrix, ships a file it does not have, omits a corner for
   text its row does not carry or ships one whose row is not clean; and a
   committed view that differs from a fresh regeneration;
+* the checker times every group from ``CLK`` and holds the tables a view and
+  its coverage agree on to the keys of the OpenSTA checks (#2718): each
+  ``timing()`` group of the nominal view is refused under each other name the
+  cell declares as its ``related_pin``, each ``Q`` table stated in write mode
+  as well is refused at every shipped corner, and a generator that times
+  ``Q`` from ``CEN`` at the slow corner, or writes the ``Q`` arc in both
+  modes, has each fault named by a whole validation and nothing else said;
 * the checker takes a setup or hold table's sweep and its cell of the row
   from the table's own timing type (#2636): the opposite table's sweep, cell
   and number, written to file and coverage alike, is rejected at every such
@@ -3665,10 +3672,9 @@ class CheckerTest(GeneratedViews):
 
     def errors_for(self, text: str, entry: dict | None = None) -> list[str]:
         entry = entry or self.entry
-        view = cl.ParsedView(text, self.path.name)
-        return cl.check_lib(
-            view, self.path, entry, AREA, self.spec, self.pins, self.directions
-        )
+        path = self.out / entry["file"]
+        view = cl.ParsedView(text, path.name)
+        return cl.check_lib(view, path, entry, AREA, self.spec, self.pins, self.directions)
 
     def block(self, start: str, end: str) -> str:
         return self.text[self.text.index(start) : self.text.index(end)]
@@ -3731,14 +3737,19 @@ class CheckerTest(GeneratedViews):
         self.assertIn("Not in this file because it was not measured: max_capacitance", self.text)
         self.assertNotIn("rise_transition/fall_transition", self.text)
 
+    def pin_block(self, text: str, pin: str) -> tuple[int, int]:
+        """Where `pin`'s `pin` or `bus` group lies in a generated file: from
+        its opening line to the end of its last `timing()` group."""
+        head = next(h for h in (f"    pin ({pin}) {{", f"    bus ({pin}) {{") if h in text)
+        start = text.index(head)
+        return start, text.index("\n    }", start) + 1
+
     def without_table(self, text: str, key: tuple) -> str:
         """The file without the table `key` names: cut from the one
         `timing()` group of its pin that states its type and condition, that
         group too when the table was its only one."""
         pin, kind, when, table = key
-        head = next(h for h in (f"    pin ({pin}) {{", f"    bus ({pin}) {{") if h in text)
-        start = text.index(head)
-        end = text.index("\n    }", start) + 1
+        start, end = self.pin_block(text, pin)
         cut = [0]
 
         def edit(m: re.Match) -> str:
@@ -3811,6 +3822,229 @@ class CheckerTest(GeneratedViews):
                 entry["tables"] = [t for t in entry["tables"] if table_key(t) != key]
                 errors = self.errors_for(self.without_table(self.text, key), entry)
                 self.assertEqual(errors, [self.required_error(key)])
+
+    def restated(self, text: str, entry: dict, key: tuple, new: tuple) -> tuple[str, dict]:
+        """The file and its coverage entry with the table `key` names stated
+        once more under the key `new`, of the same pin: the table's coverage
+        entry again -- its numbers, its axes and its citation -- under the
+        new timing type, `when` and table name, and the `timing()` group the
+        generator renders from that entry, at the end of the pin's block. The
+        two outputs agree on the addition, as a generator at fault writes
+        them."""
+        pin, kind, when, name = new
+        self.assertEqual(key[0], pin)
+        source = next(t for t in entry["tables"] if table_key(t) == key)
+        added = {**copy.deepcopy(source), "timing_type": kind, "when": when, "table": name}
+        group = "\n".join(gl.render_timing(pin, kind, when, [added])) + "\n"
+        _start, end = self.pin_block(text, pin)
+        return text[:end] + group + text[end:], {**entry, "tables": [*entry["tables"], added]}
+
+    def no_deck_error(self, entry: dict, key: tuple) -> str:
+        return (
+            f"{Path(entry['file']).name} ({entry['corner_id']}): {key[3]} of {key[0]} {key[1]} "
+            f"({key[2]!r}) is in the file and the coverage report, but no deck measured that table"
+        )
+
+    def test_no_timing_group_accepts_a_related_pin_other_than_clk(self):
+        """#2718: every arc of the macro is timed from `CLK`, so each
+        `timing()` group of the nominal view, given each other name the cell
+        declares as its `related_pin`, is refused by name and by nothing
+        else. The checker used to accept any declared pin, so `Q` timed from
+        `CEN` passed: that fault, made in a generator run at the slow corner
+        -- one line of one file, every other line of the run's output the
+        clean run's, the coverage report's among them -- is the one
+        diagnostic of a whole validation. A name that is no pin, two names
+        and no `related_pin` at all are refused the same way."""
+        owner = re.compile(r"^    (?:pin|bus|pg_pin) \((\w+)\) \{$", re.M)
+        related = re.compile(r'        related_pin : "CLK";\n        timing_type : (\w+);\n')
+        others = [name for name in owner.findall(self.text) if name != "CLK"]
+        self.assertCountEqual(others, ["A", "CEN", "GWEN", "D", "WEN", "Q", "VDD", "VSS"])
+        groups = list(related.finditer(self.text))
+        measured = cl.REQUIRED_TABLES | cl.D_ZERO_TABLES.keys()
+        self.assertEqual(len(groups), len({key[:3] for key in measured}))
+        rejected = 0
+        for group in groups:
+            pin = owner.findall(self.text, 0, group.start())[-1]
+            for other in others:
+                text = (
+                    self.text[: group.start()]
+                    + group.group(0).replace('"CLK"', f'"{other}"', 1)
+                    + self.text[group.end() :]
+                )
+                rejected += self.errors_for(text) == [
+                    f"{self.path.name} ({TT}): {pin} {group.group(1)} related_pin {other!r} is not CLK"
+                ]
+        self.assertEqual(rejected, len(groups) * len(others))
+        q = related.search(self.text, self.text.index(Q_BLOCK[0]))
+        self.assertEqual(q.group(1), "rising_edge")
+        for stated, read in (
+            ('        related_pin : "CLKK";\n', "'CLKK'"),
+            ('        related_pin : "CLK CEN";\n', "'CLK CEN'"),
+            ('        related_pin : "A[0]";\n', "'A[0]'"),
+            ("", "None"),
+        ):
+            with self.subTest(related_pin=read):
+                line = '        related_pin : "CLK";\n'
+                text = self.text[: q.start()] + stated + self.text[q.start() + len(line) :]
+                self.assertEqual(
+                    self.errors_for(text),
+                    [f"{self.path.name} ({TT}): Q rising_edge related_pin {read} is not CLK"],
+                )
+
+        render_liberty, render_timing = gl.render_liberty, gl.render_timing
+
+        def q_from_cen(pin: str, *args) -> list[str]:
+            lines = render_timing(pin, *args)
+            if pin == "Q":
+                self.assertEqual(lines[1], '        related_pin : "CLK";')
+                lines[1] = '        related_pin : "CEN";'
+            return lines
+
+        def slow_q_from_cen(entry: dict, *args) -> str:
+            if entry["corner_id"] != SLOW:
+                return render_liberty(entry, *args)
+            with mock.patch.object(gl, "render_timing", side_effect=q_from_cen):
+                return render_liberty(entry, *args)
+
+        with mock.patch.object(gl, "render_liberty", side_effect=slow_q_from_cen):
+            out = self.gen(name="q-from-cen")
+        slow = next(s for s in self.report["shipped"] if s["corner_id"] == SLOW)
+        files = sorted(p.relative_to(self.out) for p in self.out.rglob("*") if p.is_file())
+        self.assertEqual(files, sorted(p.relative_to(out) for p in out.rglob("*") if p.is_file()))
+        changed = [
+            (file.name, clean, faulted)
+            for file in files
+            for clean, faulted in zip(
+                (self.out / file).read_text().splitlines(),
+                (out / file).read_text().splitlines(),
+                strict=True,
+            )
+            if clean != faulted
+        ]
+        self.assertEqual(
+            changed,
+            [
+                (
+                    Path(slow["file"]).name,
+                    '        related_pin : "CLK";',
+                    '        related_pin : "CEN";',
+                )
+            ],
+        )
+        self.assertEqual(
+            diagnostics(out, TIMING, PULSE),
+            [f"{Path(slow['file']).name} ({SLOW}): Q rising_edge related_pin 'CEN' is not CLK"],
+        )
+
+    def test_no_shipped_view_accepts_a_q_table_in_write_mode(self):
+        """#2718: a write leaves `Q` unchanged
+        (`spec/macro-interface-decision.md`), so `Q` has its four tables in
+        read mode and none in write mode. Each of the four, at every shipped
+        corner, stated once more under `!CEN & !GWEN` with the read arc's own
+        numbers and citation -- in the file and in its coverage entry alike
+        -- is refused by name and by nothing else. The checker used to hold
+        a table the two outputs agreed on to nothing but the record row it
+        cited, so a generator that wrote the `Q` arc in both modes passed:
+        that run, here, has each of its added tables named at every corner,
+        and nothing else said of it."""
+        write = "!CEN & !GWEN"
+        q_tables = [key for key in sorted(cl.REQUIRED_TABLES) if key[0] == "Q"]
+        self.assertEqual(
+            [(kind, when) for _pin, kind, when, _table in q_tables],
+            [("rising_edge", gl.CLKQ_WHEN)] * 4,
+        )
+        self.assertNotEqual(write, gl.CLKQ_WHEN)
+        added = rejected = 0
+        for entry in self.report["shipped"]:
+            text = (self.out / entry["file"]).read_text()
+            for key in q_tables:
+                new = (*key[:2], write, key[3])
+                added += 1
+                rejected += self.errors_for(*self.restated(text, entry, key, new)) == [
+                    self.no_deck_error(entry, new)
+                ]
+        self.assertEqual((added, rejected), (4 * len(gl.corner_ids()),) * 2)
+
+        build = gl.corner_tables
+
+        def in_both_modes(values: dict) -> list[dict]:
+            tables = build(values)
+            return tables + [dict(t, when=write) for t in tables if t["pin"] == "Q"]
+
+        with mock.patch.object(gl, "corner_tables", side_effect=in_both_modes):
+            out = self.gen(name="q-in-write-mode")
+        report = coverage(out)
+        for entry in report["shipped"]:
+            q = (out / entry["file"]).read_text()
+            q = q[slice(*self.pin_block(q, "Q"))]
+            self.assertEqual(
+                (q.count("timing () {"), q.count(f'when : "{write}";')), (2, 1), entry["corner_id"]
+            )
+        self.assertEqual(
+            diagnostics(out, TIMING, PULSE),
+            [
+                self.no_deck_error(entry, (*key[:2], write, key[3]))
+                for entry in report["shipped"]
+                for key in q_tables
+            ],
+        )
+
+    def test_a_table_the_view_and_its_coverage_agree_on_must_be_a_measured_one(self):
+        """#2718: the tables a view may carry are the keys of the OpenSTA
+        checks -- the 26 required ones and the two of `arc_d_zero` -- and no
+        list of timing types, table names or `when` spellings beside them: a
+        table under any other key, stated in the file and in its coverage
+        entry alike, is refused for that key alone, whichever part of it is
+        the one no deck measured."""
+        self.assertEqual(len(cl.REQUIRED_TABLES | cl.D_ZERO_TABLES.keys()), 28)
+        for name, key, new in (
+            (
+                "a timing type no check has",
+                ("CEN", "hold_rising", "GWEN", "rise_constraint"),
+                ("CEN", "recovery_rising", "GWEN", "rise_constraint"),
+            ),
+            (
+                "a table name no check reads",
+                ("Q", "rising_edge", gl.CLKQ_WHEN, "cell_rise"),
+                ("Q", "rising_edge", gl.CLKQ_WHEN, "retaining_rise"),
+            ),
+            (
+                "the polarity no deck exercised",
+                ("WEN", "hold_rising", "!CEN & !GWEN", "rise_constraint"),
+                ("WEN", "hold_rising", "!CEN & !GWEN", "fall_constraint"),
+            ),
+            (
+                "a condition that names no pin",
+                ("D", "hold_rising", "!CEN & !GWEN", "fall_constraint"),
+                ("D", "hold_rising", "!CEN & !WEN[0]", "fall_constraint"),
+            ),
+            (
+                "a condition that is no expression",
+                ("A", "setup_rising", "!CEN & GWEN", "rise_constraint"),
+                ("A", "setup_rising", "!CEN &", "rise_constraint"),
+            ),
+            (
+                "a read-mode arc of a write-only pin",
+                ("D", "setup_rising", "!CEN & !GWEN", "rise_constraint"),
+                ("D", "setup_rising", "!CEN & GWEN", "rise_constraint"),
+            ),
+            (
+                "a condition on the pulse width",
+                ("CLK", "min_pulse_width", None, "rise_constraint"),
+                ("CLK", "min_pulse_width", "!CEN", "rise_constraint"),
+            ),
+            (
+                "no condition on a mode's arc",
+                ("CEN", "setup_rising", "GWEN", "fall_constraint"),
+                ("CEN", "setup_rising", None, "fall_constraint"),
+            ),
+        ):
+            with self.subTest(name):
+                self.assertIn(key, cl.REQUIRED_TABLES)
+                text, entry = self.restated(self.text, self.entry, key, new)
+                self.assertEqual(
+                    self.errors_for(text, entry), [self.no_deck_error(entry, new)]
+                )
 
     def test_transition_values_come_from_the_transition_record(self):
         """A `Q` transition is traced to the transition record's own row, by
@@ -4300,8 +4534,23 @@ class CheckerTest(GeneratedViews):
             "when names no pin",
             D_HOLD,
             D_HOLD.replace("!GWEN", "!WEN[0]"),
-            "when '!CEN & !WEN[0]' is not a boolean expression over declared pins",
+            "fall_constraint of D hold_rising ('!CEN & !WEN[0]') is in the file but not in the coverage report",
+            "fall_constraint of D hold_rising ('!CEN & !GWEN') is a required timing table and is not in the file",
             block=D_BLOCK,
+        )
+        fault(
+            "a condition on the pulse width",
+            "        timing_type : min_pulse_width;\n",
+            '        timing_type : min_pulse_width;\n        when : "!CEN";\n',
+            "rise_constraint of CLK min_pulse_width ('!CEN') is in the file but not in the coverage report",
+            "rise_constraint of CLK min_pulse_width (None) is a required timing table and is not in the file",
+            block=CLK_BLOCK,
+        )
+        fault(
+            "related pin is another declared pin",
+            'related_pin : "CLK";\n        timing_type : min_pulse_width;',
+            'related_pin : "CEN";\n        timing_type : min_pulse_width;',
+            "CLK min_pulse_width related_pin 'CEN' is not CLK",
         )
         fault(
             "repeated table",

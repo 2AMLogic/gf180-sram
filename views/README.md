@@ -751,15 +751,22 @@ which this guide links to rather than repeats.
    `memory()` groups, omitted semicolons and multi-row values -- and fails on a
    file that is not ASCII, does not parse, repeats an attribute, carries the
    wrong library name, corner or operating conditions, departs from the 109-pin
-   interface or the model's directions, has a `when` or `related_pin` naming no
-   pin, an unknown timing type or attribute, a repeated table, a table whose
+   interface or the model's directions, has a `related_pin` other than `CLK`,
+   an unknown timing attribute, a repeated table, a table whose
    values do not fit its template, or lacks a required table. The required
    tables are the OpenSTA checker's own (`REQUIRED_TABLES`, the Liberty key
    of each of its 41 checks that reads a table, less the two `arc_d_zero`
    tables a corner may list as unmeasured: 26 keys), each held by pin,
    timing type, `when` and table name, so a view and a coverage report that
    omit write-mode `CEN` setup together are refused and the read-mode table
-   cannot stand in for it (#2677). It then holds every table to the coverage report, every
+   cannot stand in for it (#2677). Those 26 keys and the two `arc_d_zero`
+   ones are also all a view may carry: the checker keeps no list of timing
+   types, table names or `when` spellings beside them, so a table under any
+   other key is refused even where the file and the coverage report agree
+   on it -- `Q` stated in write mode as well as in read mode, which a
+   generator at fault wrote into both -- and so is a group timed from any
+   pin but `CLK`, `Q` from `CEN` among them (#2718). It then holds every
+   table to the coverage report, every
    coverage entry to the corner's own row of the record it cites, and the
    number in the file to the conservative end of that cell, re-read
    independently. A setup table is held to the row's `T_su` cell and a hold
