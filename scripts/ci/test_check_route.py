@@ -486,7 +486,7 @@ class LefReader(unittest.TestCase):
         for shape in ("PATH 2.000 0.000 2.400 3.000 ;", "VIA via1 ;"):
             with self.subTest(shape=shape), self.assertRaisesRegex(
                     check_route.RouteCheckError,
-                    "LEF: " + shape.split()[0] + ": not read, only RECT and POLYGON geometry is"):
+                    "LEF: " + shape.split()[0] + ": not read inside PORT"):
                 check_route.read_lef_pins(rewritten(TINY_LEF, ("RECT 2.000 0.000 2.400 3.000 ;", shape)))
 
     def test_the_obstructions_are_not_read_whatever_they_hold(self):
