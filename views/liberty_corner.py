@@ -38,9 +38,9 @@ axes under that id, so the read does not take the id's text apart again
 (#2344).
 
 What each command still does on its own is unchanged. The checker does not
-import the generator: it runs it as a subprocess, parses the Liberty it
-wrote with its own parser, traces every value to its record row, and holds
-each coverage entry to the rule through this module alone.
+import the generator: it runs it as a subprocess, works out every view and
+coverage entry from the records itself, and takes each corner's Liberty name
+from this module's read of the table alone.
 """
 
 from __future__ import annotations

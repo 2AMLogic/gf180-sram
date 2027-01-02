@@ -3,10 +3,11 @@
 
     python3 views/check_liberty_sta.py [--lib-dir DIR] [--coverage PATH]
 
-``views/check_liberty.py`` reads the views with this repo's own parser. This is
-the second, independent read: one OpenROAD session per shipped corner reads the
-tech LEF, the macro LEF and the view, links one instance, and lists every timing
-arc and every ``Q`` slew at both output loads.
+``views/check_liberty.py`` rebuilds each view from the records and compares it
+with the file, statement by statement. This is the second, independent read, by
+a Liberty reader this repo did not write: one OpenROAD session per shipped
+corner reads the tech LEF, the macro LEF and the view, links one instance, and
+lists every timing arc and every ``Q`` slew at both output loads.
 
 That list must equal the corner's entry in the coverage report: the same arcs on
 every bit of every bus, under the same ``when`` condition, with the same values
@@ -61,8 +62,8 @@ RISE, FALL = "rise_constraint", "fall_constraint"
 # and check_liberty.py holds it to one of the two.
 D_ZERO = frozenset({("D", SETUP, WRITE, FALL), ("D", HOLD, WRITE, RISE)})
 # The tables every view has, by pin, timing type, `when` and table. With D_ZERO
-# they are all a view may have. check_liberty.py imports this set and holds each
-# view to it without OpenSTA (issue #2677).
+# they are all a view may have. check_liberty.py holds each view to the same
+# tables without OpenSTA, from a list of its own (issue #2677).
 REQUIRED_TABLES = frozenset(
     (pin, kind, when, table)
     for pin, kinds, conditions, tables in (
