@@ -57,6 +57,11 @@ def files(root):
     return {str(p.relative_to(root)): p.read_bytes() for p in root.rglob("*") if p.is_file()}
 
 
+def snapshot(root):
+    """Every file with its bytes, and every directory, so that an empty one shows."""
+    return files(root), {p for p in root.rglob("*") if p.is_dir()}
+
+
 def fit(mu=0.25, sigma=0.03, **edits):
     return {"status": "ok", "mu": mu, "sigma": sigma, "mu_ci": {"lower": mu - 0.01, "upper": mu + 0.01},
             "sigma_ci": {"lower": sigma * 0.8, "upper": sigma * 1.25}, **edits}
@@ -69,7 +74,7 @@ def row(name, a_fit, p_value=0.5, n=10, errored=0):
 
 def stub_run(tmp, **build):
     """`(request, reduction)` of a run with two draws a level at TT, SS and FF. The SS control draws have no decision at
-    0.20 V and disagree at 0.35 V."""
+    0.20 V and disagree at 0.35 V. One of the two FF control draws has no decision at 0.20 V."""
     request = tc.build_request(
         "sa-offset", tmp / "stage", ["tt:25:3.30", "ss:125:3.63", "ff:125:3.63"], tc.parse_levels(["0.20", "0.35"]),
         n=2, n_control=2, n_nc=2, nc_mismatch_scale=3.0, seed=7, **build)
@@ -77,7 +82,8 @@ def stub_run(tmp, **build):
     for m in plan["units"]:
         unit = tmp / "stage/units" / m["id"]
         high, odd = m["stimulus"] > 0.3, (m["corner_id"], m["kind"]) == (SS, "ctrl")
-        (unit / "stdout").write_text("RESULT-ERROR: unresolved\n" if odd and not high else
+        unresolved = not high and (odd or (m["corner_id"], m["kind"], m["index"]) == (FF, "ctrl", 1))
+        (unit / "stdout").write_text("RESULT-ERROR: unresolved\n" if unresolved else
                                      f"RESULT: sa_decided_high = {int(high and not (odd and m['index']))}\n")
         (unit / "stderr").write_text("")
         units.append({"id": m["id"], "status": "pass", "exit_code": 0, "timed_out": False, "missing_outputs": [],
@@ -117,12 +123,12 @@ class MintThresholdRecords(unittest.TestCase):
         return (self.mc / f"records/{rid}.md").read_text()
 
     def refuses(self, reduced, *needles, **options):
-        before = files(self.tree)
+        before = snapshot(self.tree)
         with self.assertRaises(SystemExit) as refusal:
             self.mint(reduced, **options)
         for needle in needles:
             self.assertIn(needle, str(refusal.exception))
-        self.assertEqual(files(self.tree), before)
+        self.assertEqual(snapshot(self.tree), before)
 
     def edited(self, **provenance):
         return {**self.reduced, "provenance": {**self.reduced["provenance"], **provenance}}
@@ -139,8 +145,11 @@ class MintThresholdRecords(unittest.TestCase):
             for i, s in enumerate(stimuli)]} for kind, doc in docs.items()}}
             for c, corner in enumerate(docs["mm"]["corners"])]
         old = (COMMITTED / f"records/{RID}.md").read_text()
-        reports = {name: data for name, data in files(COMMITTED).items() if name.startswith(("samples", "yield-reports"))}
-        for name, data in reports.items():
+        # This record's own files: a later campaign adds its files to the same directories.
+        names = [name for suffix in SUFFIX.values() for name in (
+            f"samples/{RID}{suffix}.json", f"yield-reports/{RID}{suffix}.json", f"yield-reports/{RID}{suffix}.txt")]
+        wanted = {name: (COMMITTED / name).read_bytes() for name in names}
+        for name, data in wanted.items():
             if name.startswith("yield-reports"):
                 (self.tmp / Path(name).name).write_bytes(data)
         self.klt.write_text(STUB_KLT.replace("klt stub", "klt 0.10.10.dev246+gee6e74a21e78"))
@@ -167,10 +176,11 @@ class MintThresholdRecords(unittest.TestCase):
             self.assertEqual(old.count(before), 1, before)
             old = old.replace(before, after)
         self.assertEqual(new, old)
+        wanted[f"records/{RID}.md"] = old.encode()  # the text above is read with its line endings normalized
         made = files(self.mc)
-        self.assertEqual(set(made), {*reports, f"records/{RID}.md"})
-        for name, data in reports.items():  # by name: a diff of documents this size does not finish
-            self.assertTrue(made[name] == data, f"{name} is not the committed file")
+        self.assertEqual(set(made), set(wanted))
+        for name, data in wanted.items():  # by name: a diff of documents this size does not finish
+            self.assertTrue(made[name] == data, f"{name} is not the expected file")
 
     def test_the_command_line_and_the_commands_it_records(self):
         path = self.tmp / "reduced.json"
@@ -181,14 +191,14 @@ class MintThresholdRecords(unittest.TestCase):
         broken.chmod(0o755)
         note = "an older record (the latch's pull-ups changed)"
         argv = ["--reduced", str(path), "--klt", str(self.klt), "--supersedes", note, "--submit-note", "Ran twice."]
-        before = files(self.tree)
+        before = snapshot(self.tree)
         with patch.object(mt, "REPO_ROOT", self.tree), redirect_stdout(io.StringIO()) as out:
             for options, env, needle in ((["--klt", str(broken)], {}, "no version"),
                                          ([], {"GIT_DIR": str(self.tmp / "none")}, "not a git repository"),
                                          (["--klt-version", "klt 9"], {}, "expected 'klt 9', but")):
                 with patch.dict(os.environ, env), self.assertRaisesRegex(SystemExit, needle):
                     mt.main([*argv, *options])
-                self.assertEqual(files(self.tree), before)
+                self.assertEqual(snapshot(self.tree), before)
             self.answer("given")
             self.assertEqual(mt.main([*argv, "--record-id", "given", "--klt-version", "klt stub"]), 0)
             with patch.object(mt, "run_yield_threshold", lambda *_: ({}, "")):
@@ -210,7 +220,7 @@ class MintThresholdRecords(unittest.TestCase):
         self.assertEqual(shlex.split(commands[-1])[-2:], ["--supersedes", note])
         rebuilt = []
         for command in commands[:3]:
-            build = shlex.split(command.replace("<scratch>", str(self.tmp / "again")))[2:]
+            build = [arg.replace("<scratch>", str(self.tmp / "again")) for arg in shlex.split(command)[2:]]
             with redirect_stdout(io.StringIO()):
                 tc.main(build)
             rebuilt += json.loads(Path(build[-1]).read_text())["x_gf180_sram_adapter"]["units"]
@@ -232,7 +242,7 @@ class MintThresholdRecords(unittest.TestCase):
             "| `ff_25c_3.30v` | not collected | - | - | - |",
             f"| `{TT}` | 2 levels | 2/2 | `01` | PINNED |",
             f"| `{SS}` | 2 levels | 0/2 | `??` | NOT DETERMINISTIC |",
-            f"| `{FF}` | 2 levels | 2/2 | `01` | PINNED |",
+            f"| `{FF}` | 2 levels | 1/2 | `?1` | NOT DETERMINISTIC |",
             "| `ff_25c_3.30v` | not collected | - | - | - | - | - | - |",
             f"| `{TT}` | 10 | 0 | 0.25 | [0.24, 0.26] | 0.03 | [0.024, 0.0375] | no fit |",
             f"| `{SS}` | None | None | - | - | - | - | no fit (not collected) |",
@@ -313,8 +323,11 @@ class MintThresholdRecords(unittest.TestCase):
         varied = stub_run(self.tmp / "variant", deck_variant=select_column_0)[1]
         self.assertEqual(varied["provenance"]["testbench_sha256"], sha(DECK))
         headless = ".include './corner.inc'\n* not a header\n"
+        legacy = self.edited()  # from before the reducer recorded the PDK: the key is absent, not null
+        del legacy["provenance"]["pdk"]
         for case, reduced, text, needles in (
             ("open", {**self.reduced, "overall": "OPEN"}, DECK, ("'OPEN'",)),
+            ("no PDK key", legacy, DECK, ("PDK identity",)),
             ("no PDK", self.edited(pdk=None), DECK, ("PDK identity",)),
             ("PDK variant", self.edited(pdk={"variant": "gf180mcuA", "version": tc.PDK_PIN}), DECK, ("PDK identity",)),
             ("PDK version", self.edited(pdk={"variant": "gf180mcuD", "version": "other"}), DECK, ("PDK identity",)),
@@ -382,7 +395,7 @@ class MintThresholdRecords(unittest.TestCase):
                 path.unlink()
         late, document = self.mc / names[0], tc.records_document
         with patch.object(tc, "records_document", lambda *args: (late.write_text("theirs"), document(*args))[1]):
-            with self.assertRaisesRegex(SystemExit, f"{late} already exists"):
+            with self.assertRaisesRegex(SystemExit, re.escape(f"{late} already exists")):
                 self.mint(self.reduced)
         self.assertEqual(files(self.mc), {names[0]: b"theirs"})
         late.unlink()
