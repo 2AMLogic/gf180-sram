@@ -59,6 +59,10 @@ REPO = find_repo_root(Path(__file__))
 MIN_PULSE_RECORD = REPO / "sim/min-clock-pulse/records/20261222-123251-f385d44c.md"
 MACRO_SMOKE_BODY = REPO / "sim/macro-smoke/testbench/tb_macro_write_read.klt.spice"
 ROW = re.compile(r"^\| `(?P<label>[^`]+)` \| (?P<high>[\d.]+) ns[^|]*\| `[^`]*` \| (?P<low>[\d.]+) ns[^|]*\| `[^`]*` \|$")
+# Cells of a synthetic sweep row, as the committed records write them: the
+# map of a 6 ns high minimum, and a low minimum at the grid floor with its map.
+HIGH_MAP_6NS = "`4:F 6:P 8:P 10:P 12:P 14:P`"
+LOW_AT_FLOOR = ("4 ns (grid floor)", "`4:P 6:P 8:P 10:P`")
 
 
 def recorded_pairs(record=MIN_PULSE_RECORD) -> dict:
@@ -167,8 +171,8 @@ class StatedPairTest(unittest.TestCase):
     def test_a_sentinel_width_is_no_pair(self):
         """A record row whose width is a sentinel (`>= 14 ns`, `OPEN`) states
         no pair: the corner is in no pair variant, never a number's."""
-        rows = [(report_label(p, v, t), "6 ns", "", "4 ns", "") for p, v, t in matrix_keys()]
-        rows[0] = (rows[0][0], ">= 14 ns", "", "4 ns", "")
+        rows = [(report_label(p, v, t), "6 ns", HIGH_MAP_6NS, *LOW_AT_FLOOR) for p, v, t in matrix_keys()]
+        rows[0] = (rows[0][0], ">= 14 ns", "`4:F 6:F 8:F 10:F 12:F 14:P`", *LOW_AT_FLOOR)
         with patch.object(pattern, "pulse_result_rows", return_value=rows):
             pairs = pattern.recorded_pairs("20ff")
             self.assertIsNone(pairs[rows[0][0]])
@@ -176,6 +180,56 @@ class StatedPairTest(unittest.TestCase):
             got = unit_labels(pattern.request("h06_l04"))
             self.assertNotIn(rows[0][0], got)
             self.assertEqual(got, [row[0] for row in rows[1:]])  # the other 26 corners all state (6, 4) here
+        # A sentinel's own map is not read; the minimum beside it is still
+        # held to its map (#2701).
+        rows[0] = (rows[0][0], "OPEN", "`4:F 6:O 8:P 10:P 12:P 14:P`", *LOW_AT_FLOOR)
+        with patch.object(pattern, "pulse_result_rows", return_value=rows):
+            self.assertIsNone(pattern.recorded_pairs("20ff")[rows[0][0]])
+        rows[0] = (rows[0][0], "OPEN", "", "4 ns (grid floor)", "`4:F 6:P 8:P 10:P`")
+        with (
+            patch.object(pattern, "pulse_result_rows", return_value=rows),
+            self.assertRaisesRegex(pattern.RecordError, "low width '4 ns .grid floor.' does not follow from its map"),
+        ):
+            pattern.recorded_pairs("20ff")
+
+    def test_a_pass_below_the_minimum_is_read_as_the_sweep_reads_it(self):
+        """`grade-set` states the first pass above the last failure and
+        notes a passing width below it, so that row keeps its stated pair."""
+        rows = [(report_label(p, v, t), "6 ns", HIGH_MAP_6NS, *LOW_AT_FLOOR) for p, v, t in matrix_keys()]
+        rows[0] = (rows[0][0], "8 ns", "`4:P 6:F 8:P 10:P 12:P 14:P`", *LOW_AT_FLOOR)
+        with patch.object(pattern, "pulse_result_rows", return_value=rows):
+            self.assertEqual(pattern.recorded_pairs("20ff")[rows[0][0]], (8.0, 4.0))
+
+    def test_no_failed_point_of_a_committed_sweep_is_read_as_a_minimum(self):
+        """Each width a committed record marks as failing, stated as its
+        corner's minimum on that axis in a copy that changes nothing else
+        (#2701). At each load 30 high points and one low point fail; 28 of
+        the 30 used to name a pair this bench generates and folds."""
+        for load in self.LOADS:
+            rel = pattern.PULSE_RECORDS[load]
+            text = (REPO / rel).read_text()
+            refused = []
+            for cells in pattern.pulse_result_rows(text, rel):
+                row = f"| {' | '.join(cells)} |"
+                self.assertEqual(text.count(row + "\n"), 1)
+                for axis, at in (("high", 1), ("low", 3)):
+                    map_text = cells[at + 1].strip("`")
+                    for width in re.findall(r"(\d+):F", map_text):
+                        stated = [*cells[:at], f"{width} ns", *cells[at + 1 :]]
+                        error = f"{cells[0]}: {axis} width '{width} ns' does not follow from its map {map_text!r}"
+                        with (
+                            self.subTest(load=load, corner=cells[0], axis=axis, width=width),
+                            tempfile.TemporaryDirectory() as tmp,
+                        ):
+                            record = Path(tmp) / "widths.md"
+                            record.write_text(text.replace(row, f"| {' | '.join(stated)} |"))
+                            with (
+                                patch.dict(pattern.PULSE_RECORDS, {load: str(record)}),
+                                self.assertRaisesRegex(pattern.RecordError, re.escape(f"{record}: {error}")),
+                            ):
+                                pattern.recorded_pairs(load)
+                        refused.append((axis, int(width)))
+            self.assertEqual(sorted(refused), [("high", 4)] * 25 + [("high", 6)] * 5 + [("low", 4)], load)
 
 
 class ScheduleTest(unittest.TestCase):
@@ -333,6 +387,16 @@ class GenKltTest(unittest.TestCase):
             "invalid low width": (with_first(first.replace("| 4 ns (grid floor) |", "| |")), "cannot read the low width"),
             "wrong sentinel": (with_first(first.replace("| 6 ns |", "| >= 10 ns |")), "cannot read the high width"),
             "width then other text": (with_first(first.replace("| 6 ns |", "| 6 ns (OPEN) |")), "cannot read the high width"),
+            # A minimum its own map does not bear out (#2701).
+            "high the map fails": (with_first(first.replace("| 6 ns |", "| 4 ns |")), "high width '4 ns' does not follow from its map"),
+            "low the map fails": (with_first(first.replace("| `4:P 6:P", "| `4:F 6:P")), "low width .* does not follow from its map"),
+            "both verdicts at one width": (with_first(first.replace("`4:F 6:P", "`4:F 6:F 6:P")), "high width '6 ns' does not follow from its map"),
+            "floor marker dropped": (with_first(first.replace("| 4 ns (grid floor) |", "| 4 ns |")), "low width '4 ns' misstates the grid floor"),
+            "unmeasured width in the map": (with_first(first.replace("8:P 10:P 12:P", "8:O 10:P 12:P")), "cannot read the high width: '6 ns' / "),
+            "low the map fails, beside a sentinel": (
+                with_first(first.replace("| 6 ns |", "| >= 14 ns |").replace("| `4:P 6:P", "| `4:F 6:P")),
+                "low width .* does not follow from its map",
+            ),
         }
         for name, (bad, error) in cases.items():
             with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
@@ -819,7 +883,10 @@ class GraderTest(unittest.TestCase):
             pattern.parse_report(rep)
 
     def test_fold_pairs_reports_an_unstated_corner(self):
-        rows = [(report_label(p, v, t), ">= 14 ns", "", "4 ns", "") for p, v, t in matrix_keys()]
+        rows = [
+            (report_label(p, v, t), ">= 14 ns", "`4:F 6:F 8:F 10:F 12:F 14:P`", *LOW_AT_FLOOR)
+            for p, v, t in matrix_keys()
+        ]
         with patch.object(pattern, "pulse_result_rows", return_value=rows):
             code, out = self.run_cmd("fold-pairs", [fixture("h08_l06", {"ss/2.970V/125C": "P"})])
         self.assertEqual(code, 2)

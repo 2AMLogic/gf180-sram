@@ -82,7 +82,6 @@ from record_markdown import (  # noqa: E402
     CAP_WIRE_SECTION,
     CLKQ_HEAD,
     EXERCISED_SECTION,
-    PULSE_MIN,
     PULSE_RECORD,
     PULSE_RECORD_LAYOUT,
     PULSE_REUSE_HEAD,
@@ -92,6 +91,7 @@ from record_markdown import (  # noqa: E402
     SLEW_HEAD,
     WRITE_ZERO,
     arc_columns,
+    pulse_minimum,
     pulse_result_rows,
     read_sections,
     table_rows,
@@ -547,7 +547,6 @@ def resolve_records(
 _PULSE_CORNER = re.compile(
     r"^`(?P<process>\w+)/(?P<volt>\d+\.\d{3})V/(?P<temp>-?\d+)C`$"
 )
-_PULSE_MAP = re.compile(r"^(?:\d+:[PF] )*\d+:[PF]$")
 
 
 def _corner_key(process: str, temp: str, volt: str) -> tuple[str, str, int]:
@@ -566,7 +565,10 @@ def parse_pulse(path: Path, text: str) -> dict[str, dict]:
     must be exactly the matrix, each once, each map monotonic and consistent
     with its stated minimum and floor marker at every recorded width: a map
     recording both a PASS and a FAIL at one width fails whichever comes last
-    (#2639). The lookup of :func:`_corner_ids`
+    (#2639). That check is :func:`record_markdown.pulse_minimum`, which the
+    two benches that read this table share (#2701); a pass recorded below
+    the minimum, which they read as the sweep does, is refused here
+    (``monotonic``). The lookup of :func:`_corner_ids`
     is built once per table; it resolves every row and orders the missing-row
     report (#603). The
     rows are the record's ``Result`` table under its pulse header
@@ -591,26 +593,12 @@ def parse_pulse(path: Path, text: str) -> dict[str, dict]:
             ("high", row[1], row[2].strip("`")),
             ("low", row[3], row[4].strip("`")),
         ):
-            mm = PULSE_MIN.fullmatch(text)
-            if not mm or not _PULSE_MAP.match(map_text):
+            stated = pulse_minimum(text, map_text, where, axis, monotonic=True)
+            if stated is None:
                 raise RecordError(
                     f"{where}: cannot read the {axis} width: {text!r} / {map_text!r}"
                 )
-            width = int(mm.group(1))
-            verdicts = [
-                (int(w), s) for w, s in (point.split(":") for point in map_text.split())
-            ]
-            if not any(w == width and s == "P" for w, s in verdicts) or any(
-                (s == "P") != (w >= width) for w, s in verdicts
-            ):
-                raise RecordError(
-                    f"{where}: {axis} width {text!r} does not follow from its map {map_text!r}"
-                )
-            at_floor = mm.group(2) is not None
-            if at_floor != (width == min(w for w, _ in verdicts)):
-                raise RecordError(
-                    f"{where}: {axis} width {text!r} misstates the grid floor"
-                )
+            width, at_floor = stated
             entry[axis] = {
                 "minimum_ns": width,
                 "record": text,
