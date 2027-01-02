@@ -4519,8 +4519,7 @@ class CheckerTest(GeneratedViews):
                         self.text.replace(TEMPLATE, TEMPLATE.replace(old, new))
                     ),
                     [
-                        f"{where}: lu_table_template clk_to_q states {expected}, "
-                        f"expected {[slew, load]}"
+                        f"{where}: lu_table_template clk_to_q states {expected}, expected {[slew, load]}"
                     ],
                 )
         with self.subTest("its own index_1 and index_2"):  # complex, and no axis
@@ -4534,14 +4533,16 @@ class CheckerTest(GeneratedViews):
         # A later line does not stand in for an earlier one of its name: the
         # load first stated as `variable_1` is refused by this rule too, not
         # only as a repeated attribute.
-        twice = ((v1, LOAD_AXIS), *AXES)
-        self.assertCountEqual(
-            self.errors_for(self.text.replace(TEMPLATE, template(*twice))),
-            [
-                f"{where}: library ({self.path.stem}) / lu_table_template (clk_to_q) repeats variable_1",
-                refused(*twice),
-            ],
-        )
+        for first in (LOAD_AXIS, SLEW_AXIS):
+            twice = ((v1, first), *AXES)
+            with self.subTest("variable_1 twice", first=first):
+                self.assertCountEqual(
+                    self.errors_for(self.text.replace(TEMPLATE, template(*twice))),
+                    [
+                        f"{where}: library ({self.path.stem}) / lu_table_template (clk_to_q) repeats variable_1",
+                        refused(*twice),
+                    ],
+                )
 
     def test_a_template_without_a_name_is_rejected(self):
         """An unnamed template and a table that names none are both `()`, and
