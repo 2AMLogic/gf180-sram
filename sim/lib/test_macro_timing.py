@@ -1451,29 +1451,73 @@ class GradeTest(unittest.TestCase):
 
         return (*self.arc_corner(dk0, words), result)
 
-    def test_repeated_q_name_in_a_whole_word_result_is_open_in_either_row_order(self):
-        """#906: `grade_arc` reads its samples through the shared scalar
-        reader, so a sample the report carries under a repeated name is
-        unavailable -- its trial is OPEN whichever copy is last and whether
-        the copies conflict or agree, never the verdict the last one would
-        give -- and the other trials keep their own."""
-        dk, rep, trials = self.arc_a_read_corner()
-        want = mt.grade_arc(rep["corners"][0], dk)
-        self.assertEqual(
-            want["maps"],
-            {("A", "read", "setup"): {0.0: "PASS", 0.75: "FAIL"}, ("A", "read", "hold"): {0.0: "FAIL", 0.75: "PASS"}},
-        )
-        sample = f"q0_op{trials[('setup', 0.0)]}"  # of the trial that passes
-        for last in (True, False):
-            for value in (0.0, 3.3):  # the opposite rail (a miss) and the original's own
-                with self.subTest(last=last, value=value):
-                    g = mt.grade_arc(repeated(copy.deepcopy(rep["corners"][0]), sample, value, last), dk)
-                    self.assertEqual(g["maps"][("A", "read", "setup")], {0.0: "OPEN", 0.75: "FAIL"})
-                    self.assertEqual(g["maps"][("A", "read", "hold")], want["maps"][("A", "read", "hold")])
-                    self.assertEqual(g["pre_bad"], 0)
-                    self.assertEqual(mt.fold(g["maps"][("A", "read", "setup")], "setup")["kind"], "OPEN")
+    def assert_unavailable_q(self, dk, corner, maps, key, name, offsets, *, misses=0):
+        """One unavailable sample opens exactly the specified offsets (#906)."""
+        rows = corner["measurements"]
+        i, = [i for i, row in enumerate(rows) if row["name"] == name]
+        expected = {k: cells.copy() for k, cells in maps.items()}
+        expected[key].update(dict.fromkeys(offsets, "OPEN"))
+
+        def check(fault, case):
+            with self.subTest(deck=dk.name, sweep=key, sample=name, fault=fault):
+                g = mt.grade_deck(case, dk)
+                self.assertEqual(g["maps"], expected)
+                self.assertEqual(g["pre_bad"], misses)
+                self.assertEqual(g["status"], "OPEN")
+                self.assertEqual(g["folded"][key]["kind"], "OPEN")
+
+        check("absent", absent(corner.copy(), name))
+        for v in (None, math.nan, math.inf, -math.inf, "n/a", True):
+            changed = rows.copy()
+            changed[i] = dict(rows[i], value=v)
+            check(repr(v), dict(corner, measurements=changed))
+        for v in (0.0, 3.3):  # both agreeing and conflicting copies
+            extra = dict(rows[i], value=v)
+            check(f"first {v}", dict(corner, measurements=[extra, *rows]))
+            check(f"last {v}", dict(corner, measurements=[*rows, extra]))
+
+    def test_unavailable_whole_word_samples(self):
+        dk, rep, _ = self.arc_a_read_corner()
+        c = rep["corners"][0]
+        maps = {
+            ("A", "read", "setup"): {0.0: "PASS", 0.75: "FAIL"},
+            ("A", "read", "hold"): {0.0: "FAIL", 0.75: "PASS"},
+        }
+        self.assertEqual(mt.grade_arc(c, dk), dict(maps=maps, pre_bad=0))
+        for t in dk.trials:
+            key = ("A", "read", t["kind"])
+            self.assert_unavailable_q(dk, c, maps, key, f"q0_op{t['result']}", [t["off"]])
+            self.assert_unavailable_q(dk, c, maps, key, f"q0_op{t['pre'][0]}", [t["off"]], misses=1)
+
+    def test_unavailable_per_bit_samples(self):
+        dk, rep, result = self.arc_d_zero_corner()
+        c = rep["corners"][0]
+        grid = [i / 10 for i in range(-16, 16)]
+        maps = {
+            ("D", mt.WRITE_ZERO, "setup"): {o: "PASS" if o <= 0.3 else "FAIL" for o in grid},
+            ("D", mt.WRITE_ZERO, "hold"): {o: "PASS" if o >= 0.4 else "FAIL" for o in grid},
+        }
+        self.assertEqual(mt.grade_arc(c, dk), dict(maps=maps, pre_bad=0))
+        for t in dk.trials:
+            kind = t["kind"]
+            key = ("D", mt.WRITE_ZERO, kind)
+            # The first point swept, then each side of the modeled boundary.
+            first = 0 if kind == "setup" else 31
+            for b in (first, 19, 20):
+                self.assert_unavailable_q(dk, c, maps, key, f"q{b}_op{result[kind]}", [grid[b]])
+            self.assert_unavailable_q(dk, c, maps, key, f"q0_op{t['pre'][0]}", grid, misses=1)
+
+        # Losing both restored-word reads opens both grids and counts two misses.
+        for t in dk.trials:
+            absent(c, f"q0_op{t['pre'][0]}")
+        both = {k: dict.fromkeys(grid, "OPEN") for k in maps}
+        self.assertEqual(mt.grade_arc(c, dk), dict(maps=both, pre_bad=2))
+
+    def test_check_klt_reports_one_repeated_q_sample(self):
+        _, rep, trials = self.arc_a_read_corner()
+        name = f"q0_op{trials[('setup', 0.0)]}"
+        rep["corners"][0]["measurements"].append({"name": name, "value": 0.0, "status": "pass"})
         cid = mt.corner_ids()[0]
-        rep["corners"][0] = repeated(copy.deepcopy(rep["corners"][0]), sample, 0.0)
         with redirect_stdout(io.StringIO()) as stdout:
             self.assertEqual(mt.check_klt(rep), 2)
         self.assertEqual(
@@ -1485,90 +1529,6 @@ class GradeTest(unittest.TestCase):
             ],
         )
         self.assertEqual(stdout.getvalue().count(" PASS (precondition_misses=0)\n"), 26)  # every other corner keeps its verdict
-
-    def test_repeated_q_name_in_a_precondition_misses_it_in_either_row_order(self):
-        """A precondition sample under a repeated name is not the PASS the
-        trial needs: the trial is OPEN (a precondition miss, counted),
-        whichever copy is last, and a trial with its own precondition keeps
-        its verdict."""
-        dk, rep, trials = self.arc_a_read_corner()
-        want = mt.grade_arc(rep["corners"][0], dk)
-        pre = next(t for t in dk.trials if (t["kind"], t["off"]) == ("setup", 0.0))["pre"][0]
-        for last in (True, False):
-            for value in (0.0, 3.3):
-                with self.subTest(last=last, value=value):
-                    g = mt.grade_arc(repeated(copy.deepcopy(rep["corners"][0]), f"q0_op{pre}", value, last), dk)
-                    self.assertEqual(g["maps"][("A", "read", "setup")], {0.0: "OPEN", 0.75: "FAIL"})
-                    self.assertEqual(g["maps"][("A", "read", "hold")], want["maps"][("A", "read", "hold")])
-                    self.assertEqual(g["pre_bad"], 1)
-
-    def test_repeated_q_name_in_a_per_bit_result_is_open_in_either_row_order(self):
-        """#906: a per-bit trial's sample under a repeated name is OPEN at
-        that bit's offset only -- one that would turn a PASS into a FAIL and
-        one that would turn a FAIL into a PASS alike -- every other offset
-        keeps its own verdict, the sweep reads OPEN where its boundary was,
-        and a repeated name in the precondition misses it for the whole
-        sweep."""
-        dk, rep, result = self.arc_d_zero_corner()
-        want = mt.grade_arc(rep["corners"][0], dk)
-        setup, hold = (want["maps"][("D", mt.WRITE_ZERO, kind)] for kind in ("setup", "hold"))
-        self.assertEqual((setup[-1.6], setup[0.3], setup[0.4], hold[0.3], hold[0.4]), ("PASS", "PASS", "FAIL", "FAIL", "PASS"))
-        prime = next(t for t in dk.trials if t["kind"] == "setup")["pre"][0]
-        for last in (True, False):
-            for b, value in ((0, 3.3), (20, 0.0)):  # bit 0 passes at -1.6 and bit 20 fails at +0.4: the copy reads the other rail
-                with self.subTest(last=last, bit=b):
-                    off = mt.BIT_OFFSETS[b]
-                    g = mt.grade_arc(repeated(copy.deepcopy(rep["corners"][0]), f"q{b}_op{result['setup']}", value, last), dk)
-                    got = g["maps"][("D", mt.WRITE_ZERO, "setup")]
-                    self.assertEqual(got[off], "OPEN")
-                    self.assertEqual({o: s for o, s in got.items() if o != off}, {o: s for o, s in setup.items() if o != off})
-                    self.assertEqual(g["maps"][("D", mt.WRITE_ZERO, "hold")], hold)
-                    self.assertEqual(g["pre_bad"], 0)
-                    self.assertEqual(mt.fold(got, "setup")["kind"], "OPEN")
-            with self.subTest(last=last, sample="precondition"):
-                g = mt.grade_arc(repeated(copy.deepcopy(rep["corners"][0]), f"q0_op{prime}", 0.0, last), dk)
-                self.assertEqual(set(g["maps"][("D", mt.WRITE_ZERO, "setup")].values()), {"OPEN"})
-                self.assertEqual(g["maps"][("D", mt.WRITE_ZERO, "hold")], hold)
-                self.assertEqual(g["pre_bad"], 1)
-
-    def test_null_non_finite_and_malformed_samples_are_open(self):
-        """A result sample that is null, non-finite or not a number, or that
-        the report does not carry, is unmeasured: OPEN at its offset (per
-        bit) or for its trial (whole word), never graded by what its
-        comparison happens to say; as a precondition sample it misses the
-        precondition."""
-        bad = [
-            ("null", lambda c, n: resample(c, n, None)),
-            ("absent", absent),
-            ("nan", lambda c, n: resample(c, n, float("nan"))),
-            ("inf", lambda c, n: resample(c, n, float("inf"))),
-            ("-inf", lambda c, n: resample(c, n, float("-inf"))),
-            ("text", lambda c, n: resample(c, n, "n/a")),
-            ("bool", lambda c, n: resample(c, n, True)),
-        ]
-        dk, rep, result = self.arc_d_zero_corner()
-        want = mt.grade_arc(rep["corners"][0], dk)
-        setup, hold = (want["maps"][("D", mt.WRITE_ZERO, kind)] for kind in ("setup", "hold"))
-        for label, spoil in bad:
-            for b in (0, 20):
-                with self.subTest(sample=label, bit=b):
-                    off = mt.BIT_OFFSETS[b]
-                    g = mt.grade_arc(spoil(copy.deepcopy(rep["corners"][0]), f"q{b}_op{result['setup']}"), dk)
-                    got = g["maps"][("D", mt.WRITE_ZERO, "setup")]
-                    self.assertEqual(got[off], "OPEN")
-                    self.assertEqual({o: s for o, s in got.items() if o != off}, {o: s for o, s in setup.items() if o != off})
-                    self.assertEqual(g["maps"][("D", mt.WRITE_ZERO, "hold")], hold)
-                    self.assertEqual(g["pre_bad"], 0)
-        dk, rep, trials = self.arc_a_read_corner()
-        want = mt.grade_arc(rep["corners"][0], dk)
-        pre = next(t for t in dk.trials if (t["kind"], t["off"]) == ("setup", 0.0))["pre"][0]
-        for label, spoil in bad:
-            for sample_of, sample, pre_bad in (("result", f"q0_op{trials[('setup', 0.0)]}", 0), ("precondition", f"q0_op{pre}", 1)):
-                with self.subTest(sample=label, sample_of=sample_of):
-                    g = mt.grade_arc(spoil(copy.deepcopy(rep["corners"][0]), sample), dk)
-                    self.assertEqual(g["maps"][("A", "read", "setup")], {0.0: "OPEN", 0.75: "FAIL"})
-                    self.assertEqual(g["maps"][("A", "read", "hold")], want["maps"][("A", "read", "hold")])
-                    self.assertEqual(g["pre_bad"], pre_bad)
 
     def test_record_keeps_each_decks_own_not_collected_rows(self):
         import corner_matrix as cm
@@ -1853,20 +1813,6 @@ class GradeTest(unittest.TestCase):
 def lost(corner, code="lost_shard"):
     """A report corner as the fleet returns an unrun unit: `error`, no values."""
     return dict(corner, status="error", measurements=[], diagnostics=[{"code": code}])
-
-
-def repeated(corner, name, value, last=True):
-    """`corner` with a second measurement called `name`, valued `value`, after
-    (`last`) or before the original measurement."""
-    m = {"name": name, "value": value, "status": "pass"}
-    corner["measurements"].append(m) if last else corner["measurements"].insert(0, m)
-    return corner
-
-
-def resample(corner, name, value):
-    """`corner` with its measurement `name` valued `value`."""
-    next(m for m in corner["measurements"] if m["name"] == name)["value"] = value
-    return corner
 
 
 def absent(corner, name):
