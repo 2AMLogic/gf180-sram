@@ -31,7 +31,8 @@ from corner_matrix import corner_ids  # noqa: E402
 import klt_bench  # noqa: E402
 import writepulse as wp  # noqa: E402
 import bl_load  # noqa: E402
-from record_markdown import RecordError, pulse_corner_rows  # noqa: E402
+import pulse  # noqa: E402
+from record_markdown import RecordError, pulse_corner_rows, pulse_minimum, pulse_result_rows  # noqa: E402
 
 
 def corner(high=6, low=4, drv_ns=3.0, label="tt/3.300V/-40C"):
@@ -107,17 +108,40 @@ CORNER_ROW_FAULTS = {
     "extra corner": ((SWEEP_ROW, SWEEP_ROW.replace("`ss/", "`sf/")), "`sf/2.970V/25C`: not a ratified corner"),
     "missing row": ((), "no row for ss/2.970V/25C"),
 }
+SWEEP_HIGH_MAP = "4:F 6:F 8:P 10:P 12:P 14:P"
+# name -> (the row standing where SWEEP_ROW stood, the refusal after the
+# record's name): one row per corner, whose high minimum the high-axis map
+# beside it does not bear out (#2701). The first is SWEEP_ROW with only its
+# stated minimum moved to the 6 ns its map records as failing.
+MAP_FAULTS = {
+    "a width the map fails": (
+        (SWEEP_ROW.replace("| 8 ns |", "| 6 ns |"),),
+        f"`ss/2.970V/25C`: high width '6 ns' does not follow from its map '{SWEEP_HIGH_MAP}'",
+    ),
+    "a width the map both passes and fails": (
+        (SWEEP_ROW.replace("8:P", "8:F 8:P"),),
+        "`ss/2.970V/25C`: high width '8 ns' does not follow from its map '4:F 6:F 8:F 8:P 10:P 12:P 14:P'",
+    ),
+    "floor marker on a bracketed width": (
+        (SWEEP_ROW.replace("| 8 ns |", "| 8 ns (grid floor) |"),),
+        "`ss/2.970V/25C`: high width '8 ns (grid floor)' misstates the grid floor",
+    ),
+    "a map with an unmeasured width": (
+        (SWEEP_ROW.replace("10:P 12:P", "10:O 12:P"),),
+        "`ss/2.970V/25C`: cannot read the high width: '8 ns' / '4:F 6:F 8:P 10:O 12:P 14:P'",
+    ),
+}
 
 
 @contextmanager
-def sweep_record(*rows):
+def sweep_record(*rows, replacing=SWEEP_ROW):
     """Point the write bench at a temporary copy of the committed layout-load
-    sweep record in which `rows` stand where SWEEP_ROW stood, and yield the
-    copy's path."""
+    sweep record in which `rows` stand where the row `replacing` stood, and
+    yield the copy's path."""
     text = (wp.ROOT / wp.PULSE_RECORD_LAYOUT).read_text()
-    line = SWEEP_ROW + "\n"
+    line = replacing + "\n"
     if text.count(line) != 1:
-        raise AssertionError(f"{wp.PULSE_RECORD_LAYOUT}: expected SWEEP_ROW once")
+        raise AssertionError(f"{wp.PULSE_RECORD_LAYOUT}: expected {replacing!r} once")
     with tempfile.TemporaryDirectory() as d:
         record = Path(d) / "widths.md"
         record.write_text(text.replace(line, "".join(row + "\n" for row in rows)))
@@ -187,11 +211,62 @@ class RecordedHighMinimum(unittest.TestCase):
 
     def test_low_cell_is_not_read(self):
         """The `high` clock runs with CLK low at 10 ns, so a low axis that
-        states no minimum does not withdraw it."""
+        states no minimum, or one its own map fails, does not withdraw it."""
         committed = wp.offered()
         for low in ("OPEN", ">= 10 ns"):
             with self.subTest(low=low), self.record_with("4 ns (grid floor)", low):
                 self.assertEqual(wp.offered(), committed)
+        for low_map in ("`4:F 6:P 8:P 10:P`", "`4:P 4:F 6:P 8:P 10:P`", "`4:O`", ""):
+            with self.subTest(low_map=low_map), self.record_with("`4:P 6:P 8:P 10:P`", low_map):
+                self.assertEqual(wp.offered(), committed)
+
+    def test_minimum_the_high_map_does_not_bear_out_is_refused(self):
+        """The stated high is held to the map beside it
+        (`record_markdown.pulse_minimum`, #2701). `8 ns` rewritten as `6 ns`
+        beside `6:F 8:P` used to offer 6 ns high / 10 ns low, and the grader
+        and generator followed. Only the DUT copy is written first."""
+        for name, (rows, reason) in MAP_FAULTS.items():
+            with self.subTest(name), sweep_record(*rows) as record:
+                refusal = f"{record}: {reason}"
+                for read in (wp.high_minimums, wp.offered):
+                    with self.assertRaises(RecordError) as refused:
+                        read()
+                    self.assertEqual(str(refused.exception), refusal)
+                with redirect_stderr(io.StringIO()) as err:
+                    self.assertEqual(wp.check_klt([]), 1)
+                self.assertEqual(err.getvalue(), f"ERROR: {refusal}\n")
+                bench = record.parent / "bench"
+                with self.assertRaisesRegex(RecordError, re.escape(refusal)):
+                    wp.gen_all(bench / "testbench", bench / "requests")
+                written = [p for p in bench.rglob("*") if p.is_file()]
+                self.assertEqual(written, [bench / "testbench" / wp.DUT_COPY])
+
+    def test_no_failed_point_of_the_committed_sweep_is_offered(self):
+        """Each high width the committed record marks as failing, stated as
+        its corner's minimum in a copy that changes nothing else: 25 at 4 ns
+        and 5 at 6 ns, every one offered before #2701."""
+        text = (wp.ROOT / wp.PULSE_RECORD_LAYOUT).read_text()
+        failed = []
+        for cells in pulse_result_rows(text, wp.PULSE_RECORD_LAYOUT):
+            corner, high_map = cells[0], cells[2].strip("`")
+            for width in re.findall(r"(\d+):F", high_map):
+                stated = [corner, f"{width} ns", *cells[2:]]
+                rows = (f"| {' | '.join(stated)} |", f"| {' | '.join(cells)} |")
+                with self.subTest(corner=corner, width=width), sweep_record(rows[0], replacing=rows[1]) as record:
+                    with self.assertRaises(RecordError) as refused:
+                        wp.offered()
+                    self.assertEqual(
+                        str(refused.exception),
+                        f"{record}: {corner}: high width '{width} ns' does not follow from its map {high_map!r}",
+                    )
+                failed.append(int(width))
+        self.assertEqual(sorted(failed), [4] * 25 + [6] * 5)
+
+    def test_pass_below_the_minimum_is_read_as_the_sweep_reads_it(self):
+        """`grade-set` states the first pass above the last failure and
+        notes a passing width below it, so that row offers its stated high."""
+        with self.record_with(f"`{SWEEP_HIGH_MAP}`", "`4:P 6:F 8:P 10:P 12:P 14:P`"):
+            self.assertEqual(wp.offered()[self.LABEL][1], ("high", (8.0, 10.0)))
 
 
 class RecordedCornerRows(unittest.TestCase):
@@ -321,6 +396,104 @@ class CornerRows(unittest.TestCase):
             wp.high_minimums()
         self.assertEqual(list(wp.CORNER_KEY_BY_LABEL.items()), before)
         self.assertEqual(wp.variant_keys(wp.labels()), klt_bench.matrix_keys())
+
+
+class StatedMinimum(unittest.TestCase):
+    """`record_markdown.pulse_minimum` on its own: the check of a stated
+    minimum against its pass/fail map that both benches and the Liberty
+    generator share (#2701)."""
+
+    WHERE = "record.md: `tt/3.300V/25C`"
+
+    def read(self, cell, map_cell, **kwargs):
+        return pulse_minimum(cell, map_cell, self.WHERE, "high", **kwargs)
+
+    def test_a_minimum_its_map_bears_out_is_returned_with_its_floor_marker(self):
+        for cell, map_cell, stated in (
+            ("8 ns", "`4:F 6:F 8:P 10:P 12:P 14:P`", (8, False)),
+            ("4 ns (grid floor)", "`4:P 6:P 8:P 10:P`", (4, True)),
+            ("8 ns", "4:F 6:F 8:P 10:P", (8, False)),  # the map without its backticks
+            ("8 ns", "`10:P 6:F 8:P 4:F 8:P`", (8, False)),  # in any order, a verdict repeated
+            ("14 ns", "`12:F 14:P`", (14, False)),
+            ("6 ns (grid floor)", "`6:P`", (6, True)),
+        ):
+            for monotonic in (False, True):
+                with self.subTest(cell=cell, map_cell=map_cell, monotonic=monotonic):
+                    self.assertEqual(self.read(cell, map_cell, monotonic=monotonic), stated)
+
+    def test_a_cell_that_states_no_minimum_is_none_and_its_map_is_not_read(self):
+        for cell in ("OPEN", ">= 14 ns", "6 ns (OPEN)", "8.5 ns", "8 ns ", "8 ns\n", "-8 ns", ""):
+            for map_cell in ("`4:F 6:P`", "`4:F 6:O 8:P`", "not a map", ""):
+                with self.subTest(cell=cell, map_cell=map_cell):
+                    self.assertIsNone(self.read(cell, map_cell))
+
+    def test_refusals_name_the_row_the_axis_and_the_cells(self):
+        follow = "{where}: high width {cell!r} does not follow from its map {map!r}"
+        floor = "{where}: high width {cell!r} misstates the grid floor"
+        unread = "{where}: cannot read the high width: {cell!r} / {map!r}"
+        for name, cell, map_text, error in (
+            ("the width fails", "6 ns", "4:F 6:F 8:P 10:P", follow),
+            ("a failure above the width", "6 ns", "4:F 6:P 8:F 10:P", follow),
+            ("a shorter pass above the last failure", "10 ns", "4:F 6:F 8:P 10:P", follow),
+            ("the width is not in the map", "7 ns", "4:F 6:F 8:P 10:P", follow),
+            ("nothing passes", "8 ns", "4:F 6:F 8:F", follow),
+            ("FAIL then PASS at the width", "8 ns", "4:F 6:F 8:F 8:P 10:P", follow),
+            ("PASS then FAIL at the width", "8 ns", "4:F 6:F 8:P 8:F 10:P", follow),
+            ("both verdicts below the width", "8 ns", "4:F 6:P 6:F 8:P 10:P", follow),
+            ("both verdicts above the width", "8 ns", "4:F 6:F 8:P 10:F 10:P", follow),
+            ("both verdicts at the floor width", "4 ns (grid floor)", "4:P 4:F 6:P", follow),
+            ("floor marker on a bracketed width", "8 ns (grid floor)", "4:F 6:F 8:P 10:P", floor),
+            ("no floor marker on the smallest width", "4 ns", "4:P 6:P 8:P 10:P", floor),
+            ("an unmeasured width", "8 ns", "4:F 6:O 8:P", unread),
+            ("a verdict spelled out", "8 ns", "4:FAIL 8:PASS", unread),
+            ("two spaces", "8 ns", "4:F  8:P", unread),
+            ("a trailing line break", "4 ns (grid floor)", "4:P\n", unread),
+            ("no map", "8 ns", "", unread),
+        ):
+            for map_cell in (map_text, f"`{map_text}`"):
+                with self.subTest(name, map_cell=map_cell), self.assertRaises(RecordError) as refused:
+                    self.read(cell, map_cell)
+                self.assertEqual(str(refused.exception), error.format(where=self.WHERE, cell=cell, map=map_text))
+        with self.assertRaises(RecordError) as refused:
+            pulse_minimum("4 ns", "`4:F 6:P`", "r.md: `c`", "low")
+        self.assertEqual(str(refused.exception), "r.md: `c`: low width '4 ns' does not follow from its map '4:F 6:P'")
+
+    def test_pass_below_the_minimum_is_refused_only_for_a_monotonic_reader(self):
+        for cell, map_cell in (("8 ns", "`4:P 6:F 8:P 10:P`"), ("10 ns", "`4:F 6:P 8:F 10:P 12:P`")):
+            with self.subTest(cell=cell):
+                self.assertEqual(self.read(cell, map_cell), (int(cell.split()[0]), False))
+                with self.assertRaises(RecordError) as refused:
+                    self.read(cell, map_cell, monotonic=True)
+                self.assertEqual(
+                    str(refused.exception),
+                    f"{self.WHERE}: high width {cell!r} does not follow from its map {map_cell.strip('`')!r}",
+                )
+
+    def test_the_minimum_is_the_one_the_sweep_folds_from_the_same_map(self):
+        """Over every pass/fail map of the high grid, the only width read as
+        a minimum is the passing one `pulse.py grade-set` names
+        (`fold_axis`), whether it prints it bare or as its `>=` sentinel;
+        where it names a failing width or `OPEN`, none is."""
+        grid = [int(w) for w in pulse.CLK_HIGH_GRID]
+        checked = 0
+        for n in range(2 ** len(grid)):
+            verdicts = {w: pulse.PASS if n >> i & 1 else pulse.FAIL for i, w in enumerate(grid)}
+            display, note = pulse.fold_axis({float(w): v for w, v in verdicts.items()})
+            named = display.removeprefix(">= ").removesuffix(" ns")
+            folded = int(named) if named != pulse.OPEN and verdicts[int(named)] == pulse.PASS else None
+            map_cell = "`" + " ".join(f"{w}:{v[0]}" for w, v in verdicts.items()) + "`"
+            island = "pass island" in note
+            for width in grid:
+                cell = f"{width} ns" + (" (grid floor)" if width == grid[0] else "")
+                for monotonic in (False, True):
+                    try:
+                        got = self.read(cell, map_cell, monotonic=monotonic)
+                    except RecordError:
+                        got = None
+                    want = (width, width == grid[0]) if width == folded and not (monotonic and island) else None
+                    self.assertEqual(got, want, (cell, map_cell, monotonic))
+                    checked += 1
+        self.assertEqual(checked, 64 * 6 * 2)
 
 
 class Selection(unittest.TestCase):

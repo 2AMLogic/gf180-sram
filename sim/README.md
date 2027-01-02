@@ -965,8 +965,6 @@ Two flows do the staging for a by-hand run:
   fleet into `.artifact-scratch/<bench>-<run-id>/`, stores the report, the
   request as run and the outdir, and keeps the scratch copy of the report for
   the family's `check-klt` grader. Commit the manifest, summary and record.
-- A deck-mode corner grid: pass `--corner-logs-to <staging tree>` to
-  `sim/lib/mint_corner_records.py`, then store that tree under the record
-  id. The per-corner logs are written there -- the same bytes the mint
-  would put under `corners/<record-id>/` -- and the record's Raw logs line
-  names the manifest instead.
+- A deck-mode corner grid: `sim/lib/mint_corner_records.py` writes the
+  per-corner logs to `corners/` under `--corner-logs-to <staging tree>`. Store
+  that tree under the record id. The record already names the manifest.

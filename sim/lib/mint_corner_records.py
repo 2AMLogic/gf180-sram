@@ -1,94 +1,28 @@
 #!/usr/bin/env python3
-"""sim/lib/mint_corner_records.py -- mint an append-only corner evidence
-record from a graded `klt sim` deck-mode run (#437).
+"""Mint the append-only record of a graded 27-corner `klt sim` deck run.
 
-The #230 cutover retired `sim/lib/run_corner_sweep.sh`, which both ran the
-27-corner grid AND minted the append-only evidence record
-(`records/<record-id>.md`, `corners/<record-id>/<corner-id>.log`,
-`netlist-snapshots/<record-id>.spice`). Deck mode replaces only the first
-half: `deck_adapter.py build` stages, `klt sim` runs, `deck_adapter.py
-reduce` grades. This module is the second half -- the record minter the
-by-hand pex write-margin legs (#95, deck port #437) and the reference
-families (#272) mint with.
-
-Two corner minters grew in parallel on 2026-11-17 while #272 and #437 were
-both in flight -- this one and `sim/lib/mint_records.py`'s `mint_corner` --
-and had already drifted apart (netlist provenance, fail-closed coverage
-rules, record line shapes). #452 consolidated them: this module is now the
-**single** deterministic corner-record minter, for every family in
-`deck_adapter.FAMILIES` -- the five ratified characterization families,
-whose Claim strings `FAMILY_CLAIMS` below owns, and the by-hand pex
-write-margin legs, which pass theirs via `--claim`. `sim/lib/
-mint_records.py` keeps only the Monte Carlo path (`mint_mc`), which has no
-counterpart here.
-
-It writes exactly the record format every `sim/<experiment>/` directory
-uses (sim/README.md "Summary record format"; the byte template is the
-retired launcher's), from a `deck_adapter.py reduce` grading -- never from
-an engine exit status, and never from an offline stub. Fail-closed rules:
-
-* the grading must be a full-grid `reduce` output for this family with
-  zero coverage errors -- a bounded parity run grades decks, it never
-  mints a record claiming the full ratified matrix;
-* the grading must pin this request's composed deck sha256, and the
-  experiment dir's testbench must still compose to exactly those deck
-  bytes -- the netlist snapshot is the composed deck (the bytes that
-  actually ran), checked against the request rather than assumed;
-* a family in `FAMILY_CLAIMS` mints with its canonical Claim string; a
-  divergent `--claim` refuses (render_signoff_table.py finds records by
-  Claim substring, so a reworded claim would mint a record the rollup
-  cannot see);
-* every corner graded `recorded` must have its raw engine stdout/stderr
-  under the unit dir -- a record whose raw log is missing is not minted;
-* a report-declared stream path that is absolute or resolves outside the
-  unit dir refuses -- evidence is read from the run's own output only (#448);
-* the PDK is resolved by identity (`sim/lib/pdk_env.sh`, which fails
-  non-zero on a drifted tree, a missing install, or a missing
-  model/design file -- `pdk_identity()` propagates that status and
-  message, #454) before anything is written -- an unpinned environment
-  never mints;
-* the git short sha the record names must resolve, likewise before anything
-  is written -- no placeholder is minted (#985);
-* any existing artifact for the record id (record, snapshot, corners dir)
-  makes the mint refuse: append-only means never overwrite.
-
-A corner graded `OPEN` does not block a mint (the launcher minted OPEN
-records too -- an open result is recorded as open, never dropped, per
-spec/sram.md's Signoff definition); the record's Overall line says so
-honestly, and `sim/pex/write-margin/generate.sh` gates its own flow on the
-grading being fully `recorded` before minting.
-
-Two deliberate improvements over the retired launcher. Its **Netlist
-provenance** field was boilerplate that always named
-`design/netlist/bitcell_6t.spice` regardless of the DUT the testbench
-actually `.include`s (documented as a known cosmetic limitation in
-`sim/pex/README.md`); the minter names the family's real staged DUT
-file(s), and the pex legs' provenance word says `extracted` where the
-launcher's copy said `schematic`. And its records carried no PDK identity
-and no run pinning: every record this module mints adds a **PDK** line
-(resolved by identity, never by install path) and a **Run** line (the
-fleet `environment.remote` job id and the pinned run-directory
-`.spiceinit` sha the units executed under, issue #338) -- the fields the
-#272 re-qualification records needed.
-
-Usage:
     mint_corner_records.py <family> <reduced.json> --request REQUEST.json
-                           --report REPORT.json --unit-dir DIR
+                           --report REPORT.json --unit-dir DIR --corner-logs-to DIR
                            [--claim TEXT] [--supersedes TEXT]
-                           [--corner-logs-to DIR]
 
-`reduced.json` is `deck_adapter.py reduce ... --json-out`'s output;
-`--report` is the same `klt sim` report `reduce` graded (its `units[]`
-declare each unit's stream paths); `--unit-dir` is the same outdir
-`klt sim -o` wrote and `reduce --outdir` read. Each unit's raw
-stdout/stderr resolve through `deck_adapter.unit_stream_relpath` -- the
-report's declared `units[].stdout`/`.stderr`, falling back to the default
-per-unit layout `<corner-id>/stdout.bin` + `stderr.bin` -- the identical
-rule the grader used (#444), containment-checked against the unit dir
-(#448). `--claim` is required for families outside `FAMILY_CLAIMS` (the
-pex legs); `FAMILY_CLAIMS` families default to their canonical Claim. The
-experiment directory is the family's own under the repo root. Prints
-`record-id: <id>` on success.
+`reduced.json` is what `deck_adapter.py reduce --json-out` wrote, REPORT is the
+`klt sim` report it graded, and `--unit-dir` is that run's outdir. The record
+and its netlist snapshot go under the family's experiment directory. The corner
+logs go to `corners/` under `--corner-logs-to`, the folder that is stored with
+the run (manifests/README.md): CI refuses new logs in Git (#262).
+
+Nothing is written unless all of these hold:
+
+* the request and the grading cover the full ratified grid for this family,
+  with no coverage error;
+* the testbench still composes to the deck that ran, by sha256;
+* every recorded corner has its raw stdout and stderr inside the unit dir;
+* a family in `FAMILY_CLAIMS` keeps that Claim text, and any other family
+  passes `--claim`;
+* the PDK is the pinned one and the git sha resolves;
+* no file of this record exists yet.
+
+An OPEN corner does not block a record. Its row and the Overall line say OPEN.
 """
 from __future__ import annotations
 
@@ -103,37 +37,17 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import deck_adapter as da  # noqa: E402
-from corner_matrix import PROCESSES, TEMPS, VDDS, corner_axes  # noqa: E402
+from corner_matrix import PROCESSES, TEMPS, VDDS, corner_axes, corner_ids  # noqa: E402
 from repo_root import find_repo_root  # noqa: E402
-# The signoff reader's selector table (#479): its per-family Claim
-# *fragment* is the text latest_record_for_claim() matches a record's Claim
-# line on, so the writer builds its canonical Claim from that same entry
-# rather than keeping a second copy of the phrase (#831).
 from render_signoff_table import RECORD_CLAIMS  # noqa: E402
 
 REPO_ROOT = find_repo_root(Path(__file__))
 
-# The record's **Netlist provenance** word per family. Every family in the
-# repo whose records predate the pex workflow is a schematic-side run (the
-# launcher hard-coded this word -- see the module docstring's honesty note),
-# so "schematic" is the honest default; the extracted pex leg overrides.
-PROVENANCE_WORD = {
-    "pex-write-margin-schematic": "schematic",
-    "pex-write-margin-extracted": "extracted",
-}
-DEFAULT_PROVENANCE_WORD = "schematic"
+# The record's Netlist provenance word. Every other family runs a schematic DUT.
+PROVENANCE_WORD = {"pex-write-margin-extracted": "extracted"}
 
-# family -> canonical Claim text, BUILT from the signoff selector's own
-# table: render_signoff_table.RECORD_CLAIMS carries the per-family Claim
-# fragment its reader matches a record's Claim line against
-# (latest_record_for_claim), so the minter takes that fragment and wraps
-# it in the one specification prefix and the family-specific qualifier
-# suffixes the selector deliberately does not look at. Writer and reader
-# therefore cannot drift: rewording the selector's phrase rewords what the
-# minter writes, instead of minting a newer record the rollup silently
-# fails to select (#831). The result must stay byte-identical to the Claim
-# lines the committed append-only records carry -- which is why mint_record
-# refuses a divergent --claim for these families.
+# family -> the Claim its records carry. Each one contains the phrase the signoff
+# rollup selects records by, so a new record cannot be missed (#831).
 CLAIM_PREFIX = "spec/sram.md Characterization -- "
 CLAIM_SUFFIXES = {
     "write-margin": " (write trip voltage)",
@@ -217,11 +131,7 @@ def pdk_identity() -> dict[str, str]:
 
 
 def _result_row(entry) -> str:
-    """The record's per-corner Result row body, launcher-shaped: the raw
-    `RESULT:` lines joined by `;` -- the launcher grep'd whole lines and
-    `tr`'d their newlines to `;`, so each line is newline-terminated before
-    the join regardless of whether the grading regex kept it. An OPEN corner
-    renders an `OPEN -- ...` note listing the grading reasons."""
+    """One corner's Result text: its RESULT lines joined by `;`, or why it is OPEN."""
     if entry["status"] == "recorded":
         lines = [ln if ln.endswith("\n") else ln + "\n" for ln in entry["result_lines"]]
         return "".join(lines).replace("\n", ";")
@@ -229,198 +139,113 @@ def _result_row(entry) -> str:
     return f"OPEN -- {reasons}; see the corner log under corners/"
 
 
-def mint_record(
-    family,
-    reduced,
-    request,
-    *,
-    report,
-    unit_dir,
-    exp_dir,
-    record_id=None,
-    claim=None,
-    supersedes="",
-    repo_root=REPO_ROOT,
-    timestamp=None,
-    corner_logs_to=None,
-):
-    """Write the three append-only artifacts; returns the record's Path.
-
-    Refuses (ValueError) on every fail-closed rule in the module docstring.
-    `report` is the `klt sim` deck report `reduced` was graded from -- the
-    minter resolves each unit's raw streams from its `units[]` declaration
-    with the same rule as the grader (`deck_adapter.unit_stream_relpath`),
-    never from a second hardcoded layout. `record_id` and `timestamp` are
-    overrides so offline tests are deterministic; by default (the CLI) the
-    ID, the Netlist provenance sha and the Timestamp all come from one clock
-    read and one git lookup. `claim` defaults to the family's canonical
-    FAMILY_CLAIMS string; families outside FAMILY_CLAIMS must pass one.
-
-    `corner_logs_to` (issue #262) sends the per-corner logs -- raw run
-    output, which CI now refuses as a new commit -- under
-    `<corner_logs_to>/corners/<record-id>/` instead of the experiment's
-    `corners/`: the run's artifact-store staging tree. The record's Raw
-    logs line then names the manifest that will hold them. The log bytes and
-    every Result row are the same either way; only where the logs land and
-    that one link differ.
-    """
-    _exp_dir_default, tb_name, (kind, datafile, snm_label), staged_files = da.FAMILIES[family]
+def _check_run(family, request, reduced, report) -> None:
+    """Refuse a run that does not grade this family's whole ratified grid."""
     meta = request.get("x_gf180_sram_adapter") or {}
-    if meta.get("campaign") == "monte-carlo":
-        raise ValueError("request is a Monte Carlo deck request -- no corner record mints from it")
-    if meta.get("family") != family:
-        raise ValueError(f"request is for family {meta.get('family')!r}, not {family!r}")
-    if not meta.get("full_grid"):
-        raise ValueError(
-            "request is not a full-grid request: a record claims the full "
-            "ratified 27-corner matrix, so a bounded parity run never mints one"
-        )
-    if reduced.get("family") != family:
-        raise ValueError(f"reduced report is for family {reduced.get('family')!r}, not {family!r}")
-    if reduced.get("coverage_errors"):
-        raise ValueError(f"reduced report has coverage errors: {reduced['coverage_errors']}")
-    if reduced.get("expected_deck_sha256") != meta.get("composed_deck_sha256"):
-        raise ValueError("reduced grading does not pin this request's composed deck sha256")
-    expected = reduced.get("expected") or []
-    axes = corner_axes()
-    grid = list(axes)
-    if expected != grid:
-        raise ValueError(
-            "reduced report did not grade the full ratified corner grid "
-            f"({len(expected)} corners) -- refusing to mint a partial record"
-        )
-    graded = reduced.get("corners") or []
-    if [c.get("id") for c in graded] != grid:
-        raise ValueError(
-            "reduced report has no graded entry for every ratified corner "
-            f"({len(graded)} graded) -- refusing to mint a record with a "
-            "missing corner row"
-        )
-    if report.get("mode") != "decks" or not isinstance(report.get("units"), list):
-        raise ValueError(
-            "report is not a deck-list report (mode != 'decks') -- cannot "
-            "resolve unit stream paths"
-        )
-    report_units = {}
-    for u in report["units"]:
-        report_units.setdefault(u.get("id"), u)
+    grid = corner_ids()
+    for ok, why in (
+        (meta.get("campaign") != "monte-carlo", "request is a Monte Carlo deck request"),
+        (meta.get("family") == family, f"request is for family {meta.get('family')!r}, not {family!r}"),
+        (meta.get("full_grid"), "request is not a full-grid request: a record claims all 27 corners"),
+        (reduced.get("family") == family, f"reduced report is for family {reduced.get('family')!r}, not {family!r}"),
+        (not reduced.get("coverage_errors"), f"reduced report has coverage errors: {reduced.get('coverage_errors')}"),
+        (reduced.get("expected_deck_sha256") == meta.get("composed_deck_sha256"),
+         "reduced grading does not pin this request's composed deck sha256"),
+        (reduced.get("expected") == grid, "reduced report did not grade the full ratified corner grid"),
+        ([c.get("id") for c in reduced.get("corners") or []] == grid,
+         "reduced report has no graded entry for every ratified corner, in order"),
+        (report.get("mode") == "decks" and isinstance(report.get("units"), list), "report is not a deck-list report"),
+    ):
+        if not ok:
+            raise ValueError(f"{why} -- refusing to mint")
 
-    # The Claim: canonical text is FAMILY_CLAIMS' (see its comment) -- a
-    # divergent explicit claim would mint a record the signoff rollup
-    # cannot find, and no claim at all for a family with no canonical
-    # string leaves the record substantiating nothing enumerable.
+
+def _corner_log(family, entry, unit, unit_dir) -> str:
+    """One corner's raw streams, then the corner, the exit status and any SNM extraction."""
+    _exp, _tb, (kind, datafile, label), _staged = da.FAMILIES[family]
+    cid = entry["id"]
+    recorded = entry["status"] == "recorded"
+    if recorded and unit is None:
+        raise ValueError(f"recorded corner {cid} has no unit in the report -- refusing")
+    parts = []
+    for stream in ("stdout", "stderr"):
+        rel = da.unit_stream_relpath(unit or {}, cid, stream, base=unit_dir)
+        if (unit_dir / rel).is_file():
+            parts.append((unit_dir / rel).read_bytes().decode("utf-8", errors="replace"))
+        elif recorded:
+            raise ValueError(f"raw {rel} missing for recorded corner {cid} under {unit_dir}")
+    process, temp, vdd = corner_axes()[cid]
+    parts.append(f"=== corner: {cid} (process={process} temp={temp}C vdd={vdd}V) ===\n")
+    parts.append(f"=== ngspice exit status: {entry.get('engine_exit_code')} ===\n")
+    if kind == "snm":
+        parts.append(da.corner_snm_lines(unit_dir, cid, datafile, label))
+    return "".join(parts)
+
+
+def mint_record(family, reduced, request, *, report, unit_dir, corner_logs_to,
+                claim=None, supersedes="", repo_root=REPO_ROOT) -> Path:
+    """Write the record, its netlist snapshot and its corner logs. Returns the
+    record's path. Raises before writing anything if a rule above is broken."""
+    _check_run(family, request, reduced, report)
     canonical = FAMILY_CLAIMS.get(family)
-    if canonical is None and not claim:
-        raise ValueError(
-            f"{family}: not in FAMILY_CLAIMS, so it has no canonical Claim "
-            "-- pass --claim (the text of the spec/sram.md claim this "
-            "record substantiates)"
-        )
-    if canonical is not None and claim not in (None, canonical):
-        raise ValueError(
-            f"{family}: FAMILY_CLAIMS owns its Claim text ({canonical!r}); "
-            "render_signoff_table.py matches records by Claim substring, so "
-            "a divergent claim would mint a record the rollup cannot see"
-        )
+    if canonical and claim not in (None, canonical):
+        raise ValueError(f"{family}: FAMILY_CLAIMS owns its Claim text ({canonical!r}), "
+                         "and the signoff rollup would not find a record with another one")
     claim = claim or canonical
+    if not claim:
+        raise ValueError(f"{family}: not in FAMILY_CLAIMS, so pass --claim")
 
-    # One identity per record (#2188): a second clock read or HEAD lookup
-    # could differ from the one the ID was formatted from.
+    meta = request["x_gf180_sram_adapter"]
+    exp_rel, tb_name, _mode, staged_files = da.FAMILIES[family]
+    exp = Path(repo_root) / exp_rel
+    # The snapshot is the deck that ran, not the testbench it was composed from.
+    deck = da.compose_deck((exp / "testbench" / tb_name).read_bytes().decode("utf-8")).encode("utf-8")
+    if da._sha256(deck) != meta["composed_deck_sha256"]:
+        raise ValueError(f"{exp_rel}/testbench/{tb_name} no longer composes to the deck that ran "
+                         f"(sha256 {meta['composed_deck_sha256']})")
+
+    # The ID, the sha and the timestamp come from one clock read and one lookup (#2188).
     now = datetime.now(timezone.utc)
     short_sha = git_short_sha(repo_root)
-    record_id = record_id or new_record_id(repo_root, now=now, git_sha=short_sha)
-    ts = timestamp or now.strftime("%Y-%m-%dT%H:%M:%SZ")
-
-    exp = Path(exp_dir)
-    tb_path = exp / "testbench" / tb_name
-    if not tb_path.is_file():
-        raise FileNotFoundError(f"testbench not found under experiment dir: {tb_path}")
-    tb_bytes = tb_path.read_bytes()
-    source_path = Path(repo_root) / meta["testbench"]
-    if source_path != tb_path and tb_bytes != source_path.read_bytes():
-        raise ValueError(
-            f"experiment dir's testbench differs from the request's source "
-            f"({meta['testbench']}) -- the record must snapshot the run's own deck source"
-        )
-    # The snapshot is the composed deck -- the bytes that actually ran --
-    # re-composed from the testbench and checked against the sha256 the
-    # request recorded (and the reducer asserted per unit).
-    deck_bytes = da.compose_deck(tb_bytes.decode("utf-8")).encode("utf-8")
-    if da._sha256(deck_bytes) != meta["composed_deck_sha256"]:
-        raise ValueError(
-            "testbench no longer composes to the request's deck bytes "
-            f"(sha256 {meta.get('composed_deck_sha256')}) -- the snapshot "
-            "must be the bytes the fleet actually ran"
-        )
+    record_id = new_record_id(repo_root, now=now, git_sha=short_sha)
     pdk = pdk_identity()
-    provenance_word = PROVENANCE_WORD.get(family, DEFAULT_PROVENANCE_WORD)
 
     record_md = exp / "records" / f"{record_id}.md"
     snapshot = exp / "netlist-snapshots" / f"{record_id}.spice"
-    # Stored, not committed (issue #262): with corner_logs_to the logs land
-    # under the run's artifact-store staging tree, not the experiment dir.
-    # That tree is one run's, and the store prefixes every name with
-    # <family>/<record-id>/, so it takes no <record-id>/ level of its own.
-    corners_dir = exp / "corners" / record_id if corner_logs_to is None else Path(corner_logs_to) / "corners"
+    # The store puts <family>/<record-id>/ in front of every name in this folder.
+    corners_dir = Path(corner_logs_to) / "corners"
     for path in (record_md, snapshot, corners_dir):
         if path.exists():
             raise ValueError(f"append-only: {path} already exists -- records are never overwritten")
 
-    unit = Path(unit_dir)
-    log_bodies = {}
-    for entry in graded:
-        cid = entry["id"]
-        process, temp, vdd = axes[cid]
-        recorded = entry.get("status") == "recorded"
-        if recorded and cid not in report_units:
-            raise ValueError(
-                f"recorded corner {cid} has no unit in the report -- the "
-                "reduced grading and the report disagree; refusing"
-            )
-        unit_entry = report_units.get(cid, {})
-        streams = []
-        for stream in ("stdout", "stderr"):
-            rel = da.unit_stream_relpath(unit_entry, cid, stream, base=unit)
-            p = unit / rel
-            if p.is_file():
-                streams.append(p.read_bytes().decode("utf-8", errors="replace"))
-            elif recorded:
-                raise ValueError(f"raw {rel} missing for recorded corner {cid} under {unit}")
-        streams.append(f"=== corner: {cid} (process={process} temp={temp}C vdd={vdd}V) ===\n")
-        streams.append(f"=== ngspice exit status: {entry.get('engine_exit_code')} ===\n")
-        if kind == "snm":
-            streams.append(da.corner_snm_lines(unit, cid, datafile, snm_label))
-        log_bodies[cid] = "".join(streams)
+    units = {}
+    for u in report["units"]:
+        units.setdefault(u.get("id"), u)
+    graded = reduced["corners"]
+    logs = {c["id"]: _corner_log(family, c, units.get(c["id"]), Path(unit_dir)) for c in graded}
 
-    open_count = sum(1 for c in graded if c["status"] != "recorded")
-    staged_clause = ", ".join(f"`{rel}`" for rel in staged_files)
-
-    def rel(p: Path) -> str:
-        # In production the experiment dir lives under the repo root, and the
-        # launcher's Links fields are repo-relative; an overridden exp dir
-        # (offline tests) falls back to exp-dir-relative paths.
-        p = p.resolve()
-        try:
-            return p.relative_to(Path(repo_root).resolve()).as_posix()
-        except ValueError:
-            return p.relative_to(exp.resolve()).as_posix()
-
+    open_count = sum(c["status"] != "recorded" for c in graded)
+    if open_count:
+        overall = (
+            "OPEN** -- at least one corner did not produce a valid measured result "
+            "(see per-corner notes above); per spec/sram.md's Signoff definition this corner is "
+            "recorded as an open result, not dropped from the corner set."
+        )
+    else:
+        overall = (
+            f"recorded** -- all {len(graded)} corners produced a measured result; see "
+            "sim/README.md for how to interpret sign-off against spec/sram.md's positive-margin "
+            "requirement."
+        )
     env = report.get("environment") or {}
     remote = env.get("remote") or {}
-    if corner_logs_to is None:
-        raw_logs_line = f"  - Raw logs: `{rel(corners_dir)}/`"
-    else:
-        raw_logs_line = (
-            "  - Raw logs: stored in the fleet artifact store, not committed (issue #262) -- "
-            f"`manifests/artifacts/{family}-{record_id}.manifest.json`, names "
-            f"`{family}/{record_id}/corners/<corner-id>.log` (manifests/README.md)"
-        )
     lines = [
         f"# Record {record_id}",
         "",
         f"- **Record ID**: {record_id}",
         f"- **Claim**: {claim}",
-        f"- **Netlist provenance**: {provenance_word} (`{rel(tb_path)}`, DUT per {staged_clause} at `{short_sha}`)",
+        f"- **Netlist provenance**: {PROVENANCE_WORD.get(family, 'schematic')} (`{exp_rel}/testbench/{tb_name}`, "
+        f"DUT per {', '.join(f'`{f}`' for f in staged_files)} at `{short_sha}`)",
         f"- **PDK**: `{pdk['variant']}`, open_pdks `{pdk['version']}` (issue #173 pin, `sim/lib/pdk_pin.txt`)",
         f"- **Run**: `klt sim` deck mode on the batch fleet (#230 cutover path), job `{remote.get('job_id') or 'unknown'}` "
         f"(ngspice {env.get('engine_version') or 'unknown'}, `{remote.get('ami_id', 'unknown')}`); pinned run-directory "
@@ -430,46 +255,30 @@ def mint_record(
         f"  - Process: {' '.join(PROCESSES)}",
         f"  - Temperature: {' '.join(TEMPS)} C",
         f"  - Supply: {' '.join(VDDS)} V",
-        f"  - ({len(axes)} corner points total -- full process x temp x supply matrix, per spec/sram.md's ratified corner set)",
+        f"  - ({len(graded)} corner points total -- full process x temp x supply matrix, per spec/sram.md's ratified corner set)",
         "- **Statistical convention**: N/A (corner-matrix claim, not a distribution claim)",
         "- **Result**:",
-    ]
-    for entry in graded:
-        lines.append(f"  - **{entry['id']}**: {_result_row(entry)}")
-    if open_count:
-        lines.append(
-            "  - **Overall: OPEN** -- at least one corner did not produce a valid measured result "
-            "(see per-corner notes above); per spec/sram.md's Signoff definition this corner is "
-            "recorded as an open result, not dropped from the corner set."
-        )
-    else:
-        lines.append(
-            f"  - **Overall: recorded** -- all {len(graded)} corners produced a measured result; see "
-            "sim/README.md for how to interpret sign-off against spec/sram.md's positive-margin "
-            "requirement."
-        )
-    lines += [
+        *(f"  - **{c['id']}**: {_result_row(c)}" for c in graded),
+        f"  - **Overall: {overall}",
         "- **Links**:",
-        f"  - Testbench: `{rel(tb_path)}`",
-        f"  - Netlist snapshot: `{rel(snapshot)}`",
-        raw_logs_line,
-        f"- **Timestamp / author**: {ts}, agent-builder",
+        f"  - Testbench: `{exp_rel}/testbench/{tb_name}`",
+        f"  - Netlist snapshot: `{exp_rel}/netlist-snapshots/{record_id}.spice`",
+        "  - Raw logs: stored in the fleet artifact store, not committed (issue #262) -- "
+        f"`manifests/artifacts/{family}-{record_id}.manifest.json`, names "
+        f"`{family}/{record_id}/corners/<corner-id>.log` (manifests/README.md)",
+        f"- **Timestamp / author**: {now.strftime('%Y-%m-%dT%H:%M:%SZ')}, agent-builder",
+        f"- **Supersedes**: {supersedes or '(none -- first record for this claim)'}",
     ]
-    lines.append(
-        f"- **Supersedes**: {supersedes}"
-        if supersedes
-        else "- **Supersedes**: (none -- first record for this claim)"
-    )
 
-    corners_dir.mkdir(parents=True, exist_ok=True)
-    for cid, body in log_bodies.items():
+    corners_dir.mkdir(parents=True)
+    for cid, body in logs.items():
         (corners_dir / f"{cid}.log").write_text(body, encoding="utf-8")
     snapshot.parent.mkdir(parents=True, exist_ok=True)
-    snapshot.write_bytes(deck_bytes)
+    snapshot.write_bytes(deck)
     record_md.parent.mkdir(parents=True, exist_ok=True)
     record_md.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-    print(f"Wrote {len(log_bodies)} corner logs under {corners_dir}")
+    print(f"Wrote {len(logs)} corner logs under {corners_dir}")
     print(f"Wrote netlist snapshot: {snapshot}")
     print(f"Wrote record: {record_md}")
     print(f"overall: {'OPEN' if open_count else 'recorded'} ({len(graded)} corners, {open_count} open)")
@@ -480,36 +289,20 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("family", choices=sorted(da.FAMILIES))
     ap.add_argument("reduced", help="deck_adapter.py reduce --json-out output")
-    ap.add_argument("--request", required=True, help="the request `build` wrote")
-    ap.add_argument("--report", required=True,
-                    help="the `klt sim` report `reduce` graded (its units[] "
-                         "declare each unit's stream paths)")
-    ap.add_argument("--unit-dir", required=True,
-                    help="klt sim's -o outdir (and reduce's --outdir); stream "
-                         "paths resolve per the report's declaration, "
-                         "defaulting to per-unit <cid>/stdout.bin")
-    ap.add_argument("--claim", default=None,
-                    help="the spec/sram.md claim this record substantiates "
-                         "(written verbatim); required for families outside "
-                         "FAMILY_CLAIMS, which default to their canonical claim")
-    ap.add_argument("--supersedes", default="",
-                    help="record id (plus explanation) this run supersedes")
-    ap.add_argument("--corner-logs-to", default=None,
-                    help="write the per-corner logs under DIR/corners/<record-id>/ (the run's "
-                         "artifact-store staging tree) instead of the experiment's corners/, "
-                         "and link the record to the stored manifest (issue #262)")
+    ap.add_argument("--request", required=True, help="the request `deck_adapter.py build` wrote")
+    ap.add_argument("--report", required=True, help="the `klt sim` report `reduce` graded")
+    ap.add_argument("--unit-dir", required=True, help="the run's outdir (`klt sim -o`)")
+    ap.add_argument("--corner-logs-to", required=True,
+                    help="the folder that will be stored with the run; the logs go to corners/ in it")
+    ap.add_argument("--claim", help="the spec/sram.md claim; only for a family outside FAMILY_CLAIMS")
+    ap.add_argument("--supersedes", default="", help="the record this one replaces, and why")
     args = ap.parse_args(argv)
 
-    reduced = json.loads(Path(args.reduced).read_text())
-    request = json.loads(Path(args.request).read_text())
-    report = json.loads(Path(args.report).read_text())
-    exp_dir = str(Path(REPO_ROOT) / da.FAMILIES[args.family][0])
+    reduced, request, report = (json.loads(Path(p).read_text()) for p in (args.reduced, args.request, args.report))
     record_md = mint_record(
-        args.family, reduced, request,
-        report=report,
-        unit_dir=args.unit_dir, exp_dir=exp_dir,
-        claim=args.claim, supersedes=args.supersedes,
-        corner_logs_to=args.corner_logs_to,
+        args.family, reduced, request, report=report, unit_dir=args.unit_dir,
+        corner_logs_to=args.corner_logs_to, claim=args.claim, supersedes=args.supersedes,
+        repo_root=REPO_ROOT,
     )
     print(f"record-id: {record_md.stem}")
     return 0

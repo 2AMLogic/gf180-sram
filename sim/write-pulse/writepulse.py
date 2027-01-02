@@ -58,10 +58,10 @@ from klt_bench import (  # noqa: E402
 )
 from liberty_corner import liberty_corner  # noqa: E402
 from record_markdown import (  # noqa: E402
-    PULSE_MIN,
     PULSE_RECORD_LAYOUT,
     RecordError,
     pulse_corner_rows,
+    pulse_minimum,
     pulse_result_rows,
 )
 from pulse import PreparedLoad, load_banner_and_standin, variant_tag  # noqa: E402
@@ -125,8 +125,10 @@ def high_minimums() -> dict[str, float]:
     layout-load sweep record. The whole high cell must state a minimum
     (`record_markdown.PULSE_MIN`, the rule the clock-pattern and Liberty
     generators read it by); any other cell raises `RecordError`, so a width
-    the sweep did not state is never offered as a clock. The low cell is not
-    read.
+    the sweep did not state is never offered as a clock. Nor is a width the
+    row's own high-axis map records as failing: the minimum must follow from
+    that map (`record_markdown.pulse_minimum`, the check those two generators
+    share, #2701). The low cell and its map are not read.
 
     Each ratified corner must appear once (`record_markdown.pulse_corner_rows`,
     the check the clock-pattern bench reads the same table by, #2590): a
@@ -135,11 +137,12 @@ def high_minimums() -> dict[str, float]:
     out = {}
     record = PULSE_RECORD_LAYOUT
     rows = pulse_result_rows((ROOT / record).read_text(), record)
-    for label, (corner_cell, high, *_) in pulse_corner_rows(rows, record, CORNER_KEY_BY_LABEL):
-        m = PULSE_MIN.fullmatch(high)
-        if not m:
-            raise RecordError(f"{record}: {corner_cell}: cannot read the high width: {high!r}")
-        out[label] = float(m.group(1))
+    for label, (corner_cell, high, high_map, *_) in pulse_corner_rows(rows, record, CORNER_KEY_BY_LABEL):
+        where = f"{record}: {corner_cell}"
+        stated = pulse_minimum(high, high_map, where, "high")
+        if stated is None:
+            raise RecordError(f"{where}: cannot read the high width: {high!r}")
+        out[label] = float(stated[0])
     return out
 
 

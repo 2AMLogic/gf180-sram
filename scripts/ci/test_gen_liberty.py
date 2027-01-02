@@ -78,6 +78,14 @@ rule that must catch it:
   the row of a corner where it passed holds the same cells, whichever table
   cites it, and no shipped width may cite another corner's row; a supply a
   record spells its own way is still read under that spelling;
+* the checker reads that pair from the entry's ``min_pulse_width`` tables as
+  a list, in either order, and requires them to be ``CLK``'s two
+  unconditional tables alone, each from its own axis (#2710): a generator
+  that writes a failed low width on ``CLK`` and the passing one it displaced
+  under ``CEN`` has its view refused, as is each of the nine failed pairs
+  with its displaced widths copied to ``GWEN`` and ``CEN`` before or after
+  ``CLK``'s tables, and a missing, repeated, conditional or other pin's
+  table and a width cited to the other axis each are;
 * both readers take a pair row's verdict only from the run its own widths
   name (#2681): the ``variant`` cell is the tag of those widths at the
   layout-derived load, for each of the four pairs and for either verdict, so
@@ -102,7 +110,11 @@ rule that must catch it:
   attributes), carries the wrong library name, corner, operating
   conditions, pins, directions, ``when``, timing type, table shape or a
   repeated table, or declares a pin, bus or pg_pin of one name twice (#2674);
-  a value that differs from the coverage
+  a table template that does not state the slew as ``variable_1`` and the
+  load as ``variable_2``, read by attribute name in every declaration, so
+  the two lines pass in either order and the axes under each other's number
+  do not, nor a third axis in any statement form or a template without a
+  name (#2719); a value that differs from the coverage
   report, is in one but not the other, or is not the conservative end of a
   clean PASS row the record actually holds; a table whose two index axes are
   not the coverage report's, each axis to its own; a coverage report that is
@@ -173,16 +185,22 @@ rule that must catch it:
   partner-less row; the checker still reports a coverage entry whose corner
   id is not a corner (#690, #714); one read of the table asks the ratified
   matrix once for the axes under each id and takes no id apart (#2344);
+* the pin-capacitance record states each load once (#2712): a pin with two
+  rows in the wire table -- the second after or before the first, identical
+  to it, or the name without its backticks -- fails the generator before it
+  creates its output and fails the checker's own read by the pin's name, and
+  so does a corner with two rows in either device-load table; the six wire
+  rows are read the same in all 720 orders, and a table the views are not
+  read from still repeats its labels;
 * the parser also reads the foundry ``gf180mcu_fd_ip_sram`` Liberty files
   (when the PDK is installed), with their tabs, comments, ``memory()``
   groups, omitted semicolons and multi-row values;
 * OpenSTA (``views/check_liberty_sta.py``, when ``openroad`` and the PDK are
-  installed) reads a view, uses its numbers, and refuses a changed number, a
-  changed ``Q`` transition (the slew OpenSTA propagates to the output port
-  is read against the table) or a pin missing from the Liberty but present
-  in the LEF; it uses the rising-``D`` hold number of ``arc_d_zero`` in write
-  mode, and at a corner that lists the deck's tables as unmeasured it reports
-  no check for them.
+  installed) reads a view, lists the arcs and values of its coverage entry,
+  and refuses a changed number, a changed ``Q`` transition (the slew OpenSTA
+  propagates to the output port is read against the table) or a pin missing
+  from the Liberty but present in the LEF; at a corner that lists the
+  ``arc_d_zero`` tables as unmeasured it lists no arc for them.
 
 Run: python3 scripts/ci/test_gen_liberty.py   (or via `npm run test`)
 """
@@ -191,6 +209,7 @@ from __future__ import annotations
 
 import copy
 import io
+import itertools
 import json
 import re
 import shutil
@@ -337,8 +356,8 @@ TT_RISE_EDITED = [TT_RISE[0], str(Decimal(TT_RISE[1]) + Decimal("0.001"))]
 TT_CELL_RISE_EDITED = values(TT_RISE_EDITED)
 FOUNDRY_LIBS = Path.home() / ".ciel/gf180mcuD/libs.ref/gf180mcu_fd_ip_sram/lib"
 try:
-    HAS_STA = bool(shutil.which("openroad")) and st.tech_lef(None).is_file()
-except SystemExit:
+    HAS_STA = bool(shutil.which("openroad")) and st.tech_lef().is_file()
+except (OSError, ValueError, KeyError, subprocess.CalledProcessError):
     HAS_STA = False
 
 # views/sram_256x32.lef's SIZE 676.530 BY 611.625 um: the macro's 3.6 um margin
@@ -624,12 +643,6 @@ def coverage(out: Path) -> dict:
     return json.loads((out / gl.COVERAGE_REPORT).read_text())
 
 
-def table_key(table: dict) -> tuple:
-    """The Liberty key of one coverage table: the pin, timing type, `when`
-    and table name the checker indexes a file's tables by (#2677)."""
-    return (table["pin"], table["timing_type"], table["when"], table["table"])
-
-
 def parsed_records(*paths: Path) -> tuple[cl.RecordTables, ...]:
     """A new parse of each record in `paths`; given none, of the four
     committed records in the argument order of `cl.check_traced`, so a test
@@ -713,6 +726,25 @@ WEN_BLOCK = ("    bus (WEN)", "    bus (Q)")
 CEN_BLOCK = ("    pin (CEN)", "    pin (GWEN)")
 Q_BLOCK = ("    bus (Q)", "    pg_pin (VDD)")
 VDD_BLOCK = ("    pg_pin (VDD)", "    pg_pin (VSS)")
+SLEW_AXIS, LOAD_AXIS = "input_net_transition", "total_output_net_capacitance"
+
+
+def template(*variables: tuple[str, str], name: str = "clk_to_q") -> str:
+    """One `lu_table_template` group stating `variables` in the order given."""
+    lines = "".join(f"    {n} : {v};\n" for n, v in variables)
+    return f"  lu_table_template ({name}) {{\n{lines}  }}\n"
+
+
+def stated(*variables: tuple[str, str]) -> str:
+    """The attributes of a template as the checker's diagnostic quotes them."""
+    return str([f"{n} : {v}" for n, v in variables])
+
+
+# The template every view carries, and the same axes under each other's
+# number (#2719).
+AXES = (("variable_1", SLEW_AXIS), ("variable_2", LOAD_AXIS))
+AXES_EXCHANGED = (("variable_2", SLEW_AXIS), ("variable_1", LOAD_AXIS))
+TEMPLATE = template(*AXES)
 D_HOLD = 'timing_type : hold_rising;\n        when : "!CEN & !GWEN";\n        fall_constraint'
 WEN_HOLD = 'timing_type : hold_rising;\n        when : "!CEN & !GWEN";\n        rise_constraint'
 # `CEN`'s write-mode setup group whole (#2677): the one `setup_rising` group
@@ -829,6 +861,18 @@ def view_pair(text: str) -> tuple[int, int]:
     return tuple(
         int(Decimal(re.search(table + r' \(scalar\) \{\s*values \("([\d.]+)"\)', clk).group(1)))
         for table in ("rise_constraint", "fall_constraint")
+    )
+
+
+def clk_widths_refused(cid: str, *carried: str) -> str:
+    """The pair check's refusal of an entry whose `min_pulse_width` tables
+    are not the two `CLK` widths alone (#2710), naming each table the entry
+    does carry -- `carried`, rise tables first and each edge's in the
+    entry's own order."""
+    return (
+        f"{cid}: the min_pulse_width tables must be the two CLK widths alone, an unconditional "
+        "rise_constraint from ['high'] and fall_constraint from ['low'], but are: "
+        + (", ".join(carried) or "none")
     )
 
 
@@ -1154,6 +1198,201 @@ class ClkPairTest(Scratch):
         self.assertEqual(substitutions, 27 * 26 * 3)
         # The trace cannot be what refuses them: it passes most.
         self.assertGreater(traced, substitutions // 2)
+
+    def test_a_width_under_another_pin_cannot_hide_a_failed_pair(self):
+        """`tt_125c_2.97v` fails 8 / 4 ns and ships 8 / 6 ns. A generator that
+        writes the failed 4 ns low on `CLK` and keeps the 6 ns it displaced
+        as a `min_pulse_width` table of `CEN` writes a view and a report that
+        agree and trace. The pair check used to index the widths by edge
+        alone, so `CEN`'s 6 ns stood as the low width of the pair and the
+        failed clock passed (#2710). That generator run is made here and its
+        view refused. At each of the nine corners whose minima fail together,
+        the failed pair on `CLK` with the displaced high width copied to
+        `GWEN` and the low one to `CEN` is refused the same, listed before
+        `CLK`'s tables or after them, although the trace passes every case;
+        and without the copies the pair is graded FAIL, so no listing of them
+        is what the verdict depends on."""
+        cid, lib = "tt_125c_2.97v", "sram_256x32__tt_125C_2v97.lib"
+        failed = graded_fail()
+        self.assertEqual(failed[lib], {(8, 4)})
+        build = gl.coverage_report
+
+        def hidden(*args, **kwargs) -> dict:
+            """The generator's report with `cid` stating the failed 4 ns low
+            on `CLK` and the shipped 6 ns low under `CEN`, after it."""
+            report = build(*args, **kwargs)
+            tables = next(s for s in report["shipped"] if s["corner_id"] == cid)["tables"]
+            low = tables[-1]
+            self.assertEqual(st.table_key(low), ("CLK", "min_pulse_width", None, "fall_constraint"))
+            self.assertEqual(low["values"], ["6.00"])
+            tables.append(dict(low, pin="CEN"))
+            low["values"] = ["4.00"]
+            return report
+
+        with mock.patch.object(gl, "coverage_report", side_effect=hidden):
+            out = self.gen(name="hidden")
+        self.assertEqual(view_pair((out / gl.LIB_SUBDIR / lib).read_text()), (8, 4))
+        self.assertEqual(
+            validate(out),
+            (
+                [
+                    clk_widths_refused(
+                        cid,
+                        "rise_constraint of CLK (None) from ['high']",
+                        "fall_constraint of CLK (None) from ['low']",
+                        "fall_constraint of CEN (None) from ['low']",
+                    )
+                ],
+                None,
+            ),
+        )
+
+        report = coverage(self.gen())
+        records = parsed_records()
+        pulse, pairs = records[1], cl.pair_record(PAIR)
+        rise, fall = (
+            "{0} of {{0}} (None) from ['{1}']".format(table, axis)
+            for table, axis in (("rise_constraint", "high"), ("fall_constraint", "low"))
+        )
+        hiding = 0
+        for entry in report["shipped"]:
+            name = Path(entry["file"]).name
+            if not failed[name]:
+                continue
+            ((high, low),) = failed[name]
+            stating = copy.deepcopy(entry)
+            clk = [t for t in stating["tables"] if t["pin"] == "CLK"]
+            self.assertEqual([t["deck"] for t in clk], [["high"], ["low"]])
+            copies = [
+                dict(copy.deepcopy(t), pin=pin) for t, pin in zip(clk, ("GWEN", "CEN"), strict=True)
+            ]
+            for t, width in zip(clk, (high, low), strict=True):
+                t["values"] = [f"{width}.00"]
+            with self.subTest(corner=entry["corner_id"]):
+                self.assertEqual(
+                    cl.check_pair(stating, pulse, pairs),
+                    [
+                        f"{entry['corner_id']}: states the CLK pair {high}.00 ns high / {low}.00 ns low, "
+                        "which the pair record grades FAIL"
+                    ],
+                )
+                for tables, carried in (
+                    (copies + stating["tables"], ("GWEN", "CLK", "CEN", "CLK")),
+                    (stating["tables"] + copies, ("CLK", "GWEN", "CLK", "CEN")),
+                ):
+                    hidden_by = {**stating, "tables": tables}
+                    self.assertEqual(cl.check_traced(hidden_by, *records), [])
+                    self.assertEqual(
+                        cl.check_pair(hidden_by, pulse, pairs),
+                        [
+                            clk_widths_refused(
+                                entry["corner_id"],
+                                *(
+                                    text.format(pin)
+                                    for text, pin in zip((rise, rise, fall, fall), carried, strict=True)
+                                ),
+                            )
+                        ],
+                    )
+                    hiding += 1
+        self.assertEqual(hiding, 9 * 2)
+
+    def test_the_pair_is_the_two_clk_tables_alone_in_either_order(self):
+        """The pair check reads every `min_pulse_width` table of an entry as
+        a list (#2710): `CLK`'s unconditional `rise_constraint` from the high
+        axis and `fall_constraint` from the low one, and nothing else. Listed
+        fall first, every shipped entry passes as it does rise first, and a
+        pair graded FAIL is graded FAIL. A table missing, one more -- a
+        repeated one, one under a condition, one of another pin -- and a
+        width cited to the other axis are each refused with every table the
+        entry does carry named, whatever the widths are."""
+        report = coverage(self.gen())
+        pulse, pairs = cl.record_tables(PULSE.read_text()), cl.pair_record(PAIR)
+
+        def named(table: dict) -> str:
+            return f"{table['table']} of {table['pin']} ({table['when']!r}) from {table['deck']}"
+
+        def checked(entry: dict, *widths: dict) -> list[str]:
+            """The pair check of `entry` with `widths`, in that order, as its
+            only `min_pulse_width` tables, after every other table it has."""
+            rest = [t for t in entry["tables"] if t["timing_type"] != "min_pulse_width"]
+            self.assertEqual(len(rest), len(entry["tables"]) - 2)
+            return cl.check_pair({**entry, "tables": [*rest, *widths]}, pulse, pairs)
+
+        shapes = 0
+        for entry in report["shipped"]:
+            cid = entry["corner_id"]
+            rise, fall = (t for t in entry["tables"] if t["timing_type"] == "min_pulse_width")
+            self.assertEqual(
+                [st.table_key(t) + (t["deck"],) for t in (rise, fall)],
+                [
+                    ("CLK", "min_pulse_width", None, "rise_constraint", ["high"]),
+                    ("CLK", "min_pulse_width", None, "fall_constraint", ["low"]),
+                ],
+            )
+            with self.subTest(corner=cid):
+                self.assertEqual(checked(entry, rise, fall), [])
+                self.assertEqual(checked(entry, fall, rise), [])
+                self.assertEqual(
+                    cl.check_pair({**entry, "tables": entry["tables"][::-1]}, pulse, pairs), []
+                )
+                for widths, carried in (
+                    # a width missing
+                    ((), ()),
+                    ((rise,), (rise,)),
+                    ((fall,), (fall,)),
+                    # one entry more: repeated, conditional, of another pin
+                    ((rise, fall, rise), (rise, rise, fall)),
+                    ((rise, fall, fall), (rise, fall, fall)),
+                    *(
+                        ((rise, fall, extra), carried)
+                        for more in ({"when": "!CEN"}, {"pin": "CEN"}, {"pin": "GWEN"})
+                        for extra, carried in (
+                            ({**rise, **more}, (rise, {**rise, **more}, fall)),
+                            ({**fall, **more}, (rise, fall, {**fall, **more})),
+                        )
+                    ),
+                    # the two tables, but not CLK's unconditional ones
+                    *(
+                        (moved, moved)
+                        for more in ({"when": "!CEN"}, {"pin": "CEN"})
+                        for moved in (
+                            ({**rise, **more}, fall),
+                            (rise, {**fall, **more}),
+                            ({**rise, **more}, {**fall, **more}),
+                        )
+                    ),
+                    # a width cited to the other axis, or to both
+                    *(
+                        (moved, moved)
+                        for moved in (
+                            ({**rise, "deck": ["low"]}, fall),
+                            (rise, {**fall, "deck": ["high"]}),
+                            ({**rise, "deck": ["low"]}, {**fall, "deck": ["high"]}),
+                            ({**rise, "deck": ["high", "low"]}, fall),
+                        )
+                    ),
+                    # two tables of one edge
+                    (
+                        (rise, {**fall, "table": "rise_constraint"}),
+                        (rise, {**fall, "table": "rise_constraint"}),
+                    ),
+                ):
+                    want = [clk_widths_refused(cid, *map(named, carried))]
+                    self.assertEqual(checked(entry, *widths), want)
+                    shapes += 1
+        self.assertEqual(shapes, 22 * 27)
+
+        # Order has no bearing on the verdict of the pair itself either.
+        cid = "tt_25c_2.97v"
+        entry = copy.deepcopy(next(s for s in report["shipped"] if s["corner_id"] == cid))
+        for t in entry["tables"]:
+            if t["pin"] == "CLK":
+                t["values"] = ["6.00" if t["table"] == "rise_constraint" else "4.00"]
+        graded = [f"{cid}: states the CLK pair 6.00 ns high / 4.00 ns low, which the pair record grades FAIL"]
+        self.assertEqual(cl.check_pair(entry, pulse, pairs), graded)
+        entry["tables"].reverse()
+        self.assertEqual(cl.check_pair(entry, pulse, pairs), graded)
 
     def test_a_citation_names_its_corner_by_axes_and_is_read_by_its_own_label(self):
         """A row label names a corner by its process and temperature as the
@@ -2395,20 +2634,15 @@ class GeneratorTest(Scratch):
             [(group, list(edges.items())) for group, edges in cl.CONSTRAINT_DECKS.items()],
         )
         # The OpenSTA reader names the same tables (#2677): the setup and
-        # hold tables its scenes read are the mapping's, and the two it
-        # reads only where measured are the `arc_d_zero` ones, so an arc
-        # added to one list and not the other fails here.
-        probed = [
-            check
-            for _name, _analysis, checks in st.SCENES
-            for check in checks
-            if check.key is not None and check.key[1] in cl.ARC_CELLS
-        ]
+        # hold tables it holds a coverage entry to are the mapping's, and
+        # the two it allows only where measured are the `arc_d_zero` ones,
+        # so an arc added to one list and not the other fails here.
         self.assertEqual(
-            {check.key for check in probed},
+            {key for key in st.REQUIRED_TABLES | st.D_ZERO if key[1] in cl.ARC_CELLS},
             {(*group, table) for group, edges in cl.CONSTRAINT_DECKS.items() for table in edges},
         )
-        self.assertEqual({check.key for check in probed if check.optional}, set(cl.D_ZERO_TABLES))
+        self.assertEqual(st.D_ZERO, set(cl.D_ZERO_TABLES))
+        self.assertFalse(st.REQUIRED_TABLES & st.D_ZERO)
         self.assertEqual(
             groups["Q"],
             {
@@ -3314,6 +3548,12 @@ class GeneratorTest(Scratch):
                 [(row, row.replace("`4:P 6:P 8:P", "`4:P 4:F 6:P 8:P"))],
                 "does not follow from its map",
             ),
+            # The sweep states this minimum and notes the 4 ns pass; the two
+            # benches that share the map check read the row (#2701).
+            "pass recorded below the minimum": (
+                [(row, row.replace("| 6 ns | `4:F 6:P 8:P", "| 8 ns | `4:P 6:F 8:P"))],
+                "high width '8 ns' does not follow from its map",
+            ),
             "floor marker misstated": (
                 [(row, row.replace("4 ns (grid floor)", "4 ns"))],
                 "misstates the grid floor",
@@ -3766,23 +4006,16 @@ class CheckerTest(GeneratedViews):
         )
 
     def test_the_required_tables_are_the_opensta_checks_own(self):
-        """#2677: the tables a view must carry are the Liberty keys of the
-        checks ``views/check_liberty_sta.py`` reads, less its two optional
-        ones -- one set, bound by the checker, not a list of its own -- and
-        every committed view carries each of them."""
-        expected = {
-            check.key
-            for _, _, checks in st.SCENES
-            for check in checks
-            if check.key is not None and not check.optional
-        }
+        """#2677: the tables a view must carry are the set
+        ``views/check_liberty_sta.py`` holds each coverage entry to -- one
+        set, bound by the checker, not a list of its own -- and every
+        committed view carries those 26 and no other but the two of
+        `arc_d_zero`."""
         self.assertIs(cl.REQUIRED_TABLES, st.REQUIRED_TABLES)
-        self.assertEqual(cl.REQUIRED_TABLES, expected)
-        self.assertEqual((len(expected), sum(len(c[2]) for c in st.SCENES)), (26, 41))
+        self.assertEqual(len(st.REQUIRED_TABLES), 26)
         for entry in coverage(ROOT / "views")["shipped"]:
-            self.assertLessEqual(
-                expected, {table_key(t) for t in entry["tables"]}, entry["corner_id"]
-            )
+            tables = {st.table_key(t) for t in entry["tables"]}
+            self.assertEqual(tables - st.D_ZERO, st.REQUIRED_TABLES, entry["corner_id"])
 
     def test_a_table_missing_from_the_view_and_its_coverage_together_is_rejected(self):
         """#2677: write-mode `CEN` setup dropped from the view and from its
@@ -3793,22 +4026,22 @@ class CheckerTest(GeneratedViews):
         condition and the edge."""
         key = ("CEN", "setup_rising", "!GWEN", "fall_constraint")
         entry = copy.deepcopy(self.entry)
-        self.assertEqual(sum(table_key(t) == key for t in entry["tables"]), 1)
-        entry["tables"] = [t for t in entry["tables"] if table_key(t) != key]
+        self.assertEqual(sum(st.table_key(t) == key for t in entry["tables"]), 1)
+        entry["tables"] = [t for t in entry["tables"] if st.table_key(t) != key]
         text = self.in_block(CEN_BLOCK, CEN_WRITE_SETUP, "")
         self.assertIn('when : "GWEN";\n        fall_constraint', text)
         self.assertEqual(self.errors_for(text, entry), [self.required_error(key)])
 
     def test_every_required_table_is_required_by_its_own_key(self):
-        """Each of the 26 tables the OpenSTA checks read, dropped from the
+        """Each of the 26 tables the OpenSTA checker requires, dropped from the
         view and from its coverage entry together, is refused by name and by
         nothing else: a pin's other tables, under another mode or edge,
         cannot stand in for it."""
         for key in sorted(cl.REQUIRED_TABLES):
             with self.subTest(key=key):
                 entry = copy.deepcopy(self.entry)
-                self.assertEqual(sum(table_key(t) == key for t in entry["tables"]), 1)
-                entry["tables"] = [t for t in entry["tables"] if table_key(t) != key]
+                self.assertEqual(sum(st.table_key(t) == key for t in entry["tables"]), 1)
+                entry["tables"] = [t for t in entry["tables"] if st.table_key(t) != key]
                 errors = self.errors_for(self.without_table(self.text, key), entry)
                 self.assertEqual(errors, [self.required_error(key)])
 
@@ -4387,6 +4620,181 @@ class CheckerTest(GeneratedViews):
             vdd * 2,
             declared.format("VDD", "pg_pin (VDD)", "pg_pin (VDD)"),
         )
+
+    def test_a_template_is_read_by_attribute_name_in_either_line_order(self):
+        """A table's `index_1` is the input slew and its `index_2` the output
+        load because the template states them as `variable_1` and
+        `variable_2` (#2719). The two are read by attribute name, so the
+        lines pass in either order -- OpenSTA reads both orders alike, and
+        the checker used to refuse the second -- and so does a template of
+        another name that its tables follow. A table must still name a
+        template the library declares."""
+        self.assertEqual(self.text.count(TEMPLATE), 1)
+        reordered = template(*reversed(AXES))
+        renamed = self.text.replace("(clk_to_q)", "(q_by_load)")
+        self.assertEqual(renamed.count("(q_by_load)"), 5)  # it and its four tables
+        accepted = {
+            "as generated": self.text,
+            "the two lines in the other order": self.text.replace(TEMPLATE, reordered),
+            "renamed with its tables": renamed,
+            "renamed and in the other order": renamed.replace(
+                template(*AXES, name="q_by_load"),
+                template(*reversed(AXES), name="q_by_load"),
+            ),
+            "a second template no table names": self.text.replace(
+                TEMPLATE, TEMPLATE + template(*reversed(AXES), name="spare")
+            ),
+        }
+        self.assertEqual(len(set(accepted.values())), len(accepted))  # five files
+        for name, text in accepted.items():
+            with self.subTest(name):
+                self.assertEqual(self.errors_for(text), [])
+        self.fault(
+            "a table of a template the library does not declare",
+            "cell_rise (clk_to_q)",
+            "cell_rise (q_by_load)",
+            f"cell_rise (q_by_load) values ['{', '.join(TT_RISE)}'] do not fit q_by_load",
+            block=Q_BLOCK,
+        )
+        with self.subTest("the template renamed without its tables"):
+            errors = self.errors_for(
+                self.text.replace(TEMPLATE, template(*AXES, name="q_by_load"))
+            )
+            self.assertEqual(
+                sorted(
+                    e.split(": ", 1)[1].split(" (")[0]
+                    for e in errors
+                    if e.endswith("do not fit clk_to_q")
+                ),
+                ["cell_fall", "cell_rise", "fall_transition", "rise_transition"],
+            )
+
+    def test_a_template_with_an_axis_under_another_number_is_rejected(self):
+        """The two axes under each other's number -- the one slew is then
+        read as the only load, and OpenSTA reports one `Q` delay at 20 and
+        at 100 fF -- passed while the checker compared the values in line
+        order and dropped their names (#2719), and so did the load as
+        `variable_3`. Each is refused, with a missing, repeated, extra or
+        misnamed axis, in one diagnostic quoting the attributes as stated.
+        Every declaration is read: a faulty template is refused ahead of a
+        sound one of its own name, which used to stand in for it, as well as
+        behind it, and under a name no table follows."""
+        where = f"{self.path.name} ({self.entry['corner_id']})"
+
+        def refused(*variables: tuple[str, str], name: str = "clk_to_q") -> str:
+            return (
+                f"{where}: lu_table_template {name} states {stated(*variables)}, "
+                "expected ['variable_1 : input_net_transition', "
+                "'variable_2 : total_output_net_capacitance']"
+            )
+
+        v1, v2, v3 = "variable_1", "variable_2", "variable_3"
+        for name, variables in {
+            "the two numbers exchanged": AXES_EXCHANGED,
+            "the two values exchanged": ((v1, LOAD_AXIS), (v2, SLEW_AXIS)),
+            "the load as variable_3": ((v1, SLEW_AXIS), (v3, LOAD_AXIS)),
+            "the slew as variable_0": (("variable_0", SLEW_AXIS), (v2, LOAD_AXIS)),
+            "both one number up": ((v2, SLEW_AXIS), (v3, LOAD_AXIS)),
+            "no number": (("variable_", SLEW_AXIS), (v2, LOAD_AXIS)),
+            "the slew alone": ((v1, SLEW_AXIS),),
+            "the load alone": ((v2, LOAD_AXIS),),
+            "no axis": (),
+            "a third axis": (*AXES, (v3, LOAD_AXIS)),
+            "the load on both": ((v1, LOAD_AXIS), (v2, LOAD_AXIS)),
+            "another slew": ((v1, "input_transition_time"), (v2, LOAD_AXIS)),
+            "another load": ((v1, SLEW_AXIS), (v2, "total_output_net_capacitances")),
+        }.items():
+            with self.subTest(name):
+                self.assertEqual(
+                    self.errors_for(self.text.replace(TEMPLATE, template(*variables))),
+                    [refused(*variables)],
+                )
+        faulty = template(*AXES_EXCHANGED)
+        spare = template(*AXES_EXCHANGED, name="spare")
+        named = refused(*AXES_EXCHANGED)
+        named_spare = refused(*AXES_EXCHANGED, name="spare")
+        for name, new, expected in (
+            ("ahead of a sound one of its name", faulty + TEMPLATE, [named]),
+            ("behind a sound one of its name", TEMPLATE + faulty, [named]),
+            ("on both sides of a sound one", faulty + TEMPLATE + faulty, [named] * 2),
+            ("ahead, under a name no table follows", spare + TEMPLATE, [named_spare]),
+            ("behind, under a name no table follows", TEMPLATE + spare, [named_spare]),
+        ):
+            with self.subTest(name):
+                self.assertEqual(
+                    self.errors_for(self.text.replace(TEMPLATE, new)), expected
+                )
+        # An axis is a simple attribute. One in either other form the grammar
+        # has is refused beside the two sound ones, whose count and names it
+        # leaves alone, and does not stand in for one of them.
+        slew, load = (f"{n} : {v}" for n, v in AXES)
+        for name, old, new, expected in (
+            ("a third axis as a complex attribute", "  }\n",
+             f"    variable_3 ({SLEW_AXIS});\n  }}\n",
+             [slew, load, f"variable_3 ({SLEW_AXIS})"]),
+            ("a third axis of two values", "  }\n",
+             f"    variable_3 ({SLEW_AXIS}, {LOAD_AXIS});\n  }}\n",
+             [slew, load, f"variable_3 ({SLEW_AXIS}, {LOAD_AXIS})"]),
+            ("a third axis as a group", "  }\n",
+             f"    variable_3 ({SLEW_AXIS}) {{ }}\n  }}\n",
+             [slew, load, f"variable_3 ({SLEW_AXIS})"]),
+            ("the load as a complex attribute", f"{load};",
+             f"variable_2 ({LOAD_AXIS});", [slew, f"variable_2 ({LOAD_AXIS})"]),
+        ):  # fmt: skip
+            with self.subTest(name):
+                self.assertEqual(TEMPLATE.count(old), 1)
+                self.assertEqual(
+                    self.errors_for(
+                        self.text.replace(TEMPLATE, TEMPLATE.replace(old, new))
+                    ),
+                    [
+                        f"{where}: lu_table_template clk_to_q states {expected}, expected {[slew, load]}"
+                    ],
+                )
+        with self.subTest("its own index_1 and index_2"):  # complex, and no axis
+            own = '    index_1 ("0.080");\n    index_2 ("0.020, 0.100");\n  }\n'
+            self.assertEqual(
+                self.errors_for(
+                    self.text.replace(TEMPLATE, TEMPLATE.replace("  }\n", own))
+                ),
+                [],
+            )
+        # A later line does not stand in for an earlier one of its name: the
+        # load first stated as `variable_1` is refused by this rule too, not
+        # only as a repeated attribute.
+        for first in (LOAD_AXIS, SLEW_AXIS):
+            twice = ((v1, first), *AXES)
+            with self.subTest("variable_1 twice", first=first):
+                self.assertCountEqual(
+                    self.errors_for(self.text.replace(TEMPLATE, template(*twice))),
+                    [
+                        f"{where}: library ({self.path.stem}) / lu_table_template (clk_to_q) repeats variable_1",
+                        refused(*twice),
+                    ],
+                )
+
+    def test_a_template_without_a_name_is_rejected(self):
+        """An unnamed template and a table that names none are both `()`, and
+        matched each other (#2719). The declaration is refused, and is no
+        template its tables can fit, blank names included."""
+        self.assertEqual(self.text.count("(clk_to_q)"), 5)  # it and its four tables
+        tables = ["cell_fall", "cell_rise", "fall_transition", "rise_transition"]
+        unnamed = "a lu_table_template has no name"
+        for arg in ("()", '("")', '(" ")'):
+            with self.subTest(arg):
+                errors = [
+                    e.split("): ", 1)[1]
+                    for e in self.errors_for(self.text.replace("(clk_to_q)", arg))
+                ]
+                self.assertEqual(errors.count(unnamed), 1)
+                self.assertEqual(
+                    sorted(e.split(" (")[0] for e in errors if " do not fit " in e),
+                    tables,
+                )
+            with self.subTest(arg, beside="a sound one"):
+                spare = TEMPLATE.replace("(clk_to_q)", arg)
+                errors = self.errors_for(self.text.replace(TEMPLATE, TEMPLATE + spare))
+                self.assertEqual([e.split("): ", 1)[1] for e in errors], [unnamed])
 
     def repeated(self, text: str) -> list[str]:
         return cl.repeated_attributes(cl.parse_liberty(text, "t")[0])
@@ -5603,6 +6011,181 @@ class CapacitanceTest(GeneratedViews):
             with self.assertRaisesRegex(gl.RecordError, "bit spread"):
                 gl.collect_capacitance(path)
 
+    def cap_table(self, section: str) -> tuple[str, list[str], str]:
+        """``(text before, data rows, text after)`` of the committed record
+        around the table of `section`: a fixture changes the rows and joins
+        the three back."""
+        text = CAP.read_text()
+        body = text.index("|\n", text.index("|---", text.index(f"### {section}\n"))) + 2
+        end = text.index("\n\n", body) + 1
+        return text[:body], text[body:end].splitlines(), text[end:]
+
+    def cap_record(self, before: str, rows: list[str], after: str) -> Path:
+        path = self.tmp / "cap.md"
+        path.write_text(before + "".join(row + "\n" for row in rows) + after)
+        return path
+
+    def test_a_pin_with_two_wire_rows_is_refused_by_both_readers(self):
+        """A second wire row of a pin is not that pin's load (#2712). Before,
+        both readers kept the last row of a name, so a second `CLK` row after
+        the first wrote its 1.080 fF in place of 10.802 fF into all 27 views,
+        which then passed the checker, and the same row before the first
+        changed nothing. Each of the six pins is refused by both, by name,
+        whichever row comes last, whether or not the two agree and whether or
+        not both are spelled alike -- and the generator creates no output."""
+        before, rows, after = self.cap_table(gl.CAP_WIRE_SECTION)
+        self.assertEqual(
+            [row.split(" | ")[0] for row in rows],
+            [f"| `{pin}`" for pin in (*gl.CAP_PINS, "CLK")],
+        )
+        for at, row in enumerate(rows):
+            pin, bits, _, _ = (cell.strip("`") for cell in row.strip("| ").split(" | "))
+            other = f"| `{pin}` | {bits} | 1.080 | 1.080 |"
+            self.assertNotEqual(other, row)
+            for case, stated in (
+                ("another load, after", rows[: at + 1] + [other] + rows[at + 1 :]),
+                ("another load, before", rows[:at] + [other] + rows[at:]),
+                ("the same load", rows[:at] + [row] + rows[at:]),
+                ("the same load, bare name", rows + [row.replace("`", "")]),
+            ):
+                with self.subTest(pin=pin, case=case):
+                    self.assertEqual(len(stated), 7)
+                    path = self.cap_record(before, stated, after)
+                    out = self.tmp / "refused"
+                    self.assertEqual(
+                        cli(gl, "--out-dir", out, "--cap-record", path),
+                        (
+                            1,
+                            f"FAIL: RecordError: {path.name}: {gl.CAP_WIRE_SECTION}: "
+                            f"pin {pin} appears twice\n",
+                        ),
+                    )
+                    self.assertFalse(out.exists())
+                    self.assertEqual(
+                        validate(self.out, cap=path),
+                        (
+                            [
+                                "cannot read the ratified interface or the records: "
+                                f"{path.name}: {cl.CAP_WIRE_SECTION}: row {pin} appears twice"
+                            ],
+                            None,
+                        ),
+                    )
+
+    def test_a_corner_with_two_device_rows_is_refused_by_both_readers(self):
+        """The same rule over the two per-corner tables the loads are summed
+        from: a second row of a corner, after or before the first, is refused
+        by both readers at each of the 54 rows (#2712). The generator already
+        refused it; the checker kept the last."""
+        for section in (gl.CAP_LOW_SECTION, gl.CAP_CLK_SECTION):
+            before, rows, after = self.cap_table(section)
+            self.assertEqual(
+                [row.split(" | ")[0] for row in rows],
+                [f"| `{cid}`" for cid in gl.corner_ids()],
+            )
+            for at, (cid, row) in enumerate(zip(gl.corner_ids(), rows, strict=True)):
+                cells = row.split(" | ")
+                other = " | ".join([cells[0], "9.999", *cells[2:]])
+                self.assertNotEqual(other, row)
+                for stated in (
+                    rows[: at + 1] + [other] + rows[at + 1 :],
+                    rows[:at] + [other] + rows[at:],
+                ):
+                    path = self.cap_record(before, stated, after)
+                    with self.assertRaisesRegex(
+                        gl.RecordError,
+                        f"^{re.escape(f'{path.name}: {section}: corner {cid} appears twice')}$",
+                    ):
+                        gl.collect_capacitance(path)
+                    with self.assertRaisesRegex(
+                        cl.LibertyError,
+                        f"^{re.escape(f'{section}: row {cid} appears twice')}$",
+                    ):
+                        cl.record_tables(path.read_text())
+
+    def test_the_wire_rows_are_read_the_same_in_any_order(self):
+        """One row per pin is the whole requirement: all 720 orders of the
+        six wire rows give both readers the committed record's loads, with
+        the names in backticks as the record writes them or bare (#2712)."""
+        before, rows, after = self.cap_table(gl.CAP_WIRE_SECTION)
+        collected = gl.collect_capacitance(CAP)
+        columns = cl.cap_columns(cl.record_tables(CAP.read_text()))
+        self.assertEqual(sorted(columns[cl.CAP_WIRE_SECTION]), sorted((*gl.CAP_PINS, "CLK")))
+        orders = list(itertools.permutations(rows))
+        self.assertEqual(len(orders), 720)
+        for n, order in enumerate(orders):
+            # Every order as written, and every other one with bare names.
+            stated = [row.replace("`", "") for row in order] if n % 2 else list(order)
+            path = self.cap_record(before, stated, after)
+            self.assertEqual(gl.collect_capacitance(path), collected, stated)
+            got = cl.cap_columns(cl.record_tables(path.read_text()))
+            self.assertEqual(
+                {pin: row["largest"] for pin, row in got[cl.CAP_WIRE_SECTION].items()},
+                {pin: row["largest"] for pin, row in columns[cl.CAP_WIRE_SECTION].items()},
+                stated,
+            )
+            self.assertEqual(
+                [got[s] for s in (cl.CAP_LOW_SECTION, cl.CAP_CLK_SECTION)],
+                [columns[s] for s in (cl.CAP_LOW_SECTION, cl.CAP_CLK_SECTION)],
+            )
+
+    def test_a_wire_table_that_is_not_the_six_pins_is_refused(self):
+        """The generator's other refusals of the wire table, now the shared
+        row reader's: a renamed column, a pin that is not an input of the
+        macro and a pin with no row each fail the run by name."""
+        before, rows, after = self.cap_table(gl.CAP_WIRE_SECTION)
+        label = f"cap.md: {gl.CAP_WIRE_SECTION}"
+        head = "| Pin | bits | smallest | largest |"
+        self.assertTrue(before.endswith(head + "\n|---|---|---|---|\n"), before[-80:])
+        for case, text, message in (
+            (
+                "renamed column",
+                (before.replace(head, head.replace("largest", "max")), rows, after),
+                f"{label}: header is ['Pin', 'bits', 'smallest', 'max'], "
+                "expected ['Pin', 'bits', 'smallest', 'largest']",
+            ),
+            (
+                "unknown pin",
+                (before, rows + ["| `Q` | 32 | 1.000 | 1.000 |"], after),
+                f"{label}: pin cell is not one of A, CEN, GWEN, D, WEN, CLK: '`Q`'",
+            ),
+            (
+                "missing pins",
+                (before, rows[1:-1], after),
+                f"{label}: no row for A, CLK",
+            ),
+        ):
+            with self.subTest(case):
+                path = self.cap_record(*text)
+                with self.assertRaisesRegex(gl.RecordError, f"^{re.escape(message)}$"):
+                    gl.collect_capacitance(path)
+
+    def test_a_table_no_load_is_read_from_may_repeat_its_labels(self):
+        """Only the three tables the loads are read from hold a label to one
+        row (#2712). The committed record's own array-content table states
+        `CLK` on several rows, and its `CLK`-high tables are in no view: the
+        checker still keeps the last row of a label there, and a corner
+        stated twice in one changes what neither reader collects."""
+        section = "Array content and simultaneous switching (`tt_25c_3.30v`, fF)"
+        _, rows, _ = self.cap_table(section)
+        stated = [[cell.strip() for cell in row.strip()[1:-1].split("|")] for row in rows]
+        last = {cells[0].strip("`"): cells for cells in stated}
+        self.assertGreater(sum(cells[0] == "`CLK`" for cells in stated), 1)
+        self.assertEqual(cl.record_tables(CAP.read_text())[section]["rows"], last)
+        held = "Device load, CLK high, held 0 (fF)"
+        self.assertNotIn(held, cl.CAP_SECTIONS)
+        before, rows, after = self.cap_table(held)
+        cells = rows[0].split(" | ")
+        path = self.cap_record(
+            before, rows + [" | ".join([cells[0], "9.999", *cells[2:]])], after
+        )
+        self.assertEqual(gl.collect_capacitance(path), gl.collect_capacitance(CAP))
+        tables = cl.record_tables(path.read_text())
+        self.assertEqual(tables[held]["rows"][gl.corner_ids()[0]][1], "9.999")
+        self.assertEqual(
+            cl.cap_columns(tables), cl.cap_columns(cl.record_tables(CAP.read_text()))
+        )
+
     def test_an_output_with_a_capacitance_fails(self):
         errors = self.failures("      direction : output;\n", "      direction : output;\n      capacitance : 0.001000;\n")
         self.assertTrue(any("Q is not an input" in e for e in errors), errors)
@@ -5641,16 +6224,14 @@ class OpenStaTest(Scratch):
         out = self.gen()
         rc, said = self.sta(out, self.slow_view(out)[0])
         self.assertEqual((rc, said.count("PASS: ss_125C_2v97")), (0, 1), said)
-        self.assertIn(
-            "beside the macro LEF (no pin mismatch, no error, no warning) and used the views' numbers "
-            "in 41 timing checks, the propagated Q slew included",
-            said,
-        )
+        # 394 arcs and slews at each of the two loads: every bit of every bus.
+        self.assertEqual(said.splitlines()[-1], "PASS: 0 of 1 views failed; compared 788 values with OpenSTA")
 
     def test_each_changed_number_fails_its_own_check(self):
         """A `Q` slew, the `CLK` high width and the rising-`D` hold of
-        `arc_d_zero` (issue #840), all edited in one view: OpenSTA uses each
-        edited number, and no other check fails."""
+        `arc_d_zero` (issue #840), the slew alone and then all three edited
+        in one view: OpenSTA lists each edited number, and nothing else
+        differs."""
         out = self.gen()
         report, lib = self.slow_view(out)
         text = lib.read_text()
@@ -5658,6 +6239,7 @@ class OpenStaTest(Scratch):
         hold = bracket_ends(deck_cells(D_ZERO, "arc_d_zero", SLOW)[HOLD])[1]
         later = str(Decimal(hold) + Decimal("0.10"))
         rising_hold = "rise_constraint (scalar) {\n          "
+        edited = []
         for pin, old, new in (
             (("    bus (Q)", "\n  }\n"), values(rise), values(["0.500", rise[1]])),
             (CLK_BLOCK, values(["10.00"]), values(["6.00"])),
@@ -5667,27 +6249,41 @@ class OpenStaTest(Scratch):
             block = text[start : text.index(pin[1], start)]
             self.assertEqual(block.count(old), 1, old)
             text = text.replace(block, block.replace(old, new))
+            edited.append(text)
+        # With the slew alone edited, it is the first line: OpenSTA lists the
+        # slew it propagates to each of the 32 output ports at that load.
+        lib.write_text(edited[0])
+        rc, said = self.sta(out, report)
+        self.assertEqual(
+            (rc, said.splitlines()[1], said.splitlines()[21]),
+            (
+                1,
+                f"  CLK -> Q[0] slew ^ at 0.020 pF: OpenSTA has 0.5000, the report {Decimal(rise[0]):.4f}",
+                f"  and {32 - 20} more",
+            ),
+            said,
+        )
         lib.write_text(text)
         rc, said = self.sta(out, report)
         self.assertEqual(rc, 1, said)
-        # Everything the checker printed after the corner's own line: the
-        # three edited numbers, then its count of them.
+        # The width is listed at both loads, the hold on 32 bits at both and
+        # the slew on 32 bits at one. The checker prints the first 20.
+        lines = said.splitlines()
         self.assertEqual(
-            said.splitlines()[1:],
+            lines[1:3],
             [
-                f"FAIL: ss_125C_2v97: read: Q rise slew at 20 fF: OpenSTA used 0.5000, the view states {rise[0]}",
-                "FAIL: ss_125C_2v97: read: CLK high width: OpenSTA used 6.0000, the view states 10.00",
-                "FAIL: ss_125C_2v97: write: D hold rise, where measured: "
-                f"OpenSTA used {Decimal(later):.4f}, the view states {hold}",
-                "FAIL: 3 OpenSTA check(s) failed over 1 corner(s)",
+                "  CLK -> CLK width ^ -> v at 0.020 pF: OpenSTA has 6.0000, the report 10.0000",
+                "  CLK -> D[0] hold !CEN*!GWEN ^ -> ^ at 0.020 pF: "
+                f"OpenSTA has {Decimal(later):.4f}, the report {Decimal(hold):.4f}",
             ],
         )
+        self.assertEqual(lines[21], f"  and {2 + 64 + 32 - 20} more")
 
     def test_opensta_reports_no_check_where_the_d_zero_tables_are_unmeasured(self):
         """At a corner whose `arc_d_zero` row is not a clean PASS the view
         carries neither table, and OpenSTA reports no check for those two
-        edges (issue #840). `test_check_liberty_sta.py` holds the coverage
-        entry to listing both as unmeasured."""
+        edges (issue #840). `check_liberty.py` holds the coverage entry to
+        listing both as unmeasured."""
         out = self.gen(d_zero=self.d_zero_without(SLOW))
         report = self.slow_view(out)[0]
         (entry,) = report["shipped"]
@@ -5704,7 +6300,7 @@ class OpenStaTest(Scratch):
         rc, said = self.sta(out, report)
         self.assertEqual(rc, 1, said)
         self.assertIn(
-            "ss_125C_2v97: [WARNING ORD-2001] LEF macro sram_256x32 pin WEN[0] missing from liberty cell.",
+            "  [WARNING ORD-2001] LEF macro sram_256x32 pin WEN[0] missing from liberty cell.",
             said,
         )
 

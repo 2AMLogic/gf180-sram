@@ -227,7 +227,6 @@ def check_klt(report):
         elif not rows:
             status, note = "OPEN", "corner absent from report"
         else:
-            label = rows[0].get("corner_id") or label
             status, note = grade_corner(rows[0], expected_word)
         fail += status == "FAIL"
         open_ += status == "OPEN"
