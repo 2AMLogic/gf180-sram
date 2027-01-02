@@ -78,6 +78,12 @@ rule that must catch it:
   the row of a corner where it passed holds the same cells, whichever table
   cites it, and no shipped width may cite another corner's row; a supply a
   record spells its own way is still read under that spelling;
+* both readers take a pair row's verdict only from the run its own widths
+  name (#2681): the ``variant`` cell is the tag of those widths at the
+  layout-derived load, for each of the four pairs and for either verdict, so
+  each of the 27 rows is refused under each other pair variant and without
+  the load suffix, and a corner's failed minima are neither written nor
+  accepted on the tag and the PASS of the 8 / 6 ns run;
 * the generator and the timing renderer take the pulse record's rows from
   one reader, ``sim/lib/record_markdown.py``: the table under another
   heading supplies none to either (#772), and the record's table headers and
@@ -95,7 +101,8 @@ rule that must catch it:
   the group and the attribute; the library's two supply maps are two
   attributes), carries the wrong library name, corner, operating
   conditions, pins, directions, ``when``, timing type, table shape or a
-  repeated table; a value that differs from the coverage
+  repeated table, or declares a pin, bus or pg_pin of one name twice (#2674);
+  a value that differs from the coverage
   report, is in one but not the other, or is not the conservative end of a
   clean PASS row the record actually holds; a table whose two index axes are
   not the coverage report's, each axis to its own; a coverage report that is
@@ -697,6 +704,8 @@ D_BLOCK, A_BLOCK = ("    bus (D)", "    bus (WEN)"), ("    bus (A)", "    pin (C
 CLK_BLOCK = ("    pin (CLK)", "    bus (D)")
 WEN_BLOCK = ("    bus (WEN)", "    bus (Q)")
 CEN_BLOCK = ("    pin (CEN)", "    pin (GWEN)")
+Q_BLOCK = ("    bus (Q)", "    pg_pin (VDD)")
+VDD_BLOCK = ("    pg_pin (VDD)", "    pg_pin (VSS)")
 D_HOLD = 'timing_type : hold_rising;\n        when : "!CEN & !GWEN";\n        fall_constraint'
 WEN_HOLD = 'timing_type : hold_rising;\n        when : "!CEN & !GWEN";\n        rise_constraint'
 # `CEN`'s write-mode setup group whole (#2677): the one `setup_rising` group
@@ -1248,14 +1257,67 @@ class ClkPairTest(Scratch):
         self.assertFalse(pairs.common_totals_match)
         self.assertEqual(reads, [record])
 
-    def test_a_common_pair_row_from_another_variant_is_refused(self):
-        record = self.rewritten(
-            PAIR, [("| 8 / 6 ns | `h08_l06_blload` |", "| 8 / 6 ns | `h06_l04_blload` |")]
+    def test_a_pair_row_from_another_variant_is_refused(self):
+        """A row's verdict is the verdict of the run its variant cell names,
+        so the cell must be the tag of the row's own widths at the
+        layout-derived load, whichever of the four pairs the row states and
+        whether it passed or failed (#2681). With only that cell changed,
+        each reader refuses each of the 27 rows under each of the other
+        three pair variants and under its own tag without the load suffix,
+        which names the 20 fF stand-in's deck. The rows and the tags are the
+        record's own, split from its text through neither reader."""
+        rows = re.findall(
+            r"^(\| `[^`]+` \| (\d+ / \d+ ns) \| )`(h\d+_l\d+)_blload`( \| \*\*(PASS|FAIL)\*\* \|)",
+            PAIR.read_text(),
+            re.MULTILINE,
         )
-        with self.assertRaisesRegex(gl.RecordError, "is not from"):
-            gl.parse_pairs(record)
-        with self.assertRaisesRegex(cl.LibertyError, "is not from"):
-            cl.pair_record(record)
+        tags = sorted({tag for _, _, tag, _, _ in rows})
+        self.assertEqual((len(rows), len(tags)), (27, 4))
+        self.assertEqual({verdict for *_, verdict in rows}, {"PASS", "FAIL"})
+        refused = 0
+        for before, clock, own, after, _verdict in rows:
+            want = re.escape(f"a row stating {clock} is not from `{own}_blload`")
+            for named in [f"{tag}_blload" for tag in tags if tag != own] + [own]:
+                record = self.rewritten(
+                    PAIR, [(f"{before}`{own}_blload`{after}", f"{before}`{named}`{after}")]
+                )
+                with self.subTest(row=before, variant=named):
+                    with self.assertRaisesRegex(gl.RecordError, want):
+                        gl.parse_pairs(record)
+                    with self.assertRaisesRegex(cl.LibertyError, want):
+                        cl.pair_record(record)
+                    refused += 1
+        self.assertEqual(refused, 27 * 3 + 27)
+
+    def test_a_failed_pair_is_not_passed_on_the_tag_of_the_run_that_passed(self):
+        """`tt_25c_2.97v` fails its 6 / 4 ns minima and passes the 8 / 6 ns
+        run, so its view states 8 / 6 ns. A record that keeps the corner's
+        6 / 4 ns widths but carries the 8 / 6 ns run's tag and a PASS would
+        have the failed clock written as this corner's pair (#2681): the
+        generator writes nothing from it, and the checker does not read the
+        views against it."""
+        old = self.gen()
+        view = old / gl.LIB_SUBDIR / "sram_256x32__tt_025C_2v97.lib"
+        self.assertEqual(view_pair(view.read_text()), (8, 6))
+        record = self.rewritten(
+            PAIR,
+            [
+                (
+                    "| `tt/2.970V/25C` | 6 / 4 ns | `h06_l04_blload` | **FAIL** |",
+                    "| `tt/2.970V/25C` | 6 / 4 ns | `h08_l06_blload` | **PASS** |",
+                )
+            ],
+        )
+        refusal = "a row stating 6 / 4 ns is not from `h06_l04_blload`"
+        out = self.tmp / "wrong-clock"
+        rc, said = cli(gl, "--out-dir", out, "--pair-record", record)
+        self.assertEqual(rc, 1, said)
+        self.assertIn(refusal, said)
+        self.assertFalse(out.exists())
+        rc, said = cli(cl, "--out-dir", old, "--pair-record", record)
+        self.assertEqual(rc, 1, said)
+        self.assertIn(f"cannot read the ratified interface or the records: {record.name}: {refusal}", said)
+        self.assertNotIn("PASS:", said)
 
     def test_a_sweep_point_graded_fail_is_not_written(self):
         """A point of the sweep is passed over at a corner whose own stated
@@ -1925,41 +1987,71 @@ class GeneratorTest(Scratch):
                 self.assertFalse((out / gl.LIB_SUBDIR / f"sram_256x32__{gl.liberty_corner(cid)}.lib").exists())
                 self.assertEqual(diagnostics(out, TIMING, PULSE, slew=mutated), [])
 
-    def test_short_paired_counts_omit_the_corner_even_if_its_verdict_is_pass(self):
+    def test_short_edge_counts_omit_the_corner_even_if_its_verdict_is_pass(self):
+        """A `Q` row whose count is equal but short -- `159/159`, `0/0` --
+        is not a clean PASS in either record: the delay decks time the same
+        five reads of 32 bits as the transition decks, so `arcs timed` is
+        held to `160/160` as `edges paired` is. At both loads the corner is
+        omitted with its count, the checker passes that omission, and on the
+        committed views, where the corner ships, it fails on its own reading
+        of the row."""
         cid = "ss_25c_3.30v"
-        deck = "clkq_slew_c20"
-        text = deck_line(SLEW, deck, cid)
-        for count in ("159/159", "0/0"):
-            with self.subTest(count=count):
-                mutated = self.rewritten(SLEW, [(text, text.replace("160/160", count))])
-                out = self.gen(slew=mutated)
-                report = coverage(out)
-                self.assertEqual((report["shipped_count"], report["omitted_count"]), (26, 1))
-                omitted, = report["omitted"]
-                self.assertEqual(omitted["corner_id"], cid)
-                self.assertEqual(omitted["missing"], {deck: f"edges paired {count}"})
-                self.assertEqual(diagnostics(out, TIMING, PULSE, slew=mutated), [])
-                errors = diagnostics(ROOT / "views", TIMING, PULSE, slew=mutated)
-                self.assertTrue(any(f"{cid}: shipped although its {deck} row is not a clean PASS" in e for e in errors), errors)
-
-    def test_malformed_transition_spans_omit_the_corner(self):
-        cid = "tt_25c_3.30v"
-        for deck in gl.SLEW_DECKS:
-            row = deck_cells(SLEW, deck, cid)
-            text = row_text(row)
-            for column in (2, 3):
-                for malformed in ("0.577..0.277", "0.577..0.677 / 0.177..0.277"):
-                    with self.subTest(deck=deck, column=column, malformed=malformed):
-                        cells = row.copy()
-                        cells[column] = malformed
-                        mutated = self.rewritten(SLEW, [(text, row_text(cells))])
-                        out = self.gen(slew=mutated)
+        for record, decks, role, title in (
+            (SLEW, gl.SLEW_DECKS, "slew", "edges paired"),
+            (TIMING, tuple(gl.CLKQ_LOAD_PF), "timing", "arcs timed"),
+        ):
+            for deck in decks:
+                text = deck_line(record, deck, cid)
+                for count in ("159/159", "0/0"):
+                    with self.subTest(deck=deck, count=count):
+                        mutated = self.rewritten(record, [(text, text.replace("160/160", count))])
+                        out = self.gen(**{role: mutated})
                         report = coverage(out)
                         self.assertEqual((report["shipped_count"], report["omitted_count"]), (26, 1))
                         omitted, = report["omitted"]
                         self.assertEqual(omitted["corner_id"], cid)
-                        self.assertEqual(omitted["missing"], {deck: f"{gl.SLEW_HEAD[column]} {malformed}"})
-                        self.assertEqual(diagnostics(out, TIMING, PULSE, slew=mutated), [])
+                        self.assertEqual(omitted["missing"], {deck: f"{title} {count}"})
+                        self.assertEqual(validate(out, **{role: mutated})[0], [])
+                        errors = validate(ROOT / "views", **{role: mutated})[0]
+                        self.assertTrue(any(f"{cid}: shipped although its {deck} row is not a clean PASS" in e for e in errors), errors)
+
+    def test_malformed_q_spans_omit_the_corner(self):
+        """A `Q` cell that is not an ordered span keeps its corner from
+        shipping, with the cell behind its column title: a transition's whose
+        minimum is above its maximum or that carries two spans, and a
+        delay's whose minimum is above its maximum in either of the spans it
+        may state. At both loads the checker passes the omission and, on the
+        committed views where the corner ships, fails the row as not clean."""
+        cid = "tt_25c_3.30v"
+        for record, decks, head, role in (
+            (SLEW, gl.SLEW_DECKS, gl.SLEW_HEAD, "slew"),
+            (TIMING, tuple(gl.CLKQ_LOAD_PF), gl.CLKQ_HEAD, "timing"),
+        ):
+            for deck in decks:
+                row = deck_cells(record, deck, cid)
+                text = row_text(row)
+                for column in (RISE, FALL):
+                    cell = row[column]
+                    hi = cell.rsplit("..", 1)[1]
+                    inverted = f"{hi}..0.001"
+                    for malformed in (
+                        ("0.577..0.277", "0.577..0.677 / 0.177..0.277")
+                        if record is SLEW
+                        else (inverted, f"{inverted} / {cell}", f"{cell} / {inverted}")
+                    ):
+                        with self.subTest(deck=deck, column=column, malformed=malformed):
+                            cells = row.copy()
+                            cells[column] = malformed
+                            mutated = self.rewritten(record, [(text, row_text(cells))])
+                            out = self.gen(**{role: mutated})
+                            report = coverage(out)
+                            self.assertEqual((report["shipped_count"], report["omitted_count"]), (26, 1))
+                            omitted, = report["omitted"]
+                            self.assertEqual(omitted["corner_id"], cid)
+                            self.assertEqual(omitted["missing"], {deck: f"{head[column]} {malformed}"})
+                            self.assertEqual(validate(out, **{role: mutated})[0], [])
+                            errors = validate(ROOT / "views", **{role: mutated})[0]
+                            self.assertTrue(any(f"{cid}: shipped although its {deck} row is not a clean PASS" in e for e in errors), errors)
 
     def test_a_transition_record_of_another_circuit_fails_the_run(self):
         """The transitions are written onto the delay arc only because they
@@ -3780,6 +3872,39 @@ class CheckerTest(GeneratedViews):
                         errors = cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, timing, tables)
                         self.assertTrue(any(f"{cid}: shipped although its {deck} row is not a clean PASS" in e for e in errors), errors)
 
+    def test_malformed_delay_spans_cannot_be_traced(self):
+        """A delay cell whose minimum is above its maximum -- alone, or in
+        either span of a twice-crossed cell -- is no more readable than a
+        malformed transition: the view's own parse and the Liberty agree with
+        the bogus record on the right endpoint it states, but the trace
+        cannot read the cell and the row is not a clean PASS (#2685)."""
+        pulse, slew, d_zero = parsed_records(PULSE, SLEW, D_ZERO)
+        cid = self.entry["corner_id"]
+        for table, column in cl.CLKQ_COLUMNS.items():
+            for i, deck in enumerate(gl.CLKQ_LOAD_PF):
+                cell = next(t for t in self.entry["tables"] if t["table"] == table)["record"][i]
+                hi = cell.rsplit("..", 1)[1]
+                inverted = f"{hi}..0.001"
+                for malformed in (inverted, f"{inverted} / {cell}", f"{cell} / {inverted}"):
+                    with self.subTest(table=table, deck=deck, malformed=malformed):
+                        entry = copy.deepcopy(self.entry)
+                        t = next(t for t in entry["tables"] if t["table"] == table)
+                        old_values = ", ".join(t["values"])
+                        t["record"][i], t["values"][i] = malformed, "0.001"
+                        start = self.text.index(f"{table} (clk_to_q)")
+                        text = self.text[:start] + self.text[start:].replace(old_values, ", ".join(t["values"]), 1)
+                        self.assertEqual(self.errors_for(text, entry), [])
+                        timing = cl.record_tables(TIMING.read_text())
+                        timing[deck]["rows"][cid][column] = malformed
+                        errors = cl.check_traced(entry, timing, pulse, slew, d_zero)
+                        self.assertIn(
+                            f"{cid}: Q {table}: not a record cell this checker can read: {malformed!r}",
+                            errors,
+                        )
+                        self.assertTrue(all(e.startswith(cid) for e in errors), errors)
+                        errors = cl.check_coverage(self.report, self.out / gl.LIB_SUBDIR, timing, slew)
+                        self.assertTrue(any(f"{cid}: shipped although its {deck} row is not a clean PASS" in e for e in errors), errors)
+
     def test_q_record_decks_must_match_the_load_axis(self):
         records = parsed_records()
         for table, prefix in (
@@ -4211,6 +4336,54 @@ class CheckerTest(GeneratedViews):
             block=WEN_BLOCK,
         )
 
+    def test_a_name_declared_twice_is_rejected_whichever_comes_last(self):
+        """A `pin`, `bus` or `pg_pin` of a name an earlier declaration of any
+        of the three kinds holds is refused by name, whichever comes last and
+        whatever the two state (#2674): the later one used to stand in for
+        the first, so an edited `Q` bus in front of the real one passed, and
+        so did two identical copies."""
+        fault = self.fault
+        q, clk, vdd = (self.block(*block) for block in (Q_BLOCK, CLK_BLOCK, VDD_BLOCK))
+        edited = q.replace(TT_CELL_RISE, TT_CELL_RISE_EDITED)
+        self.assertNotEqual(edited, q)
+        declared = "'{}' is declared twice in the cell, as {} and {}"
+        fault(
+            "Q bus twice, the edited copy first",
+            q,
+            edited + q,
+            declared.format("Q", "bus (Q)", "bus (Q)"),
+        )
+        fault(
+            "Q bus twice, the edited copy last",
+            q,
+            q + edited,
+            declared.format("Q", "bus (Q)", "bus (Q)"),
+        )
+        fault(
+            "Q bus twice, identical",
+            q,
+            q + q,
+            declared.format("Q", "bus (Q)", "bus (Q)"),
+        )
+        fault(
+            "a scalar Q beside the bus",
+            q,
+            q + '    pin (Q) {\n      direction : output;\n    }\n',
+            declared.format("Q", "bus (Q)", "pin (Q)"),
+        )
+        fault(
+            "CLK twice",
+            clk,
+            clk * 2,
+            declared.format("CLK", "pin (CLK)", "pin (CLK)"),
+        )
+        fault(
+            "VDD twice",
+            vdd,
+            vdd * 2,
+            declared.format("VDD", "pg_pin (VDD)", "pg_pin (VDD)"),
+        )
+
     def repeated(self, text: str) -> list[str]:
         return cl.repeated_attributes(cl.parse_liberty(text, "t")[0])
 
@@ -4266,7 +4439,6 @@ class CheckerTest(GeneratedViews):
         cell = f"{lib} / cell (sram_256x32)"
         where = f"{self.path.name} ({self.entry['corner_id']})"
         index = 'cell_rise (clk_to_q) {\n          index_1 ("0.080");'
-        q_block = ("    bus (Q)", "    pg_pin (VDD)")
         twice_pin = self.in_block(
             D_BLOCK,
             "      direction : input;",
@@ -4316,7 +4488,7 @@ class CheckerTest(GeneratedViews):
             ),
             "table": (
                 self.in_block(
-                    q_block,
+                    Q_BLOCK,
                     index,
                     index.replace(
                         'index_1 ("0.080");',
@@ -5085,9 +5257,26 @@ class CheckerTest(GeneratedViews):
             "library (l) { a : 1; } }",
             "library (l) { g (a; }",
             "library (l) { a : 1; # x }",
+            'library (l) { a : "x; }',
+            'library (l) { a : x"; }',
+            'library (l) { a : 1; } "',
         ):
             with self.subTest(bad), self.assertRaises(cl.LibertyError):
                 cl.parse_liberty(bad, "t")
+        # A quote no string starts at is a token the grammar refuses where it
+        # stands, never a character the scan steps over (issue #2689).
+        for bad, message in (
+            ('library (l) {\n  a : "x;\n}', "t line 2: expected a name or value, found '\"'"),
+            ('library (l) {\n  a : x";\n}', "t line 2: expected ';', found '\"'"),
+            ('library (l) {\n  v ("1, 2);\n}', "t line 2: expected a name or value, found '\"'"),
+            ('library (l) {\n  v (1, 2");\n}', "t line 2: expected ')', found '\"'"),
+            ('library (l") { }', "t line 1: expected ')', found '\"'"),
+            ('library (l) { a : 1; }\n"', "t line 2: expected a name or value, found '\"'"),
+            ('library (l) { a : 1; }\n"\n', "t line 2: expected a name or value, found '\"'"),
+        ):
+            with self.subTest(bad):
+                with self.assertRaisesRegex(cl.LibertyError, f"^{re.escape(message)}$"):
+                    cl.parse_liberty(bad, "t")
         with self.assertRaisesRegex(
             cl.LibertyError,
             r"t line 2: g takes at most one argument, found \['a', 'b'\]",
@@ -5122,6 +5311,73 @@ class CheckerTest(GeneratedViews):
             with self.subTest(cut):
                 with self.assertRaisesRegex(cl.LibertyError, f"^{message}$"):
                     cl.parse_liberty(cut, "t")
+
+    def test_a_related_pin_that_lost_a_quote_fails_the_view(self):
+        """A `related_pin` written without either of its quotes is not read as
+        the bare word `CLK` (issue #2689): the parser names the first such
+        line, and validation of the out-dir fails on that view alone."""
+        stated = '        related_pin : "CLK";\n'
+        name = self.path.name
+        self.assertEqual(self.text.count(stated), 16)
+        self.assertEqual(validate(self.out)[0], [])
+        for case, written, found in (
+            ("no closing quote", '"CLK;', "expected a name or value, found '\"'"),
+            ("no opening quote", 'CLK";', "expected ';', found '\"'"),
+        ):
+            for count in (1, 16):
+                with self.subTest(case, statements=count):
+                    text = self.text.replace(
+                        stated, f"        related_pin : {written}\n", count
+                    )
+                    line = text[: text.index(written)].count("\n") + 1
+                    syntax = f"{name} line {line}: {found}"
+                    with self.assertRaisesRegex(
+                        cl.LibertyError, f"^{re.escape(syntax)}$"
+                    ):
+                        cl.parse_liberty(text, name)
+                    self.path.write_text(text)
+                    self.assertEqual(
+                        validate(self.out),
+                        (
+                            [
+                                f"{name}: {syntax}",
+                                f"{name} ({TT}): pin capacitances not checked, "
+                                f"the file does not parse: {syntax}",
+                            ],
+                            None,
+                        ),
+                    )
+
+    def test_the_scan_passes_over_no_character(self):
+        """Every character of a text is in one token match, in order, so the
+        grammar is shown all that is not white space, a comment or a line
+        continuation. A quote inside a comment is the comment's; one that no
+        string starts at is a token of its own, and no word."""
+        text = (
+            'a "b\\"c" /* " */ // "\n'  # a string with an escaped quote, two comments
+            '"x\n'  # no string starts here: the line ends first
+            "\\\n"  # a line continuation
+            '"d\\\ne" \\ / (){};:, # µ y"'  # an escaped line feed; a quote at the end
+        )
+        matches = list(cl._TOKEN.finditer(text))
+        self.assertEqual("".join(m[0] for m in matches), text)
+        self.assertEqual(
+            [(m[0], m.lastgroup) for m in matches if m.lastgroup != "skip"],
+            [
+                ("a", "word"),
+                ('"b\\"c"', "word"),
+                ('"', None),
+                ("x", "word"),
+                ('"d\\\ne"', "word"),
+                ("\\", "word"),
+                ("/", "word"),
+                *((c, None) for c in "(){};:,"),
+                ("#", "word"),
+                ("µ", "word"),
+                ("y", "word"),
+                ('"', None),
+            ],
+        )
 
     @unittest.skipUnless(FOUNDRY_LIBS.is_dir(), "the gf180mcu PDK is not installed")
     def test_parser_reads_the_foundry_sram_liberty(self):

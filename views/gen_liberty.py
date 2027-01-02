@@ -143,9 +143,16 @@ PAIR_HEAD = [
     "shortest `wl_en` (ns)",
     "`CLK` rise to `wl_en` rise (ns)",
 ]
-# The one pair that record ran at every corner, and its per-variant row.
+# A row's `variant` cell names the run its verdict is from: the tag of the
+# deck and request of that (high, low) clock at the layout-derived load, as
+# `sim/min-clock-pulse/pulse.py` spells it (`variant_tag`, `LOADS`). Every
+# row is held to the tag of its own widths (#2681).
+PAIR_VARIANT = "`h{:02}_l{:02}_blload`"
+# The one pair that record ran at every corner. Its per-variant totals row
+# and the header's name for that run both follow from the pair.
 COMMON_PAIR = (8, 6)
-COMMON_VARIANT = "`h08_l06_blload`"
+COMMON_VARIANT = PAIR_VARIANT.format(*COMMON_PAIR)
+COMMON_RUN = "{} ns / {} ns".format(*COMMON_PAIR)
 HELD_NS = 10  # the other phase of each of the sweep's two 1-D sweeps
 # Input pin capacitance (issue #1014): its own record and role.
 CAP_RECORD = "sim/pin-cap/records/20261228-034142-6c814211.md"
@@ -374,89 +381,72 @@ def check_collection_counts(
         )
 
 
-_CROSSING = re.compile(
-    r"^(?P<f_lo>\d+\.\d+)\.\.(?P<f_hi>\d+\.\d+)(?: / (?P<l_lo>\d+\.\d+)\.\.(?P<l_hi>\d+\.\d+))?$"
-)
-_SLEW_SPAN = re.compile(r"(\d+\.\d+)\.\.(\d+\.\d+)")
+_NS_SPAN = r"(\d+\.\d+)\.\.(\d+\.\d+)"
+_CROSSING = re.compile(rf"^{_NS_SPAN}(?: / {_NS_SPAN})?$")  # one or two spans
+_SLEW_SPAN = re.compile(_NS_SPAN)  # one span, matched whole
 _BRACKET = re.compile(
     r"^(?P<open>[+-]?\d+\.\d{2}) < T_(?P<kind>su|h) <= (?P<closed>[+-]?\d+\.\d{2}) ns(?: \[(?P<note>[^\]]*)\])?$"
 )
+# What a Q row's grade reads beside its verdict, words and the two edge cells,
+# in the order each record reports a fault: every Q edge of the five timed
+# reads of 32 bits (`sim/macro-timing/timing.py`, 160 of either kind), and
+# each fault column at 0.
+ALL_Q_EDGES = "160/160"
+CLKQ_CHECKS = (
+    ("glitch arcs", 6, "0"),
+    ("missing arcs", 7, "0"),
+    ("unmeasured arcs", 8, "0"),
+    ("arcs timed", 4, ALL_Q_EDGES),
+)
+SLEW_CHECKS = (
+    ("edges paired", 6, ALL_Q_EDGES),
+    ("ambiguous edges", 7, "0"),
+    ("missing crossings", 8, "0"),
+    ("unmeasured edges", 9, "0"),
+)
 
 
-def edge_result(
-    row: list[str],
-    head: list[str],
-    reasons: list[str],
-    endpoint: Callable[[str], str | None],
-) -> tuple[list[str], dict]:
-    """Return the row's reasons and its readable rise and fall cells.
-    Each cell holds the endpoint in ns and the original record text. Report
-    the first unreadable edge only when nothing earlier in the row failed."""
-    parsed = {}
+def q_spans(text: str, *, delay: bool) -> list[tuple[Decimal, Decimal]] | None:
+    """The ``min..max`` spans of a Q cell in the record's order -- a delay
+    cell's one or two, a transition cell's one -- else ``None``: a cell of
+    another shape, or one whose minimum is above its maximum."""
+    m = (_CROSSING if delay else _SLEW_SPAN).fullmatch(text)
+    if not m:
+        return None
+    ends = [g for g in m.groups() if g is not None]
+    spans = [
+        (Decimal(lo), Decimal(hi))
+        for lo, hi in zip(ends[0::2], ends[1::2], strict=True)
+    ]
+    return None if any(lo > hi for lo, hi in spans) else spans
+
+
+def q_result(row: list[str], *, delay: bool) -> tuple[list[str], dict]:
+    """Grade a CLK-to-Q row (``delay``) or a transition row: the reasons its
+    verdict, words, edge count and fault columns give against it, in its
+    record's own order, then the first edge cell that is not an ordered span
+    (two at most, for a delay) behind its column title when nothing earlier
+    in the row failed. A clean row's cells hold each edge's largest end in ns
+    -- the last crossing's, for a delay -- beside its record text, and a
+    clean delay row's its multi-crossing count."""
+    head, checks = (CLKQ_HEAD, CLKQ_CHECKS) if delay else (SLEW_HEAD, SLEW_CHECKS)
+    reasons = []
+    if row[-1] != "PASS":
+        reasons.append(f"verdict {row[-1]}")
+    if not row[1].startswith("PASS ("):
+        reasons.append(f"words {row[1]}")
+    reasons += [f"{title} {row[col]}" for title, col, want in checks if row[col] != want]
+    cells = {}
     for edge, col in (("rise", 2), ("fall", 3)):
         text = row[col]
-        ns = endpoint(text)
-        if ns is not None:
-            parsed[edge] = {"ns": f"{Decimal(ns):.3f}", "record": text}
+        spans = q_spans(text, delay=delay)
+        if spans is not None:
+            cells[edge] = {"ns": f"{spans[-1][1]:.3f}", "record": text}
         elif not reasons:
             reasons.append(f"{head[col]} {text}")
-    return reasons, parsed
-
-
-def verdict_reasons(verdict: str, words: str) -> list[str]:
-    """A new list of the reasons a timing row's verdict and words give against
-    it, to which its reader appends the deck's own counts."""
-    reasons = []
-    if verdict != "PASS":
-        reasons.append(f"verdict {verdict}")
-    if not words.startswith("PASS ("):
-        reasons.append(f"words {words}")
-    return reasons
-
-
-def clkq_result(row: list[str]) -> tuple[list[str], dict]:
-    """Grade a CLK-to-Q row and include its multi-crossing count on a clean PASS."""
-    _, words, _, _, arcs, multi, glitch, missing, unmeasured, verdict = row
-    reasons = verdict_reasons(verdict, words)
-    for title, value in (
-        ("glitch arcs", glitch),
-        ("missing arcs", missing),
-        ("unmeasured arcs", unmeasured),
-    ):
-        if value != "0":
-            reasons.append(f"{title} {value}")
-    if not re.fullmatch(r"(\d+)/\1", arcs):
-        reasons.append(f"arcs timed {arcs}")
-
-    def endpoint(text: str) -> str | None:
-        m = _CROSSING.match(text)
-        return (m.group("l_hi") or m.group("f_hi")) if m else None
-
-    reasons, cells = edge_result(row, CLKQ_HEAD, reasons, endpoint)
-    if not reasons:
-        cells["multi"] = int(multi)
+    if not reasons and delay:
+        cells["multi"] = int(row[5])
     return reasons, cells
-
-
-def slew_result(row: list[str]) -> tuple[list[str], dict]:
-    """Grade a transition row using each span's maximum, the slowest paired edge."""
-    _, words, _, _, _, _, paired, ambiguous, missing, unmeasured, verdict = row
-    reasons = verdict_reasons(verdict, words)
-    if paired != "160/160":  # Five timed reads of all 32 Q bits.
-        reasons.append(f"edges paired {paired}")
-    for title, value in (
-        ("ambiguous edges", ambiguous),
-        ("missing crossings", missing),
-        ("unmeasured edges", unmeasured),
-    ):
-        if value != "0":
-            reasons.append(f"{title} {value}")
-
-    def endpoint(text: str) -> str | None:
-        m = _SLEW_SPAN.fullmatch(text)
-        return m.group(2) if m and Decimal(m.group(1)) <= Decimal(m.group(2)) else None
-
-    return edge_result(row, SLEW_HEAD, reasons, endpoint)
 
 
 def bracket_cells(row: list[str], deck: str) -> tuple[list[str], dict[str, dict]]:
@@ -630,7 +620,11 @@ def parse_pairs(path: Path) -> dict[str, dict]:
     bool}}`` of the applied-together record: its per-corner table, plus the
     verdict of :data:`COMMON_PAIR` at every corner, which follows from the
     per-variant table only when that variant ran all corners and every one of
-    its failures is a row of the per-corner table. Anything else fails."""
+    its failures is a row of the per-corner table. A row's verdict is read
+    only from the run its own widths name (:data:`PAIR_VARIANT`), whichever
+    pair it states and whether it passed or failed (#2681): a verdict of
+    another clock, or of the other bit-line load's deck, is no verdict of
+    this pair. Anything else fails."""
     label = citation(path)
     sections = read_sections(path.read_text(), path.name)
     if PULSE_SECTION not in sections:
@@ -651,10 +645,9 @@ def parse_pairs(path: Path) -> dict[str, dict]:
             raise RecordError(f"{where}: cannot read the row {row}")
         pair = (int(stated.group(1)), int(stated.group(2)))
         passed = row[3] == "**PASS**"
-        if pair == COMMON_PAIR and row[2] != COMMON_VARIANT:
-            raise RecordError(
-                f"{where}: a {COMMON_PAIR} row is not from {COMMON_VARIANT}: {row}"
-            )
+        variant = PAIR_VARIANT.format(*pair)
+        if row[2] != variant:
+            raise RecordError(f"{where}: a row stating {row[1]} is not from {variant}: {row}")
         common_passed = pair != COMMON_PAIR or passed
         out[cid] = {"stated": pair, "passed": passed, "common_passed": common_passed}
         if not common_passed:
@@ -1054,12 +1047,10 @@ def collect(
         lack = absent.copy()
         for deck in decks:
             row = tables[deck][cid]
-            if deck in CLKQ_LOAD_PF:
-                reasons, cells = clkq_result(row)
-            elif deck in ARC_HEADS:
-                reasons, cells = bracket_cells(row, deck)
+            if deck in CLKQ_LOAD_PF or deck in SLEW_DECKS:
+                reasons, cells = q_result(row, delay=deck in CLKQ_LOAD_PF)
             else:
-                reasons, cells = slew_result(row)
+                reasons, cells = bracket_cells(row, deck)
             if reasons:
                 lack[deck] = " | ".join(reasons)
             else:
@@ -1213,7 +1204,7 @@ def header_paragraphs(
             f"{citations['pair_record']} does not grade them PASS applied together. "
         )
         if pair["basis"] == "common_pair":
-            basis += "It is that record's 8 ns / 6 ns run, which passes at this corner."
+            basis += f"It is that record's {COMMON_RUN} run, which passes at this corner."
         else:
             if cross_checked:
                 sweep = "the layout-load sweep record named above"
@@ -1222,7 +1213,7 @@ def header_paragraphs(
             else:
                 sweep = layout_record
             basis += (
-                "That record's 8 ns / 6 ns run is not usable here either, so it is a point of the sweep at the "
+                f"That record's {COMMON_RUN} run is not usable here either, so it is a point of the sweep at the "
                 f"layout-derived load, one phase held at {HELD_NS} ns, graded PASS in {sweep}."
             )
     pair_paragraph = (

@@ -1,0 +1,151 @@
+# Stages entered by each form. Rejected forms exit 2 and call no tool.
+[] exit 0, 68 calls: 0r. 0c. 0. 1. 2. 3. 4. 5. 0a. 0m. 0me. done
+[--row-path] exit 0, 6 calls: 0r.
+[--control] exit 0, 12 calls: 0c.
+[--column-path] exit 0, 17 calls: 0.
+[--column-path --native] exit 0, 24 calls: 0. 0n.
+[--erc] exit 0, 3 calls: 5.
+[--macro] exit 0, 12 calls: 0m. 0me.
+[--macro --native] exit 0, 15 calls: 0m. 0me. 0mn.
+[--macro-erc] exit 0, 4 calls: 0me.
+[--array64] exit 0, 6 calls: 0a.
+[''] exit 2, 0 calls: unknown flag usage
+[--bogus] exit 2, 0 calls: unknown flag usage
+[--native] exit 2, 0 calls: unknown flag usage
+[-h] exit 2, 0 calls: unknown flag usage
+[--column-path ''] exit 2, 0 calls: bad arguments usage
+[--array64 --native] exit 2, 0 calls: bad arguments usage
+[--macro --foo] exit 2, 0 calls: bad arguments usage
+[--macro-erc --native] exit 2, 0 calls: bad arguments usage
+[--column-path --foo] exit 2, 0 calls: bad arguments usage
+[--row-path --control extra] exit 2, 0 calls: bad arguments usage
+
+# Every call of []
+=== 0r. row path (issue #204): DRC, extract, LVS ===
+  klt drc --deck gf180mcu --format json layout/periphery/row/row_path.gds
+  python3 layout/reports/commit_report.py commit $WORK/drc-row_path-raw.json layout/reports/drc-row-path.json --root $ROOT --work $WORK --print 'drc-row-path: {status} | violations: {violation_count}'
+  klt extract --deck gf180mcu --format json layout/periphery/row/row_path.gds -o $WORK/row_path.spice
+  python3 layout/reports/commit_report.py commit $WORK/extract-row_path-raw.json layout/reports/extract-row-path.json --root $ROOT --work $WORK
+  klt lvs $WORK/lvs-row_path-request.json --format json
+  python3 layout/reports/commit_report.py commit $WORK/lvs-row_path-raw.json layout/reports/lvs-row-path.json --root $ROOT --work $WORK --print 'row_path LVS status: {status} | mismatches: {mismatch_count} | errors: {error_count}'
+=== 0c. control block + column decoder (issue #246): DRC, extract, LVS ===
+  klt drc --deck gf180mcu --format json layout/periphery/control/sram_ctrl.gds
+  python3 layout/reports/commit_report.py commit $WORK/drc-sram_ctrl-raw.json layout/reports/drc-sram-ctrl.json --root $ROOT --work $WORK --print 'drc-sram-ctrl: {status} | violations: {violation_count}'
+  klt extract --deck gf180mcu --format json layout/periphery/control/sram_ctrl.gds -o $WORK/sram_ctrl.spice
+  python3 layout/reports/commit_report.py commit $WORK/extract-sram_ctrl-raw.json layout/reports/extract-sram-ctrl.json --root $ROOT --work $WORK
+  klt lvs $WORK/lvs-sram_ctrl-request.json --format json
+  python3 layout/reports/commit_report.py commit $WORK/lvs-sram_ctrl-raw.json layout/reports/lvs-sram-ctrl.json --root $ROOT --work $WORK --print 'sram_ctrl LVS status: {status} | mismatches: {mismatch_count} | errors: {error_count}'
+  klt drc --deck gf180mcu --format json layout/periphery/control/col_decode.gds
+  python3 layout/reports/commit_report.py commit $WORK/drc-col_decode-raw.json layout/reports/drc-col-decode.json --root $ROOT --work $WORK --print 'drc-col-decode: {status} | violations: {violation_count}'
+  klt extract --deck gf180mcu --format json layout/periphery/control/col_decode.gds -o $WORK/col_decode.spice
+  python3 layout/reports/commit_report.py commit $WORK/extract-col_decode-raw.json layout/reports/extract-col-decode.json --root $ROOT --work $WORK
+  klt lvs $WORK/lvs-col_decode-request.json --format json
+  python3 layout/reports/commit_report.py commit $WORK/lvs-col_decode-raw.json layout/reports/lvs-col-decode.json --root $ROOT --work $WORK --print 'col_decode LVS status: {status} | mismatches: {mismatch_count} | errors: {error_count}'
+=== 0. column path (issue #205): DRC, extract, LVS, bit-line seam ===
+  klt drc --deck gf180mcu --format json layout/periphery/column/precharge_slice.gds
+  python3 layout/reports/commit_report.py commit $WORK/drc-precharge_slice-raw.json layout/reports/drc-column-precharge-slice.json --root $ROOT --work $WORK --print 'drc-column-precharge-slice: {status} | violations: {violation_count}'
+  klt extract --deck gf180mcu --format json layout/periphery/column/precharge_slice.gds -o $WORK/precharge_slice.spice
+  python3 layout/reports/commit_report.py commit $WORK/extract-precharge_slice-raw.json layout/reports/extract-column-precharge-slice.json --root $ROOT --work $WORK
+  klt lvs $WORK/lvs-precharge_slice-request.json --format json
+  python3 layout/reports/commit_report.py commit $WORK/lvs-precharge_slice-raw.json layout/reports/lvs-column-precharge-slice.json --root $ROOT --work $WORK --print 'precharge_slice LVS status: {status} | mismatches: {mismatch_count} | errors: {error_count}'
+  klt drc --deck gf180mcu --format json layout/periphery/column/io_slice.gds
+  python3 layout/reports/commit_report.py commit $WORK/drc-io_slice-raw.json layout/reports/drc-column-io-slice.json --root $ROOT --work $WORK --print 'drc-column-io-slice: {status} | violations: {violation_count}'
+  klt extract --deck gf180mcu --format json layout/periphery/column/io_slice.gds -o $WORK/io_slice.spice
+  python3 layout/reports/commit_report.py commit $WORK/extract-io_slice-raw.json layout/reports/extract-column-io-slice.json --root $ROOT --work $WORK
+  klt lvs $WORK/lvs-io_slice-request.json --format json
+  python3 layout/reports/commit_report.py commit $WORK/lvs-io_slice-raw.json layout/reports/lvs-column-io-slice.json --root $ROOT --work $WORK --print 'io_slice LVS status: {status} | mismatches: {mismatch_count} | errors: {error_count}'
+  klt drc --deck gf180mcu --format json layout/periphery/column/column_band.gds
+  python3 layout/reports/commit_report.py commit $WORK/drc-column-band-raw.json layout/reports/drc-column-band.json --root $ROOT --work $WORK --print 'drc-column-band: {status} | violations: {violation_count}'
+  uv run --with klayout python3 layout/periphery/column/generate.py --abut layout/sram_64x128/sram_64x128_array.gds -o $WORK/column_abut.gds
+  klt drc --deck gf180mcu --format json $WORK/column_abut.gds
+  python3 layout/reports/commit_report.py commit $WORK/drc-column-abut-raw.json layout/reports/drc-column-abut.json --root $ROOT --work $WORK --set 'file=(scratch composite) committed 64x128 array + io_band + precharge_band, layout/periphery/column/generate.py --abut' --print 'drc-column-abut: {status} | violations: {violation_count}'
+=== 1. DRC: bitcell (klt drc --deck gf180mcu) ===
+  klt drc --deck gf180mcu --format json layout/bitcell/sram_bitcell_6t.gds
+  python3 layout/reports/commit_report.py commit $WORK/drc-bitcell-raw.json layout/reports/drc-bitcell.json --root $ROOT --work $WORK --print 'status: {status} | violations: {violation_count}'
+=== 2. DRC: full 256x32 array (klt drc --deck gf180mcu, ~30-60s) ===
+  klt drc --deck gf180mcu --format json layout/sram_256x32/sram_256x32_array.gds
+  python3 layout/reports/commit_report.py commit $WORK/drc-array-raw.json layout/reports/drc-array.json --root $ROOT --work $WORK --print 'status: {status} | violations: {violation_count}'
+=== 3. Extract + LVS: bitcell vs design/netlist/bitcell_6t.spice ===
+  klt extract --deck gf180mcu --format json layout/bitcell/sram_bitcell_6t.gds -o $WORK/bitcell.spice
+  python3 layout/reports/commit_report.py commit $WORK/extract-bitcell-raw.json layout/reports/extract-bitcell.json --root $ROOT --work $WORK
+  klt lvs $WORK/lvs-bitcell-request.json --format json
+  python3 layout/reports/commit_report.py commit $WORK/lvs-bitcell-raw.json layout/reports/lvs-bitcell.json --root $ROOT --work $WORK --print 'status: {status} | mismatches: {mismatch_count}'
+=== 4. Extract + LVS: full array vs design/netlist/sram_256x32_array.spice (flatten_reference -- klayout-tools#1085) ===
+  klt extract --deck gf180mcu --format json layout/sram_256x32/sram_256x32_array.gds -o $WORK/array.spice
+  python3 layout/reports/commit_report.py commit $WORK/extract-array-full.json layout/reports/extract-array.json --root $ROOT --work $WORK --drop devices --drop nets --set-format _note=... --print 'status: {status} | devices: {device_count} | nets: {net_count} | pins: {pin_count}'
+  klt lvs $WORK/lvs-array-request.json --format json
+  python3 layout/reports/commit_report.py commit $WORK/lvs-array-raw.json layout/reports/lvs-array.json --root $ROOT --work $WORK --print 'status: {status} | mismatches: {mismatch_count}'
+=== 5. ERC: array supply + tie read vs erc-supply-spec.json (klt erc, T1 item 11) ===
+  uvx --from klayout-tools==$SIGNOFF_KLT klt erc layout/sram_256x32/sram_256x32_array.gds layout/sram_256x32/erc-supply-spec.json --findings-only --omit-antenna-tables --format json
+  python3 layout/reports/commit_report.py commit $WORK/erc-array-supply-raw.json layout/reports/erc-array-supply.json --root $ROOT --work $WORK --print 'status: {status} | erc_status: {erc_status} | gates: {gate_count} | erc_findings: {erc_finding_count}'
+  uvx --from klayout-tools==$SIGNOFF_KLT python3 $ROOT/scripts/ci/coverage_contract.py layout/reports/erc-array-supply.json
+=== 0a. 64 x 128 array (issue #327): DRC, extract, LVS ===
+  uvx --from klayout-tools==$SIGNOFF_KLT --with klayout==0.30.12 klt drc --deck gf180mcu --format json layout/sram_64x128/sram_64x128_array.gds
+  python3 layout/reports/commit_report.py commit $WORK/drc-array64-raw.json layout/reports/drc-array-64x128.json --root $ROOT --work $WORK --print 'drc-array-64x128: {status} | violations: {violation_count}'
+  uvx --from klayout-tools==$SIGNOFF_KLT --with klayout==0.30.12 klt extract --deck gf180mcu --format json layout/sram_64x128/sram_64x128_array.gds -o $WORK/array64.spice
+  python3 layout/reports/commit_report.py commit $WORK/extract-array64-full.json layout/reports/extract-array-64x128.json --root $ROOT --work $WORK --drop devices --drop nets --set-format _note=... --print 'extract-array-64x128: {status} | devices: {device_count} | nets: {net_count} | pins: {pin_count}'
+  uvx --from klayout-tools==$SIGNOFF_KLT --with klayout==0.30.12 klt lvs $WORK/lvs-array64-request.json --format json
+  python3 layout/reports/commit_report.py commit $WORK/lvs-array64-raw.json layout/reports/lvs-array-64x128.json --root $ROOT --work $WORK --set _note=... --print 'lvs-array-64x128: {status} | mismatches: {mismatch_count} | errors: {error_count}'
+=== 0m. macro (issues #326, #247): DRC, extract, LVS ===
+  klt drc --deck gf180mcu --format json layout/macro/sram_256x32.gds
+  python3 layout/reports/commit_report.py commit $WORK/drc-macro-raw.json layout/reports/drc-macro.json --root $ROOT --work $WORK --print 'drc-macro: {status} | violations: {violation_count}'
+  klt extract --deck gf180mcu --format json layout/macro/sram_256x32.gds -o $WORK/macro-flat.spice
+  python3 layout/reports/commit_report.py commit $WORK/extract-macro-full.json layout/reports/extract-macro.json --root $ROOT --work $WORK --drop devices --drop nets --set-format _note=... --print 'extract-macro: {status} | devices: {device_count} | nets: {net_count} | pins: {pin_count}'
+  uv run --with klayout python3 layout/macro/lvs_inputs.py $WORK
+  uvx --from klayout-tools==$MACRO_KLT --with klayout==0.30.14 klt lvs $WORK/lvs-macro-request.json --progress --format json
+  python3 layout/macro/lvs_verdict.py $WORK/lvs-macro-raw.json $WORK/lvs-macro-progress.log match 'macro LVS vs design/netlist/sram_256x32.spice' --gds layout/macro/sram_256x32.gds --devices 4476 --pins 109
+  python3 layout/reports/commit_report.py commit $WORK/lvs-macro-raw.json layout/reports/lvs-macro.json --root $ROOT --work $WORK --set _note=... --print 'lvs-macro: {status} | mismatches: {mismatch_count} | errors: {error_count} | derived pairs: {derived_net_anchors[pair_count]}'
+=== 0me. macro ERC: supply + tie read of the committed macro GDS (klt erc, T1 item 11) ===
+  uvx --from klayout-tools==$SIGNOFF_KLT python3 $ROOT/layout/macro/erc_periphery_boxes.py layout/macro/sram_256x32.gds layout/macro/erc-supply-spec.json
+  uvx --from klayout-tools==$SIGNOFF_KLT klt erc layout/macro/sram_256x32.gds layout/macro/erc-supply-spec.json --findings-only --omit-antenna-tables --format json
+  python3 layout/reports/commit_report.py commit $WORK/erc-macro-supply-raw.json layout/reports/erc-macro-supply.json --root $ROOT --work $WORK --print 'erc-macro-supply: {status} | erc_status: {erc_status} | gates: {gate_count} | erc_findings: {erc_finding_count}'
+  uvx --from klayout-tools==$SIGNOFF_KLT python3 $ROOT/scripts/ci/coverage_contract.py layout/reports/erc-macro-supply.json
+=== done -- reports written under layout/reports/ ===
+
+# Every call of [--column-path --native]
+=== 0. column path (issue #205): DRC, extract, LVS, bit-line seam ===
+  klt drc --deck gf180mcu --format json layout/periphery/column/precharge_slice.gds
+  python3 layout/reports/commit_report.py commit $WORK/drc-precharge_slice-raw.json layout/reports/drc-column-precharge-slice.json --root $ROOT --work $WORK --print 'drc-column-precharge-slice: {status} | violations: {violation_count}'
+  klt extract --deck gf180mcu --format json layout/periphery/column/precharge_slice.gds -o $WORK/precharge_slice.spice
+  python3 layout/reports/commit_report.py commit $WORK/extract-precharge_slice-raw.json layout/reports/extract-column-precharge-slice.json --root $ROOT --work $WORK
+  klt lvs $WORK/lvs-precharge_slice-request.json --format json
+  python3 layout/reports/commit_report.py commit $WORK/lvs-precharge_slice-raw.json layout/reports/lvs-column-precharge-slice.json --root $ROOT --work $WORK --print 'precharge_slice LVS status: {status} | mismatches: {mismatch_count} | errors: {error_count}'
+  klt drc --deck gf180mcu --format json layout/periphery/column/io_slice.gds
+  python3 layout/reports/commit_report.py commit $WORK/drc-io_slice-raw.json layout/reports/drc-column-io-slice.json --root $ROOT --work $WORK --print 'drc-column-io-slice: {status} | violations: {violation_count}'
+  klt extract --deck gf180mcu --format json layout/periphery/column/io_slice.gds -o $WORK/io_slice.spice
+  python3 layout/reports/commit_report.py commit $WORK/extract-io_slice-raw.json layout/reports/extract-column-io-slice.json --root $ROOT --work $WORK
+  klt lvs $WORK/lvs-io_slice-request.json --format json
+  python3 layout/reports/commit_report.py commit $WORK/lvs-io_slice-raw.json layout/reports/lvs-column-io-slice.json --root $ROOT --work $WORK --print 'io_slice LVS status: {status} | mismatches: {mismatch_count} | errors: {error_count}'
+  klt drc --deck gf180mcu --format json layout/periphery/column/column_band.gds
+  python3 layout/reports/commit_report.py commit $WORK/drc-column-band-raw.json layout/reports/drc-column-band.json --root $ROOT --work $WORK --print 'drc-column-band: {status} | violations: {violation_count}'
+  uv run --with klayout python3 layout/periphery/column/generate.py --abut layout/sram_64x128/sram_64x128_array.gds -o $WORK/column_abut.gds
+  klt drc --deck gf180mcu --format json $WORK/column_abut.gds
+  python3 layout/reports/commit_report.py commit $WORK/drc-column-abut-raw.json layout/reports/drc-column-abut.json --root $ROOT --work $WORK --set 'file=(scratch composite) committed 64x128 array + io_band + precharge_band, layout/periphery/column/generate.py --abut' --print 'drc-column-abut: {status} | violations: {violation_count}'
+=== 0n. column path vs the PDK's native DRC deck (klt drc --engine klayout) ===
+  uv run --with docopt --with klayout python3 $PDK/libs.tech/klayout/tech/drc/run_drc.py --macro_gen --variant=D --run_dir=$WORK/native --path=layout/periphery/column/io_slice.gds
+  klt drc --engine klayout --deck-file $WORK/native/main.drc --deck-var feol=true --deck-var beol=true --deck-var metal_top=11K --deck-var metal_level=5LM --deck-var mim_option=B --deck-var offgrid=true --deck-var connectivity=false --expect-rule-categories 640 --format json layout/periphery/column/precharge_slice.gds
+  python3 layout/reports/commit_report.py commit $WORK/native-precharge-slice-raw.json layout/reports/drc-native-column-precharge-slice.json --root $ROOT --work $WORK --set 'deck=main.drc (gf180mcuD tech/drc/run_drc.py --macro_gen --variant=D)' --print 'drc-native-column-precharge-slice: {status} | violations: {violation_count}'
+  klt drc --engine klayout --deck-file $WORK/native/main.drc --deck-var feol=true --deck-var beol=true --deck-var metal_top=11K --deck-var metal_level=5LM --deck-var mim_option=B --deck-var offgrid=true --deck-var connectivity=false --expect-rule-categories 640 --format json layout/periphery/column/io_slice.gds
+  python3 layout/reports/commit_report.py commit $WORK/native-io-slice-raw.json layout/reports/drc-native-column-io-slice.json --root $ROOT --work $WORK --set 'deck=main.drc (gf180mcuD tech/drc/run_drc.py --macro_gen --variant=D)' --print 'drc-native-column-io-slice: {status} | violations: {violation_count}'
+  klt drc --engine klayout --deck-file $WORK/native/main.drc --deck-var feol=true --deck-var beol=true --deck-var metal_top=11K --deck-var metal_level=5LM --deck-var mim_option=B --deck-var offgrid=true --deck-var connectivity=false --expect-rule-categories 640 --format json $WORK/column_abut.gds
+  python3 layout/reports/commit_report.py commit $WORK/native-abut-raw.json layout/reports/drc-native-column-abut.json --root $ROOT --work $WORK --set 'deck=main.drc (gf180mcuD tech/drc/run_drc.py --macro_gen --variant=D)' --set 'file=(scratch composite) committed 64x128 array + io_band + precharge_band, layout/periphery/column/generate.py --abut' --print 'drc-native-column-abut: {status} | violations: {violation_count}'
+
+# Every call of [--macro --native]
+=== 0m. macro (issues #326, #247): DRC, extract, LVS ===
+  klt drc --deck gf180mcu --format json layout/macro/sram_256x32.gds
+  python3 layout/reports/commit_report.py commit $WORK/drc-macro-raw.json layout/reports/drc-macro.json --root $ROOT --work $WORK --print 'drc-macro: {status} | violations: {violation_count}'
+  klt extract --deck gf180mcu --format json layout/macro/sram_256x32.gds -o $WORK/macro-flat.spice
+  python3 layout/reports/commit_report.py commit $WORK/extract-macro-full.json layout/reports/extract-macro.json --root $ROOT --work $WORK --drop devices --drop nets --set-format _note=... --print 'extract-macro: {status} | devices: {device_count} | nets: {net_count} | pins: {pin_count}'
+  uv run --with klayout python3 layout/macro/lvs_inputs.py $WORK
+  uvx --from klayout-tools==$MACRO_KLT --with klayout==0.30.14 klt lvs $WORK/lvs-macro-request.json --progress --format json
+  python3 layout/macro/lvs_verdict.py $WORK/lvs-macro-raw.json $WORK/lvs-macro-progress.log match 'macro LVS vs design/netlist/sram_256x32.spice' --gds layout/macro/sram_256x32.gds --devices 4476 --pins 109
+  python3 layout/reports/commit_report.py commit $WORK/lvs-macro-raw.json layout/reports/lvs-macro.json --root $ROOT --work $WORK --set _note=... --print 'lvs-macro: {status} | mismatches: {mismatch_count} | errors: {error_count} | derived pairs: {derived_net_anchors[pair_count]}'
+=== 0me. macro ERC: supply + tie read of the committed macro GDS (klt erc, T1 item 11) ===
+  uvx --from klayout-tools==$SIGNOFF_KLT python3 $ROOT/layout/macro/erc_periphery_boxes.py layout/macro/sram_256x32.gds layout/macro/erc-supply-spec.json
+  uvx --from klayout-tools==$SIGNOFF_KLT klt erc layout/macro/sram_256x32.gds layout/macro/erc-supply-spec.json --findings-only --omit-antenna-tables --format json
+  python3 layout/reports/commit_report.py commit $WORK/erc-macro-supply-raw.json layout/reports/erc-macro-supply.json --root $ROOT --work $WORK --print 'erc-macro-supply: {status} | erc_status: {erc_status} | gates: {gate_count} | erc_findings: {erc_finding_count}'
+  uvx --from klayout-tools==$SIGNOFF_KLT python3 $ROOT/scripts/ci/coverage_contract.py layout/reports/erc-macro-supply.json
+=== 0mn. macro vs the PDK's native DRC deck (klt drc --engine klayout) ===
+  uv run --with klayout==0.30.12 python3 layout/reports/check_sramcore_scope.py layout/macro/sram_256x32.gds sram_256x32
+  uvx --from klayout-tools==$SIGNOFF_KLT --with klayout==0.30.12 klt drc --engine klayout --deck-file $PDK/libs.tech/klayout/tech/drc/gf180mcu.drc --min-klayout-version 0.30.12 --deck-var topcell=sram_256x32 --deck-var variant=gf180mcuD --deck-var metal_top=11K --deck-var metal_level=5LM --deck-var mim_option=B --deck-var decks=all --deck-var run_mode=deep --deck-var threads=2 --expect-rule-categories $COMMITTED --format json layout/macro/sram_256x32.gds
+  python3 layout/reports/commit_report.py commit $WORK/native-macro-raw.json layout/reports/drc-native-macro.json --root $ROOT --work $WORK --set 'deck=gf180mcu.drc (gf180mcuD libs.tech/klayout/tech/drc at open_pdks $PDK_PIN, the sim/lib/pdk_pin.txt revision)' --set-format _note=... --print 'drc-native-macro: {status} | violations: {violation_count} | rule categories: {coverage_assertion[observed]}/{coverage_assertion[expected]}'

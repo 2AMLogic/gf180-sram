@@ -40,7 +40,10 @@ delivered Liberty back with its own parser of the Liberty grammar and fails on
   view's own corner (issues #1104, #2626): both ``min_pulse_width`` tables
   must cite one pulse row, that corner's own by its process, temperature and
   supply, and the pair is read from the pulse and pair rows under that label
-  and no other corner's;
+  and no other corner's. A pair row is the verdict of the run its own widths
+  name and of no other (#2681): a row whose ``variant`` is not the tag of
+  those widths at the layout-derived load, for any pair and either verdict,
+  fails the read of the record;
 * coverage that is not the ratified matrix, each corner exactly once, shipped
   with a file or omitted for a reason that quotes the cells of its own row;
 * a shipped corner that does not account for the two ``arc_d_zero`` tables
@@ -175,12 +178,18 @@ PULSE_HEAD = [
 ]
 PULSE_SECTION = "Result"
 # The record of CLK high/low pairs applied together (issue #1104): the columns
-# read, the one pair it ran at every corner and that variant's totals row.
+# read, how a row's `variant` cell names the run of its own (high, low) clock
+# at the layout-derived load (#2681: every row is held to it), the one pair
+# the record ran at every corner and, from that pair, that variant's totals
+# row.
 PAIR_HEAD = ["Corner", "stated pair (high, low)", "variant", "verdict"]
+PAIR_VARIANT = "`h{:02}_l{:02}_blload`"
 COMMON_PAIR = (Decimal(8), Decimal(6))
-COMMON_VARIANT = "`h08_l06_blload`"
+COMMON_VARIANT = PAIR_VARIANT.format(*COMMON_PAIR)
 _COMMON_TOTALS = re.compile(
-    r"^\| `h08_l06_blload` \| 8 / 6 ns \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|", re.M
+    rf"^\| {re.escape(COMMON_VARIANT)} \| {COMMON_PAIR[0]} / {COMMON_PAIR[1]} ns"
+    r" \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|",
+    re.M,
 )
 HELD_NS = Decimal(10)  # the other phase of each of the pulse sweep's two sweeps
 # The tables a shipped corner may lack (issue #840): the `arc_d_zero` record's
@@ -204,16 +213,17 @@ class LibertyError(ValueError):
     """The text is not a Liberty file of the shape this checker reads."""
 
 
+# Every character is in a match, so the scan passes over none: what is
+# neither skipped nor a word -- punctuation, or a quote no string starts at
+# (issue #2689) -- is a one-character token for the grammar to accept or
+# refuse.
 _TOKEN = re.compile(
     r"(?P<skip>\s+|\\[ \t]*\r?\n|/\*.*?\*/|//[^\n]*)"
-    r'|(?P<string>"(?:[^"\\\n]|\\[^\n])*")'
-    r'|(?P<escaped_lf>"(?:[^"\\\n]|\\.)*")'
-    r"|(?P<punct>[(){};:,])"
-    r'|(?P<word>[^\s(){};:,"\\/]+|[/\\])',
+    r'|(?P<word>"(?:[^"\\\n]|\\.)*"|[^\s(){};:,"\\/]+|[/\\])'
+    r"|.",
     re.S,
 )
 _ESCAPE = re.compile(r"\\(.)", re.S)
-WORDS = ("string", "word")
 
 
 class Group:
@@ -246,37 +256,38 @@ def parse_liberty(text: str, label: str) -> list[Group]:
     (the semicolon after a complex attribute may be omitted, as vendor
     libraries do after a table's values) and named groups with one argument.
     A quoted string with an escaped line feed is a token, but no name or
-    value."""
+    value, and neither is a quote no string starts at."""
     matches = (m for m in _TOKEN.finditer(text) if m.lastgroup != "skip")
-
-    def read() -> list:
-        """The next token as ``[text, offset, kind]``; empty at end of file,
-        so that looking into it there raises ``IndexError``."""
-        m = next(matches, None)
-        return [] if m is None else [m.group(), m.start(), m.lastgroup]
-
-    current = read()
+    # The token looked at is the match itself: its text is ``[0]``. Past the
+    # last one it is this empty list, so that looking into it there raises
+    # ``IndexError``.
+    eof: list = []
+    current = next(matches, eof)
     if not current:
         raise LibertyError(f"{label}: no Liberty statements")
 
     def line(pos: int) -> str:
         return f"{label} line {text.count(chr(10), 0, pos) + 1}"
 
-    def take(expected: str | None = None) -> tuple[str, int, str]:
+    def take(expected: str | None = None) -> re.Match:
         nonlocal current
         if not current:
             raise LibertyError(f"{label}: unexpected end of file")
-        tok, pos, kind = current
-        if expected is not None and tok != expected:
-            raise LibertyError(f"{line(pos)}: expected {expected!r}, found {tok!r}")
-        current = read()
-        return tok, pos, kind
+        tok = current
+        if expected is not None and tok[0] != expected:
+            raise LibertyError(
+                f"{line(tok.start())}: expected {expected!r}, found {tok[0]!r}"
+            )
+        current = next(matches, eof)
+        return tok
 
     def word() -> tuple[str, int]:
-        tok, pos, kind = take()
-        if kind not in WORDS:
-            raise LibertyError(f"{line(pos)}: expected a name or value, found {tok!r}")
-        return tok, pos
+        tok = take()
+        if tok.lastgroup != "word" or "\n" in tok[0]:
+            raise LibertyError(
+                f"{line(tok.start())}: expected a name or value, found {tok[0]!r}"
+            )
+        return tok[0], tok.start()
 
     def unquote(tok: str) -> str:
         """A quoted string without its quotes and with its escapes read
@@ -424,10 +435,16 @@ def spec_corners() -> dict[str, tuple[str, str]]:
 
 
 _HEADING = re.compile(r"^ {0,3}(#{1,4})([ \t].*|$)")
+_NS_SPAN = r"(\d+\.\d+)\.\.(\d+\.\d+)"
 _BRACKET = re.compile(r"^([+-]?\d+\.\d{2}) < T_(su|h) <= ([+-]?\d+\.\d{2}) ns$")
-_CROSSING = re.compile(r"^(\d+\.\d+)\.\.(\d+\.\d+)(?: / (\d+\.\d+)\.\.(\d+\.\d+))?$")
-_SLEW_SPAN = re.compile(r"(\d+\.\d+)\.\.(\d+\.\d+)")
+_CROSSING = re.compile(rf"^{_NS_SPAN}(?: / {_NS_SPAN})?$")  # one or two spans
+_SLEW_SPAN = re.compile(_NS_SPAN)  # one span, matched whole
 _WIDTH = re.compile(r"^(\d+) ns( \(grid floor\))?$")
+# What a Q row's verdict reads besides its verdict, words and two edge cells:
+# the edge count, which must be every Q edge of the five timed reads of 32
+# bits (160 of either kind), and the fault columns, each at 0.
+ALL_Q_EDGES = "160/160"
+Q_ROW_COLUMNS = {tuple(CLKQ_HEAD): (4, 6, 7, 8), tuple(SLEW_HEAD): (6, 7, 8, 9)}
 
 
 def record_tables(text: str) -> RecordTables:
@@ -462,31 +479,41 @@ def record_tables(text: str) -> RecordTables:
     return out
 
 
+def q_spans(cell: str, *, delay: bool) -> list[tuple[Decimal, Decimal]] | None:
+    """The ordered ``min..max`` spans of a Q cell: a CLK-to-Q cell's one or
+    two (``delay``, the last crossing's in back) or a transition cell's one;
+    ``None`` for a cell of another shape, or one whose minimum is above its
+    maximum."""
+    m = (_CROSSING if delay else _SLEW_SPAN).fullmatch(cell)
+    if not m:
+        return None
+    ends = [g for g in m.groups() if g is not None]
+    spans = [
+        (Decimal(lo), Decimal(hi))
+        for lo, hi in zip(ends[0::2], ends[1::2], strict=True)
+    ]
+    return None if any(lo > hi for lo, hi in spans) else spans
+
+
 def conservative(record: str, *, transition: bool = False) -> Decimal:
     """The number a view may write for a record cell: the closed end of a
-    bracket, the last crossing's maximum, the width the pulse table states.
-    A transition is the maximum of one ordered span of paired edges."""
+    bracket, the largest end of a Q cell's last ordered span (the one, for a
+    transition), the width the pulse table states."""
     if transition:
-        maximum = transition_max(record)
-        if maximum is None:
+        spans = q_spans(record, delay=False)
+        if spans is None:
             raise LibertyError(f"not an ordered transition span: {record!r}")
-        return maximum
-    for pattern, keep in (
-        (_BRACKET, lambda m: m.group(3)),
-        (_CROSSING, lambda m: m.group(4) or m.group(2)),
-        (_WIDTH, lambda m: m.group(1)),
-    ):
-        m = pattern.match(record)
-        if m:
-            return Decimal(keep(m))
+        return spans[-1][1]
+    m = _BRACKET.match(record)
+    if m:
+        return Decimal(m.group(3))
+    spans = q_spans(record, delay=True)
+    if spans is not None:
+        return spans[-1][1]
+    m = _WIDTH.match(record)
+    if m:
+        return Decimal(m.group(1))
     raise LibertyError(f"not a record cell this checker can read: {record!r}")
-
-
-def transition_max(cell: str) -> Decimal | None:
-    m = _SLEW_SPAN.fullmatch(cell)
-    if m and Decimal(m.group(1)) <= Decimal(m.group(2)):
-        return Decimal(m.group(2))
-    return None
 
 
 def clean_bracket(kind: str, cell: str) -> bool:
@@ -496,34 +523,24 @@ def clean_bracket(kind: str, cell: str) -> bool:
 
 def row_is_clean(table: dict, row: list[str]) -> bool:
     """Whether a per-corner row is a clean PASS by this checker's own reading:
-    a CLK-to-Q row with every arc timed, no glitch and verdict PASS; a
-    transition row with every edge paired, no ambiguous or missing edge and
-    verdict PASS; an arc row with a complete sweep and two clean brackets. Per
-    parsed record, :meth:`RecordTables.is_clean` answers this once for each
-    section and corner."""
-    if table["head"] == CLKQ_HEAD:
-        if len(row) != len(CLKQ_HEAD):
-            return False
-        _, words, rise, fall, arcs, _multi, glitch, missing, unmeasured, verdict = row
+    a CLK-to-Q or transition row with every edge timed, no fault, verdict
+    PASS and two ordered edge spans -- a CLK-to-Q cell may cross twice, a
+    transition cell may not; an arc row with a complete sweep and two clean
+    brackets. Per parsed record, :meth:`RecordTables.is_clean` answers this
+    once for each section and corner."""
+    head = table["head"]
+    columns = Q_ROW_COLUMNS.get(tuple(head))
+    if columns is not None:
+        timed, *faults = columns
+        delay = head == CLKQ_HEAD
         return (
-            verdict == "PASS"
-            and words.startswith("PASS (")
-            and glitch == missing == unmeasured == "0"
-            and re.fullmatch(r"(\d+)/\1", arcs) is not None
-            and _CROSSING.fullmatch(rise)
-            and _CROSSING.fullmatch(fall)
-        )
-    if table["head"] == SLEW_HEAD:
-        if len(row) != len(SLEW_HEAD):
-            return False
-        _, words, rise, fall, _d_rise, _d_fall, paired, ambiguous, missing, unmeasured, verdict = row
-        return (
-            verdict == "PASS"
-            and words.startswith("PASS (")
-            and ambiguous == missing == unmeasured == "0"
-            and paired == "160/160"  # Five timed reads of all 32 Q bits.
-            and transition_max(rise) is not None
-            and transition_max(fall) is not None
+            len(row) == len(head)
+            and row[-1] == "PASS"
+            and row[1].startswith("PASS (")
+            and row[timed] == ALL_Q_EDGES
+            and all(row[col] == "0" for col in faults)
+            and q_spans(row[2], delay=delay) is not None
+            and q_spans(row[3], delay=delay) is not None
         )
     return (
         len(row) == 4
@@ -581,7 +598,11 @@ class Pairs(NamedTuple):
 
 
 def pair_record(path: Path) -> Pairs:
-    """This checker's own reading of the record of CLK pairs."""
+    """This checker's own reading of the record of CLK pairs. A row's
+    verdict is the verdict of the run its `variant` cell names, so that cell
+    must be the tag of the row's own widths (:data:`PAIR_VARIANT`) whichever
+    pair the row states and whatever the verdict (#2681): a PASS of another
+    clock, or of the other bit-line load's deck, is not read as this pair's."""
     text = path.read_text()
     table = record_tables(text).get(PULSE_SECTION)
     if table is None or (table["head"] or [])[: len(PAIR_HEAD)] != PAIR_HEAD:
@@ -592,8 +613,11 @@ def pair_record(path: Path) -> Pairs:
         if not m or cells[3] not in ("**PASS**", "**FAIL**"):
             raise LibertyError(f"{path.name}: cannot read the CLK pair row {cells}")
         pair = (Decimal(m.group(1)), Decimal(m.group(2)))
-        if pair == COMMON_PAIR and cells[2] != COMMON_VARIANT:
-            raise LibertyError(f"{path.name}: an 8 / 6 ns row is not from {COMMON_VARIANT}: {cells}")
+        variant = PAIR_VARIANT.format(*pair)
+        if cells[2] != variant:
+            raise LibertyError(
+                f"{path.name}: a row stating {cells[1]} is not from {variant}: {cells}"
+            )
         rows[label] = (pair, cells[3].strip("*"))
     failures = sum(pair == COMMON_PAIR and verdict == "FAIL" for pair, verdict in rows.values())
     totals = [tuple(map(int, t)) for t in _COMMON_TOTALS.findall(text)]
@@ -815,10 +839,20 @@ def check_lib(
             f"{where}: cell area is {cell.attr('area')!r}, the coverage report says {area}"
         )
     types = {t.arg: {n: v for n, v in t.attrs} for t in lib.sub("type")}
-    owners: dict[str, tuple[str | None, Group, list[str]]] = {}
+    owners: dict[str, Group] = {}
+    bits: list[str] = []
     for g in cell.groups:
+        if g.name not in ("pin", "bus", "pg_pin"):
+            errors.append(f"{where}: unexpected group {g.name} in the cell")
+            continue
+        if g.arg in owners:
+            return errors + [
+                f"{where}: {g.arg!r} is declared twice in the cell, as "
+                f"{shown_group(owners[g.arg])} and {shown_group(g)}"
+            ]
+        owners[g.arg] = g
         if g.name == "pin":
-            owners[g.arg] = (g.attr("direction"), g, [g.arg])
+            owner_bits = [g.arg]
         elif g.name == "bus":
             t = types.get(g.attr("bus_type"), {})
             try:
@@ -827,51 +861,47 @@ def check_lib(
                     int(t["bit_from"]),
                     int(t["bit_width"]),
                 )
-                bits = [f"{g.arg}[{b}]" for b in range(lo, hi + 1)]
+                owner_bits = [f"{g.arg}[{b}]" for b in range(lo, hi + 1)]
             except (KeyError, ValueError):
-                lo = hi = width = 0
-                bits = []
+                width, owner_bits = 0, []
             if (
-                not bits
-                or width != len(bits)
+                not owner_bits
+                or width != len(owner_bits)
                 or t.get("base_type") != "array"
                 or t.get("downto") != "true"
             ):
                 errors.append(
                     f"{where}: bus {g.arg} has no array bus_type with downto and a bit range"
                 )
-            owners[g.arg] = (g.attr("direction"), g, bits)
-        elif g.name == "pg_pin":
-            owners[g.arg] = ("inout", g, [g.arg])
         else:
-            errors.append(f"{where}: unexpected group {g.name} in the cell")
-    bits = [b for _d, _g, owner_bits in owners.values() for b in owner_bits]
-    if sorted(bits) != sorted(pins):
-        errors.append(
-            f"{where}: pins differ from the ratified interface: missing {sorted(set(pins) - set(bits))[:6]}, extra {sorted(set(bits) - set(pins))[:6]}"
-        )
-    for name, (direction, g, owner_bits) in owners.items():
+            owner_bits = [g.arg]
+        bits += owner_bits
+        direction = "inout" if g.name == "pg_pin" else g.attr("direction")
         if (
             owner_bits
             and owner_bits[0] in directions
             and direction != directions[owner_bits[0]]
         ):
             errors.append(
-                f"{where}: {name} direction {direction!r}, the model's is {directions[owner_bits[0]]!r}"
+                f"{where}: {g.arg} direction {direction!r}, the model's is {directions[owner_bits[0]]!r}"
             )
         allowed = ("voltage_name", "pg_type") if g.name == "pg_pin" else PIN_ATTRS
         if set(g.names()) - set(allowed):
             errors.append(
-                f"{where}: {name} carries {g.names()}, expected names among {allowed}"
+                f"{where}: {g.arg} carries {g.names()}, expected names among {allowed}"
             )
-    if "CLK" not in owners or owners["CLK"][1].attr("clock") not in (
+    if sorted(bits) != sorted(pins):
+        errors.append(
+            f"{where}: pins differ from the ratified interface: missing {sorted(set(pins) - set(bits))[:6]}, extra {sorted(set(bits) - set(pins))[:6]}"
+        )
+    if "CLK" not in owners or owners["CLK"].attr("clock") not in (
         "true",
         "TRUE",
         "1",
     ):
         errors.append(f"{where}: CLK is not declared clock : true")
     found: dict[tuple, dict] = {}
-    for name, (_direction, g, _bits) in owners.items():
+    for name, g in owners.items():
         for t in g.sub("timing"):
             names = t.names()
             if set(names) - set(TIMING_ATTRS):
@@ -894,7 +924,7 @@ def check_lib(
                     f"{where}: {name} {kind} related_pin {related!r} names no pin"
                 )
             if when is not None and (
-                set(re.findall(r"[A-Za-z_]\w*", when)) - set(owners)
+                set(re.findall(r"[A-Za-z_]\w*", when)) - owners.keys()
                 or not re.fullmatch(r"[\w!&|^() 01]+", when)
             ):
                 errors.append(

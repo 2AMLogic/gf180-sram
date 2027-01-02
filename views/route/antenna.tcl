@@ -1,6 +1,6 @@
 # OpenROAD's antenna check on the committed route, net by net, for the two
-# nets that reach a gate inside the macro (spec/antenna-decision.md, "What
-# the router does with them"). Not part of views/verify.sh: it needs
+# nets that reach a gate inside the macro (spec/antenna-decision.md; the
+# results are in README.md, "Antenna"). Not part of views/verify.sh: it needs
 # openroad and the PDK. From the repository root, with PDK_ROOT exported:
 #
 #   OPENROAD_PDK_ROOT=$PDK_ROOT OPENROAD_ANT_LEF=$PWD/views/sram_256x32.lef \

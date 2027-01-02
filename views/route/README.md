@@ -359,11 +359,11 @@ Both runs end at 0 violations on every net, so the run of record is
 unchanged. Three things this check does **not** do, each a reason the
 geometry-level deck stays the integrator's:
 
-* **It does not see the metal inside the macro.** For `CLK` that metal is
-  118.29 um^2 of side area on Metal2 (perimeter x 0.54 um), 24.17 on Metal1
-  and 8.36 on Poly2, which the deck counts and the router does not
-  (`ANTENNAPARTIALMETALSIDEAREA` would state it, and this OpenROAD does not
-  read it). Against the pin's own 0.42 um^2 gate it is a ratio of 282.
+* **It does not see the metal inside the macro.** On Metal2 alone that metal
+  puts `CLK` at a ratio of 282. It also puts 219.94 um^2 of side area on each
+  `Q` pin, too much for a small receiving gate reached without Metal3. This
+  OpenROAD ignores the LEF statement for such metal. What to check and avoid
+  is in `spec/antenna-decision.md`.
 * **It checks a net through an `INPUT` pin with gate area, and no other.**
   `Q[*]` are `OUTPUT`, so the macro's `Q` areas count only on a net that has
   such a gate elsewhere, as this wrapper's do; a `Q` net that drives only a
