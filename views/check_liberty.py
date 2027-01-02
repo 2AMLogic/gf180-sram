@@ -4,8 +4,9 @@
 ``views/liberty/*.lib`` and ``views/reports/sram_256x32.liberty-coverage.json``
 are written by ``views/gen_liberty.py``. This checker does not import the
 generator (it shares only ``views/liberty_corner.py``, the corner naming
-rule and the reader of the decision record's corner table, and
-``views/record_flags.py``, the spelling of the six record flags): it reads the
+rule and the reader of the decision record's corner table,
+``views/record_flags.py``, the spelling of the six record flags, and
+``views/check_liberty_sta.py``, the tables each view must carry): it reads the
 delivered Liberty back with its own parser of the Liberty grammar and fails on
 
 * a file that is not ASCII, does not parse, or states one attribute twice
@@ -20,9 +21,12 @@ delivered Liberty back with its own parser of the Liberty grammar and fails on
   names no pin, that carries two tables of one kind, a table whose values are
   not numbers or whose shape disagrees with its template, or an attribute
   this checker does not know;
-* a timing check the acceptance criteria list and the file lacks: clock-to-Q
-  delay and transition on ``Q``, setup and hold on ``A`` / ``D`` / ``CEN`` /
-  ``GWEN`` / ``WEN``, and the minimum ``CLK`` pulse width;
+* a required timing table the file lacks (issue #2677): every table the
+  OpenSTA checker's scenes read -- clock-to-Q delay and transition on ``Q``,
+  setup and hold on ``A`` / ``D`` / ``CEN`` / ``GWEN`` / ``WEN``, and the
+  minimum ``CLK`` pulse width -- each under its own pin, timing type,
+  ``when`` and edge, so a read-mode table cannot stand in for a missing
+  write-mode one;
 * a value the coverage report does not trace to a record row. Every table in
   the file must be one entry of the report (same pin, type, ``when`` and
   table, each index axis and the numbers). The cited cell must belong to that
@@ -82,7 +86,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from collections import Counter, defaultdict
+from collections import Counter
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import NamedTuple
@@ -94,6 +98,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "sim" / "lib"))
 sys.path.insert(0, str(ROOT))
 
+from check_liberty_sta import REQUIRED_TABLES  # noqa: E402
 from corner_matrix import corner_ids  # noqa: E402
 from design import check_macro_pins  # noqa: E402
 from liberty_corner import (  # noqa: E402
@@ -128,15 +133,6 @@ PIN_ATTRS = ("direction", "bus_type", "timing", "clock", *CAP_ATTRS)
 CAP_LOW_SECTION = "Device load, CLK low (master latch transparent) (fF)"
 CAP_CLK_SECTION = "Device load of `CLK` (fF)"
 CAP_WIRE_SECTION = "Wire capacitance, from the macro layout (fF, nominal extraction, the same at every corner)"
-REQUIRED_CHECKS = {
-    ("Q", "rising_edge"): ("cell_rise", "cell_fall", "rise_transition", "fall_transition"),
-    ("CLK", "min_pulse_width"): ("rise_constraint", "fall_constraint"),
-    **{
-        (pin, kind): ()
-        for pin in ("A", "D", "CEN", "GWEN", "WEN")
-        for kind in ("setup_rising", "hold_rising")
-    },
-}
 CLKQ_HEAD = [
     "Corner",
     "words",
@@ -1019,15 +1015,10 @@ def check_lib(
                 if key in found:
                     errors.append(f"{where}: {name} {kind} timing repeats {s.name}")
                 found[key] = {"values": vals, "index": index}
-    tables_by_check: defaultdict[tuple[str, str], set[str]] = defaultdict(set)
-    for pin, kind, _when, table in found:
-        tables_by_check[pin, kind].add(table)
-    for (pin, kind), want in REQUIRED_CHECKS.items():
-        got = tables_by_check[pin, kind]
-        if not got or not set(want) <= got:
-            errors.append(
-                f"{where}: {pin} has no {kind} timing carrying {sorted(set(want) - got)}"
-            )
+    for key in sorted(REQUIRED_TABLES - found.keys()):
+        errors.append(
+            f"{where}: {key[3]} of {key[0]} {key[1]} ({key[2]!r}) is a required timing table and is not in the file"
+        )
     want = {
         (t["pin"], t["timing_type"], t["when"], t["table"]): t for t in entry["tables"]
     }

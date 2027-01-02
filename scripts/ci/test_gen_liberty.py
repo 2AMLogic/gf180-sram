@@ -624,6 +624,12 @@ def coverage(out: Path) -> dict:
     return json.loads((out / gl.COVERAGE_REPORT).read_text())
 
 
+def table_key(table: dict) -> tuple:
+    """The Liberty key of one coverage table: the pin, timing type, `when`
+    and table name the checker indexes a file's tables by (#2677)."""
+    return (table["pin"], table["timing_type"], table["when"], table["table"])
+
+
 def parsed_records(*paths: Path) -> tuple[cl.RecordTables, ...]:
     """A new parse of each record in `paths`; given none, of the four
     committed records in the argument order of `cl.check_traced`, so a test
@@ -704,10 +710,20 @@ D_RISE_HOLD = bracket_ends(TT_D_ZERO[HOLD])[1]
 D_BLOCK, A_BLOCK = ("    bus (D)", "    bus (WEN)"), ("    bus (A)", "    pin (CEN)")
 CLK_BLOCK = ("    pin (CLK)", "    bus (D)")
 WEN_BLOCK = ("    bus (WEN)", "    bus (Q)")
+CEN_BLOCK = ("    pin (CEN)", "    pin (GWEN)")
 Q_BLOCK = ("    bus (Q)", "    pg_pin (VDD)")
 VDD_BLOCK = ("    pg_pin (VDD)", "    pg_pin (VSS)")
 D_HOLD = 'timing_type : hold_rising;\n        when : "!CEN & !GWEN";\n        fall_constraint'
 WEN_HOLD = 'timing_type : hold_rising;\n        when : "!CEN & !GWEN";\n        rise_constraint'
+# `CEN`'s write-mode setup group whole (#2677): the one `setup_rising` group
+# of the file under `!GWEN`, carrying one table.
+CEN_WRITE_SETUP = (
+    '      timing () {\n        related_pin : "CLK";\n        timing_type : setup_rising;\n'
+    '        when : "!GWEN";\n        fall_constraint (scalar) {\n          values ("0.00");\n'
+    "        }\n      }\n"
+)
+# One `timing()` group of a generated file.
+TIMING_GROUP = re.compile(r"      timing \(\) \{\n.*?\n      \}\n", re.S)
 # `WEN` hold with the polarity no deck exercised added in front of its own
 # (a value no table of the file has, so the text is not `D`'s hold group).
 WEN_HOLD_ADDED = WEN_HOLD.replace(
@@ -3693,7 +3709,7 @@ class CheckerTest(GeneratedViews):
             "missing",
             group,
             "",
-            "Q has no rising_edge timing carrying ['rise_transition']",
+            "rise_transition of Q rising_edge ('!CEN & GWEN') is a required timing table and is not in the file",
             "rise_transition of Q rising_edge ('!CEN & GWEN') is in the coverage report but not in the file",
             block=q,
         )
@@ -3714,6 +3730,87 @@ class CheckerTest(GeneratedViews):
         )
         self.assertIn("Not in this file because it was not measured: max_capacitance", self.text)
         self.assertNotIn("rise_transition/fall_transition", self.text)
+
+    def without_table(self, text: str, key: tuple) -> str:
+        """The file without the table `key` names: cut from the one
+        `timing()` group of its pin that states its type and condition, that
+        group too when the table was its only one."""
+        pin, kind, when, table = key
+        head = next(h for h in (f"    pin ({pin}) {{", f"    bus ({pin}) {{") if h in text)
+        start = text.index(head)
+        end = text.index("\n    }", start) + 1
+        cut = [0]
+
+        def edit(m: re.Match) -> str:
+            group = m.group(0)
+            states = (
+                "when :" not in group if when is None else f'when : "{when}";' in group
+            )
+            if f"timing_type : {kind};" not in group or not states:
+                return group
+            found = re.search(rf"        {table} \([^)]*\) \{{[^{{}}]*\}}\n", group)
+            if not found:
+                return group
+            cut[0] += 1
+            left = group.replace(found.group(0), "", 1)
+            return left if re.search(r"        \w+ \([^)]*\) \{", left) else ""
+
+        block = TIMING_GROUP.sub(edit, text[start:end])
+        self.assertEqual(cut[0], 1, key)
+        return text[:start] + block + text[end:]
+
+    def required_error(self, key: tuple) -> str:
+        return (
+            f"{self.path.name} ({TT}): {key[3]} of {key[0]} {key[1]} ({key[2]!r}) is a required "
+            "timing table and is not in the file"
+        )
+
+    def test_the_required_tables_are_the_opensta_checks_own(self):
+        """#2677: the tables a view must carry are the Liberty keys of the
+        checks ``views/check_liberty_sta.py`` reads, less its two optional
+        ones -- one set, bound by the checker, not a list of its own -- and
+        every committed view carries each of them."""
+        expected = {
+            check.key
+            for _, _, checks in st.SCENES
+            for check in checks
+            if check.key is not None and not check.optional
+        }
+        self.assertIs(cl.REQUIRED_TABLES, st.REQUIRED_TABLES)
+        self.assertEqual(cl.REQUIRED_TABLES, expected)
+        self.assertEqual((len(expected), sum(len(c[2]) for c in st.SCENES)), (26, 41))
+        for entry in coverage(ROOT / "views")["shipped"]:
+            self.assertLessEqual(
+                expected, {table_key(t) for t in entry["tables"]}, entry["corner_id"]
+            )
+
+    def test_a_table_missing_from_the_view_and_its_coverage_together_is_rejected(self):
+        """#2677: write-mode `CEN` setup dropped from the view and from its
+        coverage entry together, read-mode setup kept. The presence check
+        grouped tables by pin and timing type, so the read table satisfied
+        the requirement for the write one and both outputs agreed on the
+        omission. The one diagnostic now names the pin, the type, the
+        condition and the edge."""
+        key = ("CEN", "setup_rising", "!GWEN", "fall_constraint")
+        entry = copy.deepcopy(self.entry)
+        self.assertEqual(sum(table_key(t) == key for t in entry["tables"]), 1)
+        entry["tables"] = [t for t in entry["tables"] if table_key(t) != key]
+        text = self.in_block(CEN_BLOCK, CEN_WRITE_SETUP, "")
+        self.assertIn('when : "GWEN";\n        fall_constraint', text)
+        self.assertEqual(self.errors_for(text, entry), [self.required_error(key)])
+
+    def test_every_required_table_is_required_by_its_own_key(self):
+        """Each of the 26 tables the OpenSTA checks read, dropped from the
+        view and from its coverage entry together, is refused by name and by
+        nothing else: a pin's other tables, under another mode or edge,
+        cannot stand in for it."""
+        for key in sorted(cl.REQUIRED_TABLES):
+            with self.subTest(key=key):
+                entry = copy.deepcopy(self.entry)
+                self.assertEqual(sum(table_key(t) == key for t in entry["tables"]), 1)
+                entry["tables"] = [t for t in entry["tables"] if table_key(t) != key]
+                errors = self.errors_for(self.without_table(self.text, key), entry)
+                self.assertEqual(errors, [self.required_error(key)])
 
     def test_transition_values_come_from_the_transition_record(self):
         """A `Q` transition is traced to the transition record's own row, by
@@ -4224,7 +4321,7 @@ class CheckerTest(GeneratedViews):
             "missing D hold timing group",
             D_HOLD_GROUP,
             "",
-            "D has no hold_rising timing carrying []",
+            "fall_constraint of D hold_rising ('!CEN & !GWEN') is a required timing table and is not in the file",
             block=D_BLOCK,
         )
         fault(
@@ -4232,7 +4329,8 @@ class CheckerTest(GeneratedViews):
             self.block(*WEN_BLOCK),
             "",
             "pins differ from the ratified interface: missing ['WEN[0]'",
-            "WEN has no setup_rising timing",
+            "fall_constraint of WEN setup_rising ('!CEN & !GWEN') is a required timing table and is not in the file",
+            "rise_constraint of WEN hold_rising ('!CEN & !GWEN') is a required timing table and is not in the file",
         )
         fault(
             "unexercised polarity added",
