@@ -35,10 +35,8 @@ whose shape, corner set or circuit is not the one relied on fails the run,
 and a value that was not measured is listed in the coverage report, never
 back-filled.
 
-``views/README.md``, "The Liberty timing views", explains what is written and
-why: the records, which corners ship, which end of a bracket is used, the
-``CLK`` width pairs, the table shape, the arcs and their conditions, and the
-input pin capacitance.
+``views/README.md``, "The Liberty timing views", explains how to read and use the
+files. Each file's header names its records and conditions.
 """
 
 from __future__ import annotations
