@@ -39,7 +39,10 @@ delivered Liberty back with its own parser of the Liberty grammar and fails on
   view's own corner (issues #1104, #2626): both ``min_pulse_width`` tables
   must cite one pulse row, that corner's own by its process, temperature and
   supply, and the pair is read from the pulse and pair rows under that label
-  and no other corner's;
+  and no other corner's. A pair row is the verdict of the run its own widths
+  name and of no other (#2681): a row whose ``variant`` is not the tag of
+  those widths at the layout-derived load, for any pair and either verdict,
+  fails the read of the record;
 * coverage that is not the ratified matrix, each corner exactly once, shipped
   with a file or omitted for a reason that quotes the cells of its own row;
 * a shipped corner that does not account for the two ``arc_d_zero`` tables
@@ -182,12 +185,18 @@ PULSE_HEAD = [
 ]
 PULSE_SECTION = "Result"
 # The record of CLK high/low pairs applied together (issue #1104): the columns
-# read, the one pair it ran at every corner and that variant's totals row.
+# read, how a row's `variant` cell names the run of its own (high, low) clock
+# at the layout-derived load (#2681: every row is held to it), the one pair
+# the record ran at every corner and, from that pair, that variant's totals
+# row.
 PAIR_HEAD = ["Corner", "stated pair (high, low)", "variant", "verdict"]
+PAIR_VARIANT = "`h{:02}_l{:02}_blload`"
 COMMON_PAIR = (Decimal(8), Decimal(6))
-COMMON_VARIANT = "`h08_l06_blload`"
+COMMON_VARIANT = PAIR_VARIANT.format(*COMMON_PAIR)
 _COMMON_TOTALS = re.compile(
-    r"^\| `h08_l06_blload` \| 8 / 6 ns \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|", re.M
+    rf"^\| {re.escape(COMMON_VARIANT)} \| {COMMON_PAIR[0]} / {COMMON_PAIR[1]} ns"
+    r" \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|",
+    re.M,
 )
 HELD_NS = Decimal(10)  # the other phase of each of the pulse sweep's two sweeps
 # The tables a shipped corner may lack (issue #840): the `arc_d_zero` record's
@@ -619,7 +628,11 @@ class Pairs(NamedTuple):
 
 
 def pair_record(path: Path) -> Pairs:
-    """This checker's own reading of the record of CLK pairs."""
+    """This checker's own reading of the record of CLK pairs. A row's
+    verdict is the verdict of the run its `variant` cell names, so that cell
+    must be the tag of the row's own widths (:data:`PAIR_VARIANT`) whichever
+    pair the row states and whatever the verdict (#2681): a PASS of another
+    clock, or of the other bit-line load's deck, is not read as this pair's."""
     text = path.read_text()
     table = record_tables(text).get(PULSE_SECTION)
     if table is None or (table["head"] or [])[: len(PAIR_HEAD)] != PAIR_HEAD:
@@ -630,8 +643,11 @@ def pair_record(path: Path) -> Pairs:
         if not m or cells[3] not in ("**PASS**", "**FAIL**"):
             raise LibertyError(f"{path.name}: cannot read the CLK pair row {cells}")
         pair = (Decimal(m.group(1)), Decimal(m.group(2)))
-        if pair == COMMON_PAIR and cells[2] != COMMON_VARIANT:
-            raise LibertyError(f"{path.name}: an 8 / 6 ns row is not from {COMMON_VARIANT}: {cells}")
+        variant = PAIR_VARIANT.format(*pair)
+        if cells[2] != variant:
+            raise LibertyError(
+                f"{path.name}: a row stating {cells[1]} is not from {variant}: {cells}"
+            )
         rows[label] = (pair, cells[3].strip("*"))
     failures = sum(pair == COMMON_PAIR and verdict == "FAIL" for pair, verdict in rows.values())
     totals = [tuple(map(int, t)) for t in _COMMON_TOTALS.findall(text)]
