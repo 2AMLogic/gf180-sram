@@ -19,8 +19,8 @@ usage() {
 usage: ./layout/verify.sh [--quick]
   (no argument)  everything: steps 1-12, the full arrays' DRC/LVS, the column
                  seam and the macro LVS (~40 min)
-  --quick        stop after step 5f: bitcell, 3x3 tile, column path, row strip
-                 and the macro pin check only (~1 min)
+  --quick        stop after step 5e: bitcell, 3x3 tile, column path, row strip
+                 and control blocks only (~1 min)
 EOF
 }
 
@@ -137,11 +137,6 @@ for cell in sram_ctrl col_decode; do
   klt drc --deck gf180mcu "$CTRL_DIR/$cell.gds"
   klt lvs "$(flat_block_lvs_request "$CTRL_DIR/$cell.gds" "$cell")"
 done
-
-hr "5f. macro pins: GDS labels vs the #198 pin list (issue #326)"
-# 107 signals on Metal2 along the bottom edge + VDD/VSS Metal3 straps on the top edge;
-# fails on any missing, extra or duplicate label.
-$PY $MACRO_DIR/check_pins.py
 
 if [ "$QUICK" = "1" ]; then
   hr "skipped (--quick): macro DRC and LVS, full-array DRC and extraction, column-seam DRC"

@@ -156,7 +156,8 @@ hr "4. $MACRO: the LEF against the GDS, the #198 pin list and the model (views/c
 # First add the antenna areas measured on the GDS to step 3's klt output and
 # compare the result byte for byte with the committed LEF. Then, from the same
 # measurement, independently compare the delivered FOREIGN offset with the GDS lower-left,
-# the pin set with the ratified interface, each DIRECTION against
+# the pin set with the ratified interface, the GDS pin labels with that set
+# and with the metal under them, each DIRECTION against
 # views/sram_256x32.v, every PIN + OBS coordinate against the drawn metal
 # with the GDS origin subtracted, and each signal pin's ANTENNAGATEAREA and
 # ANTENNADIFFAREA with the area measured on the GDS; --controls then requires

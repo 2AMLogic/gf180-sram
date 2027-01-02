@@ -67,7 +67,6 @@ layout/
     col_decode.gds                      committed: 4 nand3 + 12 inv_x16, one flat cell
   macro/
     generate.py                         assembles every block below into the macro (issue #326)
-    check_pins.py                       macro GDS labels vs the 109-name #198 pin list
     sram_256x32.gds                     committed: top cell sram_256x32, 676.530 x 611.625 um
     lvs.sh                              macro LVS + its negative control: the one pipeline
                                         verify.sh and reports/generate.sh both run (issue #247),
@@ -388,15 +387,19 @@ every pin moved 3.6 um in the macro's frame, and the socket, LEF and layout
 reports were regenerated with it. The design preserves the devices, nets
 and pins.
 
-**Pins.** `macro/check_pins.py` checks the GDS labels against the 109-name list
-`design/check_macro_pins.py` derives from
+**Pins.** `views/check_lef.py` checks the GDS labels, and the LEF abstract with
+them, against the 109-name list `design/check_macro_pins.py` derives from
 [`spec/macro-interface-decision.md`](../spec/macro-interface-decision.md): 107
 signals (`A[7:0]`, `D[31:0]`, `Q[31:0]`, `WEN[31:0]`, `CEN`, `GWEN`, `CLK`) on the
-`Metal2` label layer along the bottom edge, plus `VDD` / `VSS` `Metal3` straps on
-the top edge. It fails on any missing, extra or duplicated label, on a label that
-is not over drawn metal of the right layer, on a label off its expected edge, and
-on `D[i]`/`WEN[i]`/`Q[i]` not increasing along x with `i`. `verify.sh` step 5f
-runs it.
+`Metal2` label layer (36/10), plus `VDD` / `VSS` on the `Metal3` label layer
+(42/10) over the straps on the top edge. It fails on any missing or duplicated
+label, on any other text on any layer of any cell, on a label on another layer
+or datatype, on a label whose 4 x 4 dbu square is not all drawn metal of its own
+layer (36/0 or 42/0), on a supply label below the top 12 um, and on
+`D[i]`/`WEN[i]`/`Q[i]` not increasing along x with `i`. A signal's label lies in
+its LEF `PORT`, and that `PORT` must reach the bottom edge. CI runs the check
+(`npm run test:lef`) and so does `views/verify.sh` step 4. `verify.sh` here does
+not.
 
 **Findings.**
 
@@ -603,7 +606,8 @@ before 2026-12-22 stay committed as dated evidence.
   DRC-clean against the same curated deck -- `reports/drc-macro.json`,
   `status: clean`, 0 violations -- and carries exactly the 109 pins
   `spec/macro-interface-decision.md` ratifies, on the right layers and edges
-  (`macro/check_pins.py`). Its drawn bounding box is 676.530 x 611.625 um
+  (`views/check_lef.py`, which CI and `views/verify.sh` run and `verify.sh`
+  here does not). Its drawn bounding box is 676.530 x 611.625 um
   (0.413783 mm^2). It is also its netlist: `klt lvs` vs.
   `design/netlist/sram_256x32.spice`, with the bitcell kept hierarchical on
   both sides, reports `status: match`, 0 errors (`reports/lvs-macro.json`),
@@ -715,7 +719,7 @@ Everything in one command, from the repo root:
 ./layout/verify.sh            # ~40 min as last timed (klt 0.10.1): DRC of both full arrays, extraction and LVS
                               #   of the 64 x 128 one (step 9's flat compare is ~23 min of it), the column seam DRC,
                               #   the macro DRC, and the macro LVS with its negative control (~1 min)
-./layout/verify.sh --quick    # ~1 min: bitcell, 3x3 tile, the column path (slices, bands, LVS), the row strip and the macro pin check
+./layout/verify.sh --quick    # ~1 min: bitcell, 3x3 tile, the column path (slices, bands, LVS), the row strip and the control blocks
 ```
 
 These two are the only accepted invocations. Any other argument — a typo such as
@@ -760,7 +764,7 @@ klt drc --deck gf180mcu /tmp/abut.gds
 
 # 3c. the macro (issues #326, #247): assemble, check pins, DRC, LVS the top cell
 uv run --with klayout python3 layout/macro/generate.py
-uv run --with klayout python3 layout/macro/check_pins.py      # 107 signals + VDD/VSS
+uv run --with klayout python3 views/check_lef.py              # 107 signals + VDD/VSS: GDS labels and LEF
 klt drc --deck gf180mcu layout/macro/sram_256x32.gds          # ~1 min
 #    re-mint the committed reports -- DRC with the klt on PATH, then extract,
 #    LVS and the supply ERC (~5 min). This is how drc-macro.json was made:
