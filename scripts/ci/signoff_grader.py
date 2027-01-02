@@ -2,7 +2,7 @@
 """The one pinned-grader contract shared by signoff regeneration and CI.
 
 `signoff/regenerate.sh` (executable from its throwaway venv) and
-`scripts/ci/check_signoff_freshness.py` (executable on PATH) both grade the
+`scripts/ci/check-signoff-freshness.sh` (executable on PATH) both grade the
 block manifest through this module, so the accepted grader identity, the
 grading arguments, and the rendered exit codes live in exactly one place:
 
@@ -23,7 +23,7 @@ grading arguments, and the rendered exit codes live in exactly one place:
 Callers keep their own report handling: regeneration writes the report,
 the freshness check compares it byte-for-byte with the committed one.
 
-CLI (used by regenerate.sh): prints the raw report on stdout.
+CLI (used by both): prints the raw report on stdout.
     python3 scripts/ci/signoff_grader.py --klt /path/to/klt
 """
 
