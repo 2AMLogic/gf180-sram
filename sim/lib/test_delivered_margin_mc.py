@@ -37,7 +37,7 @@ from test_write_margin_delivered import (
     passing_samples,
     resumed_report,
 )
-from test_write_pulse import CORNER_ROW_FAULTS, MAP_FAULTS, SWEEP_LABEL, SWEEP_ROW_6NS, sweep_record
+from test_write_pulse import SWEEP_FAULTS, SWEEP_LABEL, SWEEP_ROW_6NS, sweep_record
 
 wm, wp = mc.wm, mc.wp
 LABEL, CLOCK, SEED = "ss/2.970V/125C", "liberty", 20261230
@@ -277,8 +277,8 @@ class Campaign(unittest.TestCase):
             with sweep_record(SWEEP_ROW_6NS):
                 mc.stage(Path(tmp) / "six", point, (3, 2, 1), SEED, block=2)
             self.assertEqual(staged_decks(Path(tmp) / "six"), {mc.deck_name("h06_l10")})
-        for name, (rows, reason) in (CORNER_ROW_FAULTS | MAP_FAULTS).items():
-            with self.subTest(name), tempfile.TemporaryDirectory() as tmp, sweep_record(*rows) as record:
+        for rows, reason in SWEEP_FAULTS:
+            with self.subTest(reason), tempfile.TemporaryDirectory() as tmp, sweep_record(*rows) as record:
                 out = Path(tmp) / "stage"
                 refusal = re.escape(f"{record}: {reason}")
                 with self.assertRaisesRegex(RecordError, refusal):
