@@ -12,9 +12,10 @@ reference and this suite compared the owner against it
 (`test_axes_match_launcher` & co., plus
 `test_deck_adapter.py::test_corner_inc_matches_launcher`); the cutover
 replaced those cross-copy guards with literal pins
-(`test_deck_adapter.py::test_corner_inc_shape` pins the corner.inc
-composition; the class below pins the axes, the `tt -> typical` mapping
-and the nesting order), so `corner_matrix.py` is now the sole owner with
+(`test_deck_adapter.py::test_the_full_grid_of_every_family` pins the
+corner.inc composition; the class below pins the axes, the
+`tt -> typical` mapping and the nesting order), so `corner_matrix.py` is
+now the sole owner with
 nothing to drift against unnoticed. The product had already drifted once
 -- `spec/sram.md`'s prose said "9" until #53 corrected it to 27
 (`spec/corner-count-correction.md`) -- and `render_signoff_table.py`
