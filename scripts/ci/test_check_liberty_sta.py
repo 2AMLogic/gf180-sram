@@ -18,7 +18,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "views"))
+sys.path[:0] = [str(Path(__file__).resolve().parents[2] / "views"), str(Path(__file__).resolve().parent)]
 import check_liberty_sta as sta  # noqa: E402
 from fixture_dir import exec_capable_dir  # noqa: E402
 
@@ -146,6 +146,9 @@ class CheckLibertySta(unittest.TestCase):
             "assert os.environ['OPENROAD_MACRO_LEF'] == os.path.join(os.getcwd(), 'views/sram_256x32.lef')\n"
             "print(open(os.environ['OPENROAD_LIBERTY']).read())\n"))
         (work / "openroad").chmod(0o755)
+        # Checked before anything runs: a ":" in the directory splits it into several PATH entries.
+        self.assertEqual(shutil.which("openroad", path=str(work)), str(work / "openroad"),
+                         "a PATH lookup of openroad does not reach its stand-in")
         (work / "a view$x.lib").write_text(GOOD)
         (work / "other.lib").write_text(GOOD.replace("DONE", ""))
         (work / "renamed.lib").write_text(GOOD.replace("CLK -> ", "CEN -> "))
