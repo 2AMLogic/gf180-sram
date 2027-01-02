@@ -73,6 +73,8 @@ def leaf_pins(macro: kdb.Layout, bitcell: kdb.Layout) -> dict:
     leaf, source = macro.cell(LEAF_CELL), bitcell.top_cell()
     if leaf is None:
         fail(f"the macro has no {LEAF_CELL} cell")
+    if macro.dbu != bitcell.dbu:  # the drawings are compared in database units
+        fail(f"the macro's database unit is {macro.dbu} um, {BITCELL_GDS.name} has {bitcell.dbu} um")
     got, want = drawing(macro, leaf), drawing(bitcell, source)
     if differ := sorted(layer for layer in got | want if got.get(layer) != want.get(layer)):
         fail(f"the macro's {LEAF_CELL} differs from {BITCELL_GDS.name} on {', '.join(differ)}")
@@ -88,10 +90,14 @@ def stub_reference(text: str) -> str:
     pins = " ".join(LEAF_PORTS)
     head = f"{LEAF_SUBCKT} {pins}"
     stub = f".subckt {LEAF_CELL} {pins}\n.ends {LEAF_CELL}\n"
-    # Reject continued pin lists and never skip over another directive to find .ends.
-    body = r"(?![ \t]*\+)(?:(?![ \t]*\.).*\n)*"
+    # A statement continues on the next `+` line, even past blank and comment lines.
+    whole = r"(?!(?:[ \t]*(?:\*.*)?\n)*[ \t]*\+)"
+    # Never skip over another directive to find .ends.
+    body = rf"{whole}(?:(?![ \t]*\.).*\n)*"
     text, blocks = re.subn(rf"^\.subckt {head}\n{body}\.ends(?: {LEAF_SUBCKT})?\n", stub, text, flags=re.M)
-    text = re.sub(rf"^(X.*) {LEAF_SUBCKT}$", rf"\1 {LEAF_CELL}", text, flags=re.M)
+    # The last token of a continued line can be a node. Leave it for the check below to refuse.
+    call = rf"^(X\S*(?: \S+){{{len(LEAF_PORTS)}}}) {LEAF_SUBCKT}\n{whole}"
+    text = re.sub(call, rf"\1 {LEAF_CELL}\n", text, flags=re.M)
     if blocks != 1 or re.search(rf"^(?!\*).*\b{LEAF_SUBCKT}\b", text, re.M | re.I):
         fail(f"cannot stub {LEAF_SUBCKT}: {blocks} `.subckt {head}` blocks, want 1 and every call on one line")
     return text

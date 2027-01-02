@@ -52,7 +52,13 @@ class StubTest(unittest.TestCase):
         source = head + ".ends\n.subckt other A\n.ends\n"
         for bad in (source.replace(head, ""), source * 2, source.replace("BL BLB", "BLB BL"),
                     source.replace(head, head + "+ EXTRA\n"), source.replace(".ends\n", "", 1),
-                    source + "Xcell a b c d e\n+ bitcell_6t\n"):
+                    source.replace(head, head + "\n*.PININFO BL:B\n+ EXTRA\n"),
+                    source + "Xcell a b c d e\n+ bitcell_6t\n",
+                    # Here bitcell_6t is a node. Renaming it would move the wire to another net.
+                    source + "Xrow bitcell_6t\n+ b row_path\n",
+                    source + "Xrow a b c d e bitcell_6t\n+ g row_path\n",
+                    source + "Xrow a b c d e bitcell_6t\n\n * note\n+ g row_path\n",
+                    source + "Xrow a b c d bitcell_6t\n"):
             with self.subTest(bad), self.assertRaisesRegex(SystemExit, "cannot stub bitcell_6t"):
                 lvs_inputs.stub_reference(bad)
 
@@ -142,6 +148,7 @@ class InputsTest(unittest.TestCase):
         area = (0, 0, 4460, 5400)
         for message, changes in (
             ("has no sram_bitcell_6t cell", {"macro": lambda ly: ly.rename_cell(ly.cell(BITCELL).cell_index(), "missing")}),
+            ("database unit is 0.001 um, sram_bitcell_6t.gds has 0.002 um", {"bitcell": lambda ly: setattr(ly, "dbu", 0.002)}),
             ("differs from sram_bitcell_6t.gds on 34/0", {"macro": draw(BITCELL, 34, 0, box)}),
             ("differs from sram_bitcell_6t.gds on 34/10", {"macro": draw(BITCELL, 34, 10, box)}),
             # The black box hides transistor changes from the macro compare.
