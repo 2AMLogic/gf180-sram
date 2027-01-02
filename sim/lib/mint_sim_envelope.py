@@ -1,88 +1,22 @@
 #!/usr/bin/env python3
-"""sim/lib/mint_sim_envelope.py -- mint the T1 item-5 corner-verification
-evidence envelope from the committed append-only corner records.
+"""Mint sim/signoff-sim-envelope.json, the evidence for T1 item 5, from the
+five committed corner records (issue #128).
 
-Issue #128 (T1 item 5, "Full corner verification vs a ratified spec"): the
-27-corner PVT sweep exists, passed, and is committed as five append-only
-records under sim/*/records/ (per corner: raw measured values), with the
-derived sim/signoff-summary.md rendering the per-corner PASS/FAIL rollup --
-but none of it was ever minted as a `klt sim` JSON envelope, the only
-evidence kind `klt signoff`'s tier-verdict mode accepts for this item.
-The sweep did run under `klt sim` (deck mode, which transports each
-testbench as a whole deck; each record's `Run` field names the job), but
-no `klt sim` report carries its measurements: deck mode reports only
-whether each deck ran (`sim/lib/deck_adapter.py`, "reduce"), and that
-caller-owned reducer takes them -- read/hold SNM is a
-butterfly-square fit over two independently swept VTC curves
-(`sim/lib/snm_extract.py --pair`, Issue #26's two-half-cell derivation)
-and write margin is a write-trip bisection search inside the testbench's
-own `.control` block (`sim/write-margin/testbench/tb_write_margin.spice`).
-Per issue #128 this script therefore *mints* the envelope from the
-committed records instead:
-it transcribes every per-corner value verbatim from the five records (the
-same parsing `sim/lib/render_signoff_table.py` already does), applies the
-same verdict rule, and stamps the result with the shape `klt signoff`'s
-tier-verdict mode recognizes as a `klt sim` envelope
-(`measurements[]` + `corner_count`, docs/design-evidence-tiers.md item 5).
+`klt signoff` grades item 5 only from a `klt sim` report. `klt sim` did run
+these sweeps, but sim/lib/deck_adapter.py takes the measurements, so no klt
+report holds them. This script copies them from the records into the same shape.
+The output's `mint` block says so, and there is no `klt_version`.
 
-Honesty contract, load-bearing, all in the output's `mint` block:
+The output depends only on the records, so CI compares it with the committed
+file (check 6 in scripts/ci/check_evidence_format.py). The signoff manifest pins
+`provenance.input.content_hash`, the sha256 of the five records' bytes joined in
+RECORD_CLAIMS order.
 
-- The envelope **discloses that it was minted, not run**: no `klt_version`
-  appears in its provenance (a live `klt sim` report would carry one), and
-  the mint block names this renderer, the exact five records each value
-  was transcribed from (by committed path + sha256), the verdict rule, and
-  why no `klt sim` report carries these measurements.
-- It is a **pure derivation** (like sim/signoff-summary.md and
-  measurements/characterization-report.md): reading only committed records,
-  running no simulation, embedding no timestamp, and emitting byte-identical
-  output for identical inputs -- so CI can (and does, as check 6 in
-  scripts/ci/check_evidence_format.py) require the committed envelope to
-  match this renderer exactly, the same freshness enforcement checks 4/5
-  apply to the other two derivations.
-- Its `provenance.input.content_hash` pins the **record aggregate** (the
-  sha256 of the five record files' bytes concatenated in this script's
-  fixed order) so the signoff manifest can cite it with a content hash the
-  grader verifies inside the envelope -- the same pin discipline items
-  3/4/7's citations use for their own inputs. Each selected record is read
-  once, by the claim selector that recognizes its Claim line (#675, #729):
-  the selection, its bytes and the parsed values all come from the one
-  `load_evidence()` `sim/lib/render_signoff_table.py` resolves for the
-  signoff summary and `measurements/generate_report.py` (#669), so a
-  record's own digest, the aggregate and the transcribed values cannot
-  come from different versions of one path.
+The verdict rule and the choice of worst corner come from
+render_signoff_table.py. A corner with no measurement is kept and makes the
+whole envelope `error`.
 
-Verdict rule, per `spec/sram.md`'s "### Signoff definition" (the same rule
-`sim/lib/render_signoff_table.py` applies):
-
-- read SNM, hold SNM, write margin (write trip voltage): PASS iff the
-  recorded value is strictly `> 0` V, at all 27 corners;
-- read/write access time: the spec only requires these be *recorded*, so
-  a measured value contributes a `reported` measurement (with the slowest
-  -- binding -- corner recorded as its worst case), never a failure;
-- a corner with no valid measurement (`OPEN` in the record) renders the
-  whole envelope `errored` -- it never silently drops. The OPEN row stays
-  in `corners[]` and its family's measurement carries `status: error`;
-  that measurement still reports its binding case over the corners that
-  were measured, and omits it only when the whole family is OPEN.
-
-Both reports -- this envelope and measurements/characterization-report.md
--- take a family's binding case from the one selector
-`render_signoff_table.binding_corner()` (issue #647): the minimum for a
-bounded row, the maximum for a recorded access time, the first ratified
-corner on a tie, and no binding case when nothing was measured.
-
-A measured bounded value's verdict is that module's
-`render_signoff_table.verdict_threshold()`, lowercased for the JSON, and
-the limit it is verdicted against is the one `BOUNDED_LIMIT_MIN` this
-envelope also reports as `limits.min` and measures both of its margins
-from (issue #824), so one comparison backs the Markdown rollups, the
-characterization report and this envelope. A missing measurement never
-reaches the verdict: it stays the envelope's own error.
-
-Usage:
-    python3 sim/lib/mint_sim_envelope.py [repo-root] > sim/signoff-sim-envelope.json
-
-Output: the minted envelope as JSON on stdout.
+Usage: python3 sim/lib/mint_sim_envelope.py [repo-root] > sim/signoff-sim-envelope.json
 """
 from __future__ import annotations
 
@@ -92,11 +26,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from corner_matrix import corner_id, corners  # noqa: E402 (path-injected sibling import)
-from render_signoff_table import (  # noqa: E402 (path-injected sibling import)
+from corner_matrix import corner_axes  # noqa: E402 (path-injected sibling import)
+from render_signoff_table import (  # noqa: E402
     BOUNDED_FAMILIES,
     BOUNDED_LIMIT_MIN,
-    CORNER_ORDER,
     RECORD_CLAIMS,
     binding_corner,
     load_evidence,
@@ -104,187 +37,131 @@ from render_signoff_table import (  # noqa: E402 (path-injected sibling import)
 )
 from repo_root import find_repo_root  # noqa: E402
 
-# The five append-only corner records, in RECORD_CLAIMS order (the single
-# owner in render_signoff_table.py, #479): the aggregate input hash
-# concatenates the five files' bytes in that order, so the pin is a
-# deterministic function of exactly these files. The envelope's
-# measurement names are the records' own RESULT keys, and which rows the
-# Signoff definition bounds comes from BOUNDED_FAMILIES -- neither is
-# restated here.
+CORNERS = corner_axes()
+NO_ARTIFACTS = dict.fromkeys(("log", "raw", "waveform", "deck"))
+
+DISCLOSURE = (
+    "Minted from the committed append-only corner records below, "
+    "NOT written by `klt sim`. Each record's Run field says how "
+    "its corners were simulated. `klt sim` runs these testbenches "
+    "as whole decks and reports only whether each one ran; "
+    "sim/lib/deck_adapter.py takes the measurements, so no "
+    "`klt sim` report carries them. Every value below is "
+    "transcribed verbatim from the named records; retire this "
+    "mint once a `klt sim` report itself carries these "
+    "measurements."
+)
+VERDICT_RULE = (
+    "spec/sram.md '### Signoff definition' -- the same rule "
+    "sim/lib/render_signoff_table.py applies: read SNM, hold SNM, "
+    "and write margin PASS iff strictly > 0 V at all 27 corners; "
+    "read/write access time are recorded only, never bounded."
+)
+PROVENANCE_NOTE = (
+    "no klt_version here on purpose: no klt invocation produced "
+    "this envelope (see the mint block); the input pin is the "
+    "sha256 of the five record files' bytes concatenated in "
+    "mint.recorded_from order"
+)
+RECORD_ONLY_NOTE = (
+    "spec/sram.md requires this row be recorded, not bounded -- "
+    "no pass/fail verdict applies; the slowest corner is "
+    "recorded as the binding case"
+)
 
 
-def main() -> int:
-    repo_root = Path(sys.argv[1]) if len(sys.argv) > 1 else find_repo_root(Path(__file__))
+def worst(statuses: list[str]) -> str:
+    return next((s for s in ("error", "fail") if s in statuses), "pass")
 
-    # One read per selected record (#675, #729): the shared loader's claim
-    # selector reads each record to recognize its Claim line, and those
-    # bytes feed its digest, the aggregate pin and the parsed values, so a
-    # record replaced under this run cannot leave the Claim check and any
-    # of them disagreeing.
-    selected, per_row_values = load_evidence(repo_root)
 
-    records: list[dict[str, str]] = []
-    # The aggregate input pin: sha256 over the five record files' bytes,
-    # concatenated in RECORD_CLAIMS order -- a deterministic function of
-    # exactly the files whose values the envelope transcribes.
-    aggregate = hashlib.sha256()
-    for record in selected.values():
-        records.append(
-            {
-                "file": record.path.relative_to(repo_root).as_posix(),
-                "sha256": hashlib.sha256(record.data).hexdigest(),
-            }
-        )
-        aggregate.update(record.data)
-    aggregate_hash = f"sha256:{aggregate.hexdigest()}"
+def graded(family: str, value: float | None) -> dict:
+    """A value with its status and, for a bounded family, its margin."""
+    if value is None:
+        return {"value": None, "status": "error"}
+    if family not in BOUNDED_FAMILIES:
+        return {"value": value, "status": "reported"}
+    return {
+        "value": value,
+        "status": verdict_threshold(value).lower(),
+        "margin": value - BOUNDED_LIMIT_MIN,
+    }
 
-    measurements_rollup: list[dict[str, object]] = []
-    corner_rows: list[dict[str, object]] = []
-    errored = 0
 
-    for process, temp_c, vdd in corners():
-        cid = corner_id(process, temp_c, vdd)
-        corner_measurements: list[dict[str, object]] = []
-        corner_status = "pass"
-        for family, (_sub, _claim, key, unit) in RECORD_CLAIMS.items():
-            value = per_row_values[family].get(cid)
-            entry: dict[str, object] = {"name": key, "unit": unit}
-            if value is None:
-                # A corner with no valid measurement for this row: an OPEN
-                # record result renders this corner errored, never dropped.
-                entry.update({"value": None, "status": "error"})
-                corner_status = "error"
-                errored += 1
-            elif family in BOUNDED_FAMILIES:
-                status = verdict_threshold(value).lower()
-                entry.update(
-                    {
-                        "value": value,
-                        "status": status,
-                        "margin": value - BOUNDED_LIMIT_MIN,
-                    }
-                )
-                if status == "fail" and corner_status != "error":
-                    corner_status = "fail"
-            else:
-                # spec/sram.md only requires access times be recorded: a
-                # measured value is reported, never compared against a
-                # threshold (the same rule render_signoff_table.py applies).
-                entry.update({"value": value, "status": "reported"})
-            corner_measurements.append(entry)
-        corner_rows.append(
-            {
-                "corner_id": cid,
-                "process": process,
-                "supply_v": {"vdd": float(vdd)},
-                "temperature_c": float(temp_c),
-                "status": corner_status,
-                "measurements": corner_measurements,
-                "diagnostics": [],
-                "artifacts": {
-                    "log": None,
-                    "raw": None,
-                    "waveform": None,
-                    "deck": None,
-                },
-            }
-        )
+def rollup(family: str, values: dict[str, float | None]) -> dict:
+    """One family over all corners: its status, and its worst corner if any was measured."""
+    bounded = family in BOUNDED_FAMILIES
+    case, status = {}, "error"
+    if binding := binding_corner(values, bounded):
+        worst_value = graded(family, binding[1])
+        verdict = worst_value.pop("status")
+        case = {"worst_case" if bounded else "slowest_case": {"corner_id": binding[0], **worst_value}}
+        if all(values.get(corner) is not None for corner in CORNERS):
+            status = verdict
+    if bounded:
+        return {"limits": {"min": BOUNDED_LIMIT_MIN}, **case, "status": status}
+    return {"status": status, **case, "note": RECORD_ONLY_NOTE}
 
-    corner_count = len(corner_rows)
-    passed = sum(1 for c in corner_rows if c["status"] == "pass")
-    failed = sum(1 for c in corner_rows if c["status"] == "fail")
-    status = "error" if errored else ("fail" if failed else "pass")
 
-    for family, (_sub, _claim, key, unit) in RECORD_CLAIMS.items():
-        values = per_row_values[family]
-        row_open = any(values.get(cid) is None for cid in CORNER_ORDER)
-        binding = binding_corner(values, family in BOUNDED_FAMILIES)
-        measurement: dict[str, object] = {
-            "name": key,
-            "unit": unit,
-        }
-        if family in BOUNDED_FAMILIES:
-            measurement["limits"] = {"min": BOUNDED_LIMIT_MIN}
-            if binding is None:
-                # The whole family is OPEN: no measured corner binds.
-                measurement["status"] = "error"
-            else:
-                binding_id, binding_value = binding
-                measurement["worst_case"] = {
-                    "corner_id": binding_id,
-                    "value": binding_value,
-                    "margin": binding_value - BOUNDED_LIMIT_MIN,
-                }
-                measurement["status"] = (
-                    "error" if row_open else verdict_threshold(binding_value).lower()
-                )
-        else:
-            measurement["status"] = "error" if row_open else "reported"
-            if binding is not None:
-                # For a recorded-only row the *slowest* corner is the binding
-                # one -- the corner an access-time spec limit would bind first.
-                measurement["slowest_case"] = {
-                    "corner_id": binding[0],
-                    "value": binding[1],
-                }
-            measurement["note"] = (
-                "spec/sram.md requires this row be recorded, not bounded -- "
-                "no pass/fail verdict applies; the slowest corner is "
-                "recorded as the binding case"
-            )
-        measurements_rollup.append(measurement)
+def envelope(repo_root: Path) -> dict:
+    # load_evidence() reads each record once. Hash those bytes, not the file again (#675).
+    selected, values = load_evidence(repo_root)
+    names = {family: {"name": key, "unit": unit} for family, (_, _, key, unit) in RECORD_CLAIMS.items()}
 
-    envelope: dict[str, object] = {
+    rows = []
+    for corner, (process, temp_c, vdd) in CORNERS.items():
+        entries = [{**names[f], **graded(f, values[f].get(corner))} for f in RECORD_CLAIMS]
+        rows.append({
+            "corner_id": corner,
+            "process": process,
+            "supply_v": {"vdd": float(vdd)},
+            "temperature_c": float(temp_c),
+            "status": worst([entry["status"] for entry in entries]),
+            "measurements": entries,
+            "diagnostics": [],
+            "artifacts": dict(NO_ARTIFACTS),
+        })
+
+    statuses = [row["status"] for row in rows]
+    counts = {
+        "passed": statuses.count("pass"),
+        "failed": statuses.count("fail"),
+        # Counts missing measurements, so one corner can add more than one.
+        "errored": sum(entry["status"] == "error" for row in rows for entry in row["measurements"]),
+    }
+    return {
         "schema_version": 3,
-        "status": status,
-        "corner_count": corner_count,
-        "passed": passed,
-        "failed": failed,
-        "errored": errored,
+        "status": worst(statuses),
+        "corner_count": len(rows),
+        **counts,
         "metrics": {
-            "sim__corner__count": corner_count,
-            "sim__corner__passed_count": passed,
-            "sim__corner__failed_count": failed,
-            "sim__corner__errored_count": errored,
+            "sim__corner__count": len(rows),
+            **{f"sim__corner__{name}_count": count for name, count in counts.items()},
         },
         "mint": {
             "minted_by": "sim/lib/mint_sim_envelope.py",
-            "disclosure": (
-                "Minted from the committed append-only corner records below, "
-                "NOT written by `klt sim`. Each record's Run field says how "
-                "its corners were simulated. `klt sim` runs these testbenches "
-                "as whole decks and reports only whether each one ran; "
-                "sim/lib/deck_adapter.py takes the measurements, so no "
-                "`klt sim` report carries them. Every value below is "
-                "transcribed verbatim from the named records; retire this "
-                "mint once a `klt sim` report itself carries these "
-                "measurements."
-            ),
-            "verdict_rule": (
-                "spec/sram.md '### Signoff definition' -- the same rule "
-                "sim/lib/render_signoff_table.py applies: read SNM, hold SNM, "
-                "and write margin PASS iff strictly > 0 V at all 27 corners; "
-                "read/write access time are recorded only, never bounded."
-            ),
-            "recorded_from": records,
+            "disclosure": DISCLOSURE,
+            "verdict_rule": VERDICT_RULE,
+            "recorded_from": [
+                {
+                    "file": record.path.relative_to(repo_root).as_posix(),
+                    "sha256": hashlib.sha256(record.data).hexdigest(),
+                }
+                for record in selected.values()
+            ],
         },
         "provenance": {
-            "input": {"content_hash": aggregate_hash, "role": "corner-records"},
-            "note": (
-                "no klt_version here on purpose: no klt invocation produced "
-                "this envelope (see the mint block); the input pin is the "
-                "sha256 of the five record files' bytes concatenated in "
-                "mint.recorded_from order"
-            ),
+            "input": {
+                "content_hash": "sha256:"
+                + hashlib.sha256(b"".join(record.data for record in selected.values())).hexdigest(),
+                "role": "corner-records",
+            },
+            "note": PROVENANCE_NOTE,
         },
-        "measurements": measurements_rollup,
-        "corners": corner_rows,
+        "measurements": [{**names[f], **rollup(f, values[f])} for f in RECORD_CLAIMS],
+        "corners": rows,
     }
-
-    json.dump(envelope, sys.stdout, indent=2)
-    sys.stdout.write("\n")
-    return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    root = Path(sys.argv[1]) if len(sys.argv) > 1 else find_repo_root(Path(__file__))
+    print(json.dumps(envelope(root), indent=2))
