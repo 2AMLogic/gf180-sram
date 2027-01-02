@@ -21,10 +21,10 @@ delivered Liberty back with its own parser of the Liberty grammar and fails on
   names no pin, that carries two tables of one kind, a table whose values are
   not numbers or whose shape disagrees with its template, or an attribute
   this checker does not know;
-* a required timing table the file lacks (issue #2677): every table the
-  OpenSTA checker's scenes read -- clock-to-Q delay and transition on ``Q``,
-  setup and hold on ``A`` / ``D`` / ``CEN`` / ``GWEN`` / ``WEN``, and the
-  minimum ``CLK`` pulse width -- each under its own pin, timing type,
+* a required timing table the file lacks (issue #2677): every table in the
+  OpenSTA checker's ``REQUIRED_TABLES`` -- clock-to-Q delay and transition on
+  ``Q``, setup and hold on ``A`` / ``D`` / ``CEN`` / ``GWEN`` / ``WEN``, and
+  the minimum ``CLK`` pulse width -- each under its own pin, timing type,
   ``when`` and edge, so a read-mode table cannot stand in for a missing
   write-mode one;
 * a value the coverage report does not trace to a record row. Every table in
