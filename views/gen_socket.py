@@ -66,7 +66,7 @@ write, and sensed, on a read, by periphery this macro does not draw);
 
 The macro's descriptor (issue #199) is read from the committed
 ``layout/macro/sram_256x32.gds`` -- the file `klt lef-abstract` abstracts and
-``layout/macro/check_pins.py`` checks -- not from ``layout/macro/generate.py``'s
+``views/check_lef.py`` checks -- not from ``layout/macro/generate.py``'s
 ``build()``. That generator re-reads five committed block GDS files and the
 64 x 128 array to assemble the macro, and ``layout/verify.sh`` step 1 already
 proves the committed file is what it draws. There is one ``pins[]`` entry per

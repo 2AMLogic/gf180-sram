@@ -14,6 +14,11 @@
   reaches the bottom edge. ``VDD`` and ``VSS`` are one Metal3 rectangle each, in
   the top 12 um and touching an edge. Each holds its one GDS label
   (``spec/periphery-architecture.md``, "Pin placement and layers");
+* the GDS labels each of those pins once and holds no other text, on any layer
+  of any cell. A signal's label is on 36/10 and a supply's on 42/10. The 4 x 4
+  dbu square centred on a label is all drawn metal of its own layer, 36/0 or
+  42/0. A supply's label is itself in the top 12 um, and ``D[i]``, ``WEN[i]``
+  and ``Q[i]`` each run left to right as ``i`` increases;
 * ``PIN`` and ``OBS`` together are exactly the drawn Metal1, Metal2 and Metal3;
 * each signal pin states the gate and diffusion area that ``views/antenna.py``
   measures on its net, and the supplies state none (``spec/antenna-decision.md``).
@@ -29,6 +34,7 @@ from __future__ import annotations
 import argparse
 import difflib
 import os
+import re
 import sys
 from collections import Counter
 from decimal import Decimal
@@ -43,7 +49,7 @@ ROOT = os.path.abspath(os.path.join(HERE, ".."))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 
-from antenna import GATE, DIFF, ROUTING, AntennaError, add_to_lef, measure  # noqa: E402
+from antenna import DIFF, DRAWN, GATE, LABEL_DATATYPE, ROUTING, AntennaError, add_to_lef, measure  # noqa: E402
 from design import check_macro_pins  # noqa: E402
 from lef_syntax import LefError, parse_lef  # noqa: E402
 
@@ -52,6 +58,8 @@ GDS = "layout/macro/sram_256x32.gds"
 LEF = "views/sram_256x32.lef"
 MODEL = "views/sram_256x32.v"
 SIGNAL_LAYER, SUPPLY_LAYER = "Metal2", "Metal3"
+PROBE_DBU = 2  # a label has its own drawn metal this far to every side
+SLICE_BUSES = ("D", "WEN", "Q")  # bit i is in slice i, and slice i is the i-th from the left
 ANTENNA_TOLERANCE_UM2 = 0.5e-4  # the LEF states four decimals
 
 
@@ -131,16 +139,49 @@ def validate(lef: bytes, layout: kdb.Layout, *, top: str, names, directions: dic
     errors += [f"{what} pins: {sorted(extra)}" for what, extra in
                (("missing", wanted - found), ("unexpected or repeated", found - wanted)) if extra]
 
-    labels: dict[str, list] = {p["name"]: [] for p in pins}
+    # Each text the top cell places, in the GDS frame, and each it does not.
+    texts: dict[str, list] = {}
+    unplaced: list[str] = []
     drawn = {number: kdb.Region() for number in ROUTING.values()}
     shift = kdb.Trans(-box.left, -box.bottom)
+    placed = {cell.cell_index(), *cell.called_cells()}
     for index in layout.layer_indexes():
-        number = layout.get_info(index).layer
+        info = layout.get_info(index)
+        on = f"{info.layer}/{info.datatype}"
         for text in kdb.Texts(cell.begin_shapes_rec(index)).each():
-            if text.string in labels:
-                labels[text.string].append((number, shift * kdb.Point(text.x, text.y)))
-        if number in drawn:
-            drawn[number] += kdb.Region(cell.begin_shapes_rec(index))
+            texts.setdefault(text.string, []).append((on, kdb.Point(text.x, text.y)))
+        unplaced += [f"{shape.text.string} on {on} in {other.name}" for other in layout.each_cell()
+                     if other.cell_index() not in placed for shape in other.shapes(index).each(kdb.Shapes.STexts)]
+        if info.layer in drawn:
+            drawn[info.layer] += kdb.Region(cell.begin_shapes_rec(index))
+    spare = sorted(f"{string} on {on}" for string, each in texts.items() if string not in wanted for on, _ in each)
+    errors += [f"GDS text {what}: {extra}" for what, extra in
+               (("that labels no pin", spare), (f"in cells that {top} does not place", sorted(unplaced))) if extra]
+    top_band = box.top - round(check_macro_pins.TOP_EDGE_UM / dbu)
+
+    def label_errors(name: str) -> list[str]:
+        """What the GDS labels of one pin break, whatever the LEF says of it."""
+        layer = SUPPLY_LAYER if name in check_macro_pins.SUPPLY_USE else SIGNAL_LAYER
+        number, datatype = DRAWN[layer]
+        metal, wrong = layout.find_layer(number, datatype), []
+        layers = [on for on, _ in texts.get(name, [])]
+        if layers != [f"{number}/{LABEL_DATATYPE}"]:
+            wrong.append(f"{name}: GDS layer of each label {layers}, expected {[f'{number}/{LABEL_DATATYPE}']}")
+        for _, at in texts.get(name, []):
+            where = f"{name}: GDS label at {at.to_dtype(dbu)} um in the GDS frame"
+            probe = kdb.Box(at.x - PROBE_DBU, at.y - PROBE_DBU, at.x + PROBE_DBU, at.y + PROBE_DBU)
+            bare = kdb.Region(probe)
+            if metal is not None:  # only the shapes at the probe, which may be several and in several cells
+                bare -= kdb.Region(cell.begin_shapes_rec_touching(metal, probe))
+            if not bare.is_empty():
+                wrong.append(f"{where}: {number}/{datatype} metal does not cover {bare.area()} dbu^2 of the "
+                             f"{probe.width()} x {probe.height()} dbu square centred on it")
+            if layer == SUPPLY_LAYER and at.y < top_band:
+                wrong.append(f"{where} is below the top {check_macro_pins.TOP_EDGE_UM:g} um")
+        return wrong
+
+    # A pin the LEF lacks is labelled all the same, and a repeated one only once.
+    labelled = {name: label_errors(name) for name in dict.fromkeys([p["name"] for p in pins] + list(names))}
 
     for pin in pins:
         name = pin["name"]
@@ -148,15 +189,15 @@ def validate(lef: bytes, layout: kdb.Layout, *, top: str, names, directions: dic
         layer = SIGNAL_LAYER if use == "SIGNAL" else SUPPLY_LAYER
         expect(f"{name}: DIRECTION", pin["direction"], directions.get(name))
         expect(f"{name}: USE", pin["use"], use)
-        expect(f"{name}: GDS layer of each label", [n for n, _ in labels[name]], [ROUTING[layer]])
+        errors += labelled.pop(name, [])
         port = [[(l, [kind for kind, _ in shapes]) for l, shapes in p["layers"]] for p in pin["ports"]]
         expect(f"{name}: PORT", port, [[(layer, ["RECT"])]])
         if port != [[(layer, ["RECT"])]]:
             continue
         rect = kdb.Box(*pin["ports"][0]["layers"][0][1][0][1])
         where = f"{name}: PORT {rect.to_dtype(dbu)} um"
-        errors += [f"{where} does not contain its GDS label at {at.to_dtype(dbu)}"
-                   for _, at in labels[name] if not rect.contains(at)]
+        errors += [f"{where} does not contain its GDS label at {(shift * at).to_dtype(dbu)}"
+                   for _, at in texts.get(name, []) if not rect.contains(shift * at)]
         if use == "SIGNAL":
             if rect.bottom != 0:
                 errors.append(f"{where} does not reach the bottom edge")
@@ -165,6 +206,18 @@ def validate(lef: bytes, layout: kdb.Layout, *, top: str, names, directions: dic
             errors.append(f"{where} is not in the top {check_macro_pins.TOP_EDGE_UM:g} um")
         if rect.left > 0 and rect.bottom > 0 and rect.right < box.width() and rect.top < box.height():
             errors.append(f"{where} touches no edge")
+    errors += [error for wrong in labelled.values() for error in wrong]
+
+    for bus in SLICE_BUSES:
+        bits = {int(bit[1]): [at for _, at in each] for name, each in texts.items()
+                if (bit := re.fullmatch(re.escape(bus) + r"\[(\d+)\]", name))}
+        for low, high in zip(sorted(bits), sorted(bits)[1:]):
+            left, right = max(bits[low], key=lambda at: at.x), min(bits[high], key=lambda at: at.x)
+            if left.x >= right.x:
+                errors.append(f"{bus}[i]: the GDS labels do not run left to right as i increases: {bus}[{high}] at "
+                              f"{right.to_dtype(dbu)} um is not right of {bus}[{low}] at {left.to_dtype(dbu)} um, "
+                              f"both in the GDS frame")
+                break
 
     abstract = {layer: kdb.Region() for layer in ROUTING}
     count = 0
@@ -196,9 +249,12 @@ def validate(lef: bytes, layout: kdb.Layout, *, top: str, names, directions: dic
         return errors, None
     stated = Counter(keyword for pin in pins for keyword, _, _ in pin["antenna"])
     supplies = check_macro_pins.SUPPLY_USE
+    label_layers = " or ".join(f"{ROUTING[layer]}/{LABEL_DATATYPE}" for layer in (SIGNAL_LAYER, SUPPLY_LAYER))
     return [], (f"PASS: MACRO {top}, SIZE {box.width() * dbu:g} BY {box.height() * dbu:g} um, the GDS "
                 f"bounding box; {len(pins)} pins, exactly the #198 list, no duplicate; every "
-                f"DIRECTION is the model's; {len(pins) - len(supplies)} signal pins on "
+                f"DIRECTION is the model's; the GDS labels each pin once, on {label_layers} over drawn "
+                f"metal of its own layer, and holds no other text; the {'/'.join(SLICE_BUSES)} labels run left "
+                f"to right in bit order; {len(pins) - len(supplies)} signal pins on "
                 f"{SIGNAL_LAYER} reach the bottom edge, {'/'.join(supplies)} on {SUPPLY_LAYER} lie "
                 f"in the top {check_macro_pins.TOP_EDGE_UM:g} um and touch an edge; PIN + OBS ({count} shapes) are "
                 f"exactly the drawn {'/'.join(ROUTING)} once the GDS origin ({box.left * dbu:g}, "

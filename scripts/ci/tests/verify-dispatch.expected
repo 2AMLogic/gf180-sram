@@ -1,6 +1,6 @@
 # Steps entered by each form. Rejected forms exit 2 and call no tool.
-[] exit 0, 47 calls: 1. 2. 3. 4. 5. 5b. 5c. 5d. 5e. 5f. 6. 8. 9. 10. 11. 12.
-[--quick] exit 0, 35 calls: 1. 2. 3. 4. 5. 5b. 5c. 5d. 5e. 5f. skipped
+[] exit 0, 46 calls: 1. 2. 3. 4. 5. 5b. 5c. 5d. 5e. 6. 8. 9. 10. 11. 12.
+[--quick] exit 0, 34 calls: 1. 2. 3. 4. 5. 5b. 5c. 5d. 5e. skipped
 [--quik] exit 2, 0 calls: unknown flag usage
 [''] exit 2, 0 calls: unknown flag usage
 [--quick extra] exit 2, 0 calls: bad arguments usage
@@ -51,8 +51,6 @@ PASS: re-running the generators reproduced the committed GDS byte-for-byte
   klt lvs {"layout":{"file":"$ROOT/layout/periphery/control/sram_ctrl.gds","deck":"gf180mcu","top":"sram_ctrl"},"reference":{"netlist":"$ROOT/design/netlist/sram_ctrl.spice","form":"subckt-call"},"options":{"flatten_reference":true}}
   klt drc --deck gf180mcu layout/periphery/control/col_decode.gds
   klt lvs {"layout":{"file":"$ROOT/layout/periphery/control/col_decode.gds","deck":"gf180mcu","top":"col_decode"},"reference":{"netlist":"$ROOT/design/netlist/col_decode.spice","form":"subckt-call"},"options":{"flatten_reference":true}}
-=== 5f. macro pins: GDS labels vs the #198 pin list (issue #326) ===
-  uv run --with klayout python3 layout/macro/check_pins.py
 === 6. DRC: full 256x32 array (~1 min) ===
   klt drc --deck gf180mcu layout/sram_256x32/sram_256x32_array.gds
 === 8. DRC: full 64x128 array (~1 min) ===

@@ -4,7 +4,10 @@
 
 ``FAULTS`` lists one change per row to a four-pin LEF or its GDS, and the error
 it must cause. The block's lower-left corner is at (1, -5) um, so a LEF written
-in GDS coordinates fails. CI also runs the checker on the real macro
+in GDS coordinates fails. The rows that change the GDS alone hold the rules on
+its pin labels: one label per pin and no other text, each on its label layer and
+over its own drawn metal, the supplies' in the top 12 um, and the slice buses in
+bit order (issue #2703). CI also runs the checker on the real macro
 (``npm run test:lef``).
 
 Run: python3 scripts/ci/test_check_lef.py   (or via `npm run test`)
@@ -151,9 +154,10 @@ ANTENNA_PINS = (
 ANTENNA_GDS = {"boxes": ANTENNA_BOXES, "labels": ANTENNA_LABELS}
 
 
-def write_gds(path: str, boxes=GDS_BOXES, labels=GDS_LABELS, shift=(0, 0)) -> None:
+def write_gds(path: str, boxes=GDS_BOXES, labels=GDS_LABELS, shift=(0, 0), pieces=None) -> None:
     """Write the fixture; ``shift`` moves every shape and label in the GDS
-    frame without changing the design."""
+    frame without changing the design. Each box of ``pieces`` is drawn in a
+    child cell of its own, placed once."""
     dx, dy = shift
     ly = kdb.Layout()
     ly.dbu = 0.001
@@ -166,6 +170,11 @@ def write_gds(path: str, boxes=GDS_BOXES, labels=GDS_LABELS, shift=(0, 0)) -> No
         shapes = top.shapes(ly.layer(layer, datatype))
         for string, x, y in texts:
             shapes.insert(kdb.Text(string, kdb.Trans(x + dx, y + dy)))
+    for (layer, datatype), rects in (pieces or {}).items():
+        for x0, y0, x1, y1 in rects:
+            child = ly.create_cell("piece")
+            child.shapes(ly.layer(layer, datatype)).insert(kdb.Box(0, 0, x1 - x0, y1 - y0))
+            top.insert(kdb.CellInstArray(child.cell_index(), kdb.Trans(x0 + dx, y0 + dy)))
     ly.write(path)
 
 
@@ -269,27 +278,134 @@ class CheckLef(unittest.TestCase):
 
     def test_each_fault_in_the_gds(self):
         labels, boxes, a0, q0 = ANTENNA_LABELS, ANTENNA_BOXES, ("A[0]", 2500, -4000), ("Q[0]", 5500, -4000)
-        low = {**boxes, (42, 0): [(1000, 1000, 21000, 1500), boxes[(42, 0)][1]]}
+        (x0, y0, x1, y1), *metal2 = boxes[(36, 0)]  # A[0]'s stub, then the rest of Metal2
+        lower, upper = boxes[(42, 0)]  # the VSS strap, and the VDD strap that touches it
+        low = {**boxes, (42, 0): [(1000, 1000, 21000, 1500), upper]}
+        tall = {"boxes": {**boxes, (42, 0): [(1000, 10000, 21000, 24500), upper]}}
+        tall_vss = [(VSS, "RECT 0 15 20 29.5 ;")]
+
+        def at(name, x, y, layer=(36, 10)):  # the fixture with one label moved
+            kept = {pair: [text for text in texts if text[0] != name] for pair, texts in labels.items()}
+            return {"labels": {**kept, layer: [*kept.get(layer, []), (name, x, y)]}}
+
+        def bare(where, layer, area):  # what a label with too little metal under it is told
+            return f"{where} um in the GDS frame: {layer} metal does not cover {area} dbu^2 of the 4 x 4 dbu square"
+
         for what, gds, edits, wanted in (
             ("moved", {"shift": (7000, 3000)}, [("tiny 1 -5", "tiny 8 -2")], []),
-            ("no label", {"labels": {**labels, (36, 10): [a0]}}, [], ["Q[0]: GDS layer of each label []"]),
-            ("two labels", {"labels": {**labels, (36, 10): [a0, q0, q0]}}, [], ["Q[0]: GDS layer of each label [36, 36]"]),
-            ("label on Metal1", {"labels": {**labels, (36, 10): [q0], (34, 10): [a0]}}, [], ["label [34], expected [36]"]),
-            ("label on Poly2", {"labels": {**labels, (36, 10): [q0], (30, 10): [a0]}}, [], ["label [30], expected [36]"]),
-            ("label on a datatype that is not measured", {"labels": {**labels, (36, 10): [q0], (36, 1): [a0]}}, [],
-             ["A[0]: views/antenna.py measured no area for this pin"]),
+            # one label for each pin, on the label layer of its metal, and no other text
+            ("no label", {"labels": {**labels, (36, 10): [a0]}}, [], ["Q[0]: GDS layer of each label [], expected ['36/10']"]),
+            ("two labels", {"labels": {**labels, (36, 10): [a0, q0, q0]}}, [],
+             ["Q[0]: GDS layer of each label ['36/10', '36/10'], expected ['36/10']"]),
+            ("label on Metal1", at("A[0]", 2500, -4000, (34, 10)), [], ["A[0]: GDS layer of each label ['34/10'], expected ['36/10']"]),
+            ("label on Poly2", at("A[0]", 2500, -4000, (30, 10)), [], ["label ['30/10'], expected ['36/10']"]),
+            ("label on a datatype that is not measured", at("A[0]", 2500, -4000, (36, 1)), [],
+             ["A[0]: GDS layer of each label ['36/1'], expected ['36/10']"]),
+            ("signal label on its drawing layer", at("A[0]", 2500, -4000, (36, 0)), [],
+             ["A[0]: GDS layer of each label ['36/0'], expected ['36/10']"]),
+            ("supply label on its drawing layer", at("VDD", 11000, 24750, (42, 0)), [],
+             ["VDD: GDS layer of each label ['42/0'], expected ['42/10']"]),
+            ("supply label on the signals' label layer", at("VDD", 11000, 24750, (36, 10)), [],
+             ["VDD: GDS layer of each label ['36/10'], expected ['42/10']"]),
+            ("unrelated text", {"labels": {**labels, (63, 63): [("note", 9000, 9000)]}}, [],
+             ["GDS text that labels no pin: ['note on 63/63']"]),
+            ("unrelated text on a label layer, twice", {"labels": {**labels, (36, 10): [a0, q0, *[("note", 17000, 1250)] * 2]}}, [],
+             ["GDS text that labels no pin: ['note on 36/10', 'note on 36/10']"]),
+            # the 4 x 4 dbu square centred on a label is all drawn metal of its own layer
+            ("A on the edge of its stub", at("A[0]", x0, -4000), [], [bare("A[0]: GDS label at 2,-4", "36/0", 8)]),
+            ("A one dbu in", at("A[0]", x0 + 1, -4000), [], [bare("A[0]: GDS label at 2.001,-4", "36/0", 4)]),
+            ("A two dbu in", at("A[0]", x0 + 2, -4000), [], []),
+            ("A one dbu below the top of its stub", at("A[0]", 2500, y1 - 1), [], [bare("A[0]: GDS label at 2.5,-2.001", "36/0", 4)]),
+            ("A in the corner of its stub", at("A[0]", x0 + 2, y1 - 2), [], []),
+            ("strip of the stub on another datatype", {**at("A[0]", x0 + 2, -4000), "boxes": {
+                **boxes, (36, 0): [(x0 + 1, y0, x1, y1), *metal2], (36, 1): [(x0, y0, x0 + 1, y1)]}}, [],
+             [bare("A[0]: GDS label at 2.002,-4", "36/0", 4)]),
+            ("stub on another datatype", {"boxes": {**boxes, (36, 0): metal2, (36, 1): [(x0, y0, x1, y1)]}}, [],
+             [bare("A[0]: GDS label at 2.5,-4", "36/0", 16)]),
+            # an outline on a layer of its own keeps the bounding box the stubs gave it
+            ("no Metal2 drawn", {"boxes": {**{pair: rects for pair, rects in boxes.items() if pair != (36, 0)},
+                                           (1, 0): [(1000, -5000, 21000, 25000)]}}, [],
+             [bare("A[0]: GDS label at 2.5,-4", "36/0", 16), bare("Q[0]: GDS label at 5.5,-4", "36/0", 16),
+              "Metal2: 0 um^2 of drawn metal in neither PIN nor OBS, 8 um^2"]),
+            ("stub in two instances that touch under the label", {"boxes": {**boxes, (36, 0): metal2}, "pieces": {
+                (36, 0): [(x0, y0, 2500, y1), (2500, y0, x1, y1)]}}, [], []),
+            ("stub in two instances one dbu apart", {"boxes": {**boxes, (36, 0): metal2}, "pieces": {
+                (36, 0): [(x0, y0, 2499, y1), (2500, y0, x1, y1)]}}, [],
+             [bare("A[0]: GDS label at 2.5,-4", "36/0", 4), "Metal2: 0 um^2 of drawn metal in neither PIN nor OBS, 0.003 um^2"]),
+            ("VDD on the outer edge of its strap", at("VDD", 11000, 25000, (42, 10)), [], [bare("VDD: GDS label at 11,25", "42/0", 8)]),
+            ("VDD where the two straps touch", at("VDD", 11000, 24500, (42, 10)), [], []),
+            ("straps in two instances that touch under VDD", {**at("VDD", 11000, 24500, (42, 10)), "boxes": {
+                pair: rects for pair, rects in boxes.items() if pair != (42, 0)}, "pieces": {(42, 0): [lower, upper]}}, [], []),
+            ("straps in two instances one dbu apart", {**at("VDD", 11000, 24500, (42, 10)), "boxes": {
+                pair: rects for pair, rects in boxes.items() if pair != (42, 0)},
+                "pieces": {(42, 0): [(*lower[:3], lower[3] - 1), upper]}}, [],
+             [bare("VDD: GDS label at 11,24.5", "42/0", 4), "Metal3: 0 um^2 of drawn metal in neither PIN nor OBS, 0.02 um^2"]),
+            ("strap on another datatype", {"boxes": {**boxes, (42, 0): [lower], (42, 1): [upper]}}, [],
+             [bare("VDD: GDS label at 11,24.75", "42/0", 16)]),
+            # the label and the PORT each answer for the place they are in
             ("label elsewhere", {"labels": {**labels, (36, 10): [a0, ("Q[0]", 16000, 1250)]}}, [],
              ["Q[0]: PORT (4,0;5,3) um does not contain its GDS label at 15,6.25"]),
+            ("label off all metal", at("Q[0]", 9000, 9000), [],
+             [bare("Q[0]: GDS label at 9,9", "36/0", 16), "Q[0]: PORT (4,0;5,3) um does not contain its GDS label at 8,14"]),
+            ("signal label high in its stub", at("A[0]", 2500, y1 - 2), [], []),
             ("wider stub", {"boxes": {**boxes, (36, 0): [*boxes[(36, 0)], (1000, -5000, 2000, -2000)]}}, [], ["Metal2: 3 um^2"]),
             ("other datatype", {"boxes": {**boxes, (34, 16): [(8000, 1000, 9000, 2000)]}}, [], ["Metal1: 1 um^2"]),
-            ("low supply", {"boxes": low, "labels": {**labels, (42, 10): [("VSS", 11000, 1250), ("VDD", 11000, 24750)]}},
-             [(VSS, "RECT 0 6 20 6.5 ;")], ["VSS: PORT (0,6;20,6.5) um is not in the top 12 um"]),
+            ("low supply", {"boxes": low, **at("VSS", 11000, 1250, (42, 10))}, [(VSS, "RECT 0 6 20 6.5 ;")],
+             ["VSS: GDS label at 11,1.25 um in the GDS frame is below the top 12 um",
+              "VSS: PORT (0,6;20,6.5) um is not in the top 12 um"]),
+            ("tall supply, label one dbu below the top 12 um", {**tall, **at("VSS", 11000, 12999, (42, 10))}, tall_vss,
+             ["VSS: GDS label at 11,12.999 um in the GDS frame is below the top 12 um"]),
+            ("tall supply, label 12 um below the top", {**tall, **at("VSS", 11000, 13000, (42, 10))}, tall_vss, []),
             ("unmeasurable", {"boxes": {**boxes, (55, 0): [(5000, -1400, 5600, -800)]}}, [], ["not measurable (the layout draws Dualgate"]),
         ):
             with self.subTest(what):
                 write_gds(self.gds, **{**ANTENNA_GDS, **gds})
                 self.expect(self.errors(mutated(*edits, text=FULL_LEF)), wanted)
         self.expect(self.errors(top="absent"), ["no top cell absent"])
+
+    def test_the_slice_buses_run_left_to_right_by_bit_number(self):
+        # The LEF and the GDS agree on every pin in each case: only the order differs.
+        for bus in check_lef.SLICE_BUSES:
+            low, high = f"{bus}[2]", f"{bus}[10]"  # in order as numbers, reversed as text
+            for what, left, right, at_right, wanted in (
+                ("in order", low, high, (5500, -4000), []),
+                ("reversed", high, low, (5500, -4000),
+                 [f"{bus}[i]: the GDS labels do not run left to right as i increases: "
+                  f"{bus}[10] at 2.5,-4 um is not right of {bus}[2] at 5.5,-4 um, both in the GDS frame"]),
+                ("at one x", low, high, (2500, -3000),
+                 [f"{high}: PORT (4,0;5,3) um does not contain its GDS label at 1.5,2",
+                  f"{bus}[i]: the GDS labels do not run left to right as i increases: "
+                  f"{bus}[10] at 2.5,-3 um is not right of {bus}[2] at 2.5,-4 um, both in the GDS frame"]),
+            ):
+                with self.subTest(bus=bus, what=what):
+                    write_gds(self.gds, boxes=ANTENNA_BOXES, labels={
+                        **ANTENNA_LABELS, (36, 10): [(left, 2500, -4000), (right, *at_right)]})
+                    Path(self.lef).write_text(mutated(("A[0]", left), ("Q[0]", right), text=FULL_LEF))
+                    self.expect(check_lef.check(self.lef, self.gds, top=TOP, names=[left, right, "VDD", "VSS"],
+                                                directions={**DIRECTIONS, left: "INPUT", right: "OUTPUT"}), wanted)
+
+    def test_text_in_any_cell_is_read(self):
+        for what, string, pair, x, y, placed, wanted in (
+            ("a note in a child", "note", (1, 0), 9000, 9000, True, ["GDS text that labels no pin: ['note on 1/0']"]),
+            ("a second label in a child", "A[0]", (36, 10), 9000, 9000, True,
+             ["A[0]: GDS layer of each label ['36/10', '36/10'], expected ['36/10']",
+              "A[0]: GDS label at 9,9 um in the GDS frame: 36/0 metal does not cover 16 dbu^2",
+              "A[0]: PORT (1,0;2,3) um does not contain its GDS label at 8,14"]),
+            ("a label in a cell the top does not place", "A[0]", (36, 10), 2500, -4000, False,
+             ["GDS text in cells that tiny does not place: ['A[0] on 36/10 in child']"]),
+            ("a note in a cell the top does not place", "note", (63, 63), 9000, 9000, False,
+             ["GDS text in cells that tiny does not place: ['note on 63/63 in child']"]),
+        ):
+            with self.subTest(what):
+                write_gds(self.gds, **ANTENNA_GDS)
+                ly = kdb.Layout()
+                ly.read(self.gds)
+                child = ly.create_cell("child")
+                child.shapes(ly.layer(*pair)).insert(kdb.Text(string, kdb.Trans(x, y)))
+                if placed:
+                    ly.cell(TOP).insert(kdb.CellInstArray(child.cell_index(), kdb.Trans()))
+                ly.write(self.gds)
+                self.expect(self.errors(), wanted)
 
     def test_a_label_in_a_child_cell_is_read_where_it_is_placed(self):
         write_gds(self.gds, **{**ANTENNA_GDS, "labels": {**ANTENNA_LABELS, (36, 10): [("Q[0]", 5500, -4000)]}})

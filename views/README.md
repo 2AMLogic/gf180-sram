@@ -83,7 +83,8 @@ views/
                                          (issue #1059)
   check_lef.py                          checks sram_256x32.lef against the macro
                                          GDS (geometry and antenna areas), the #198
-                                         pin list and the model
+                                         pin list and the model, and the GDS pin
+                                         labels against that list
   compare_reports.py                    compares this run's klt socket-check and
                                          lef-abstract reports of the full macro
                                          with the committed ones (verify.sh step 5)
@@ -181,7 +182,8 @@ Port names, widths and order follow `design/netlist/sram_256x32.spice`'s
 top `.subckt` (`A[7:0] CEN GWEN CLK D[31:0] WEN[31:0] Q[31:0] VDD VSS`;
 `VDD`/`VSS` are `inout`); `design/check_macro_pins.py` checks the model's
 expanded port list against the same expected list as the netlist, from the
-same `expected()` function `layout/macro/check_pins.py` imports.
+same `expected()` function `views/check_lef.py` holds the GDS labels and the
+LEF pins to.
 
 ### Running the bench (one command, fresh clone, no PDK)
 
@@ -239,7 +241,8 @@ vectors. Timing and behaviour on other vectors are outside that comparison.
    `add_to_lef` adds the areas to the signal pins of klt's file, and that
    two-step output must equal the committed LEF byte for byte. Then the
    committed LEF is checked against the macro GDS, the #198 pin list and the
-   behavioural model, its antenna statements against the same measurement,
+   behavioural model, the GDS pin labels against that list and the metal
+   under them, its antenna statements against the same measurement,
    with three negative controls on those statements (the klayout module only,
    no PDK).
 5. It fails if anything but the host provenance in the two committed
@@ -311,8 +314,9 @@ uv run --with klayout python3 views/antenna.py \
     -o views/sram_256x32.lef
 rm sram_256x32.klt.lef
 
-# 6. the full macro: the LEF against the GDS, the pin list and the model, its
-#    antenna statements against the GDS, and the three negative controls
+# 6. the full macro: the LEF against the GDS, the pin list and the model, the
+#    GDS pin labels against that list, its antenna statements against the GDS,
+#    and the three negative controls
 uv run --with klayout python3 views/check_lef.py --controls
 
 # 7. the Liberty timing views: regenerate (deterministic), then check. No PDK,
@@ -403,7 +407,13 @@ drawn Metal1/Metal2/Metal3 once that origin is subtracted, each `PORT` to
 contain its GDS label and reach its edge, `SIZE` to match the GDS bounding
 box dimensions, and `FOREIGN` to match its lower-left. It checks all 109
 pin names for missing entries and duplicates and compares each `DIRECTION`
-with the model. Since issue #1059 it also requires each signal pin's
+with the model. It is also the one check of the GDS pin labels (issue #2703):
+each pin has one label and the GDS holds no other text on any layer of any
+cell, a signal's label is on 36/10 and a supply's on 42/10, the 4 x 4 dbu
+square centred on a label is all drawn metal of its own layer (36/0 or 42/0,
+so a label on the edge of its metal fails), a supply's label is itself in the
+top 12 um, and `D[i]`, `WEN[i]` and `Q[i]` each run left to right as `i`
+increases. Since issue #1059 it also requires each signal pin's
 `ANTENNAGATEAREA` and `ANTENNADIFFAREA` to be exactly the statements the GDS
 backs: a fresh `views/antenna.py` measurement of each pin's net, which
 fails a missing statement, one the GDS does not back, a value more than

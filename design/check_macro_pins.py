@@ -13,9 +13,9 @@ A `.v`/`.sv` argument (issue #468) is checked the same way against the
 behavioural model's `module sram_256x32` port list: buses expand in
 declaration order, so a reversed range (`[0:7]`) or a reordered header fails
 exactly like a reordered .subckt. `expected()` stays the single owner of the
-list (layout/macro/check_pins.py imports it); `verilog_port_directions()`
-stays the single owner of the port directions (views/check_lef.py checks the
-macro's LEF abstract against it, issue #199).
+list (views/check_lef.py holds the macro's GDS labels and LEF pins to it);
+`verilog_port_directions()` stays the single owner of the port directions
+(views/check_lef.py checks the macro's LEF abstract against it, issue #199).
 
     python3 design/check_macro_pins.py [netlist-or-verilog]
 """

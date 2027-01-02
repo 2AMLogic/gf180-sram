@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests that the view tools take the macro pin checker through a regular
-import (issue #737), and that the standalone pin checkers need no Git
+import (issue #737), and that the standalone LEF checker needs no Git
 checkout (issue #788).
 
 ``design/check_macro_pins.py`` owns the ordered #198 pin list and the
@@ -12,11 +12,11 @@ for the two Liberty tools was the only reason to import ``layout.common.py``
 ``python3 views/check_liberty.py --fresh`` on an export of the tracked source
 (no ``.git``) died at that assertion before reading a single Liberty file.
 
-Issue #788 finished that for the two standalone checkers: ``views/check_lef.py``
-still took ``ROOT`` from ``layout.common``, and ``layout/macro/check_pins.py``
-took ``ROOT`` and the loader, so an export of the tracked source failed both
-at the assertion before either read its inputs. Each now derives ``ROOT`` from
-its own location, and the GDS checker imports ``expected`` directly.
+Issue #788 finished that for the standalone checker: ``views/check_lef.py``
+still took ``ROOT`` from ``layout.common``, so an export of the tracked source
+failed at the assertion before it read its inputs. It now derives ``ROOT``
+from its own location. The GDS label checker that issue also covered is gone:
+its rules are the LEF checker's (issue #2703).
 
 These tests pin the regular import, with no PDK and no klt:
 
@@ -33,15 +33,14 @@ These tests pin the regular import, with no PDK and no klt:
   it). ``views/check_lef.py``'s own import is exercised by ``npm run
   test:lef``;
 * no file under ``views/`` loads ``design/check_macro_pins.py`` by path
-  again, and neither standalone checker imports ``layout.common``, nor does
-  the ``views/antenna.py`` the LEF checker measures with: the generators keep
-  it for its own sake, the checkers need nothing from it;
-* both standalone checkers run by path from an export of the tracked source
-  -- no ``.git``, from a directory outside it. The GDS checker passes there
-  with the PASS line a checkout gives. The LEF checker is run on its default
+  again, and the standalone checker does not import ``layout.common``, nor
+  does the ``views/antenna.py`` it measures with: the generators keep it for
+  its own sake, the checker needs nothing from it;
+* the standalone checker runs by path from an export of the tracked source
+  -- no ``.git``, from a directory outside it. It is run on its default
   paths with ``CLK`` removed from the export's own LEF, so it fails only if
   those paths resolve against its own root: the checkout's LEF still has the
-  pin. With ``CLK`` removed, each reports the missing pin and the correct
+  pin. With ``CLK`` removed, it reports the missing pin and the correct
   path, including when invoked through a symlink to the export with a
   relative input path (needs klayout, skipped without it). A missing pin
   fails before the antenna measurement, so the export never runs it (issue
@@ -84,16 +83,15 @@ from design import check_macro_pins  # noqa: E402
 
 HAS_KLAYOUT = importlib.util.find_spec("klayout") is not None
 
-if HAS_KLAYOUT:  # the standalone checkers import klayout.db at module level
+if HAS_KLAYOUT:  # the socket label test writes its GDS with it
     import klayout.db as kdb  # noqa: E402
 
-# The two standalone checkers, the pin checker they import, the LEF reader
-# and the antenna measurement the LEF checker imports, the layout helper an
-# export still carries, and the inputs the CLIs read by default.
+# The standalone checker, the pin checker, the LEF reader and the antenna
+# measurement it imports, the layout helper an export still carries, and the
+# inputs the CLI reads by default.
 EXPORT_FILES = (
     "design/check_macro_pins.py",
     "layout/common.py",
-    "layout/macro/check_pins.py",
     "layout/macro/sram_256x32.gds",
     "views/lef_syntax.py",
     "views/antenna.py",
@@ -200,7 +198,7 @@ class NoPathLoadOfThePinChecker(unittest.TestCase):
             offenders, [], "a views/ tool imports design.check_macro_pins instead"
         )
 
-    def test_the_standalone_pin_checkers_import_no_layout_common(self):
+    def test_the_standalone_pin_checker_imports_no_layout_common(self):
         by_name = re.compile(
             r"^\s*(?:from\s+layout\.common\b|import\s+layout\.common\b)", re.MULTILINE
         )
@@ -208,12 +206,12 @@ class NoPathLoadOfThePinChecker(unittest.TestCase):
         # a missing pin before measure(), so an import inside it shows only here.
         offenders = sorted(
             rel
-            for rel in ("layout/macro/check_pins.py", "views/antenna.py", "views/check_lef.py")
+            for rel in ("views/antenna.py", "views/check_lef.py")
             if by_name.search((ROOT / rel).read_text(encoding="utf-8"))
         )
         self.assertEqual(
             offenders, [],
-            "a standalone pin checker derives ROOT from its own location, and the antenna "
+            "the standalone pin checker derives ROOT from its own location, and the antenna "
             "measurement needs none; layout.common's .git assertion fails a source export",
         )
 
@@ -263,9 +261,9 @@ class SharedLefReader(unittest.TestCase):
 
 
 @unittest.skipUnless(
-    HAS_KLAYOUT, "klayout not installed (both checkers import klayout.db)"
+    HAS_KLAYOUT, "klayout not installed (the checker imports klayout.db)"
 )
-class StandaloneCheckersNeedNoGit(unittest.TestCase):
+class StandaloneCheckerNeedsNoGit(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls._tmp = tempfile.TemporaryDirectory()
@@ -291,39 +289,6 @@ class StandaloneCheckersNeedNoGit(unittest.TestCase):
             check=False,
         )
         return proc.returncode, proc.stdout, proc.stderr
-
-    def test_gds_checker_passes_on_the_exported_macro(self):
-        rc, out, err = self.run_checker("layout/macro/check_pins.py")
-        self.assertEqual(rc, 0, err)
-        self.assertEqual(
-            out,
-            "PASS: 107 signal pins on Metal2 along the bottom edge + VDD/VSS Metal3 straps "
-            "on the top edge; no missing, extra or duplicate label\n",
-        )
-
-    def test_gds_checker_reports_a_missing_label_by_its_export_relative_path(self):
-        gone = self.export / "no-clk.gds"
-        ly = kdb.Layout()
-        ly.read(str(self.export / "layout/macro/sram_256x32.gds"))
-        labels = ly.cell("sram_256x32").shapes(ly.find_layer(36, 10))
-        clk = [s for s in labels.each() if s.is_text() and s.text.string == "CLK"]
-        self.assertEqual(len(clk), 1)
-        for shape in clk:
-            labels.erase(shape)
-        ly.write(str(gone))
-        for through_symlink, path in ((False, str(gone)), (True, gone.name)):
-            with self.subTest(through_symlink=through_symlink):
-                rc, out, err = self.run_checker(
-                    "layout/macro/check_pins.py", path, through_symlink=through_symlink
-                )
-                self.assertEqual(rc, 1, err)
-                self.assertEqual(
-                    out.splitlines()[:2],
-                    [
-                        f"FAIL: 1 pin problem(s) in {gone.name}",
-                        "  missing pins: ['CLK']",
-                    ],
-                )
 
     def test_lef_checker_reports_a_missing_pin_by_its_export_relative_path(self):
         rel = "views/sram_256x32.lef"
