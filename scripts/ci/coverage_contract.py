@@ -7,6 +7,12 @@ example when a long list was cut by hand. So this runs klt's own validator on
 each block.
 
 Usage: coverage_contract.py FILE...   (exits 1 if any block is malformed)
+       coverage_contract.py < cited-paths
+
+With no FILE the reports are the paths on stdin, one per line, each read
+once. A cited path that is unreadable, not JSON or not an object is left
+to the grader's own verdict; as a FILE it is refused instead.
+scripts/ci/check-signoff-freshness.sh uses this mode.
 """
 
 import json
@@ -36,10 +42,32 @@ def coverage_contract_errors(report: dict) -> list[str]:
             if (error := coverage_validation_error(value))]
 
 
+def cited_object(name: str) -> dict | None:
+    """The JSON object in the cited file `name`, or None when the file is
+    unreadable, not JSON or not an object."""
+    try:
+        report = json.loads(Path(name).read_text())
+    except (OSError, ValueError):
+        return None
+    return report if isinstance(report, dict) else None
+
+
+def report_errors(name: str, report: dict) -> bool:
+    """Print the verdict on `name`; True when one of its blocks is malformed."""
+    errors = coverage_contract_errors(report)
+    print(f"coverage contract: {name}: {'; '.join(errors) or 'ok'}")
+    return bool(errors)
+
+
 if __name__ == "__main__":
     failed = False
-    for name in sys.argv[1:] or sys.exit("usage: coverage_contract.py FILE..."):
-        errors = coverage_contract_errors(json.loads(Path(name).read_text()))
-        print(f"coverage contract: {name}: {'; '.join(errors) or 'ok'}")
-        failed |= bool(errors)
+    if sys.argv[1:]:
+        for name in sys.argv[1:]:
+            failed |= report_errors(name, json.loads(Path(name).read_text()))
+    elif sys.stdin.isatty():
+        sys.exit("usage: coverage_contract.py FILE...   (or cite the paths on stdin)")
+    else:
+        for name in filter(None, sys.stdin.read().splitlines()):
+            if (report := cited_object(name)) is not None:
+                failed |= report_errors(name, report)
     sys.exit(failed)

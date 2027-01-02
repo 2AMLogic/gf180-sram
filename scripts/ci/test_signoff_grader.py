@@ -30,6 +30,10 @@ cat "$FAKE/$1.json"
 [ "$1" = version ] || { echo "fake stderr" >&2; exit "$FAKE_RC"; }
 """
 FAKE_VALIDATOR = "def coverage_validation_error(block): return block.get('known')\n"
+COUNTING_JQ = f"""#!/usr/bin/env sh
+echo "$*" >> "$FAKE/jq-calls"
+exec "{shutil.which('jq')}" "$@"
+"""
 
 
 def cite(file, verified):
@@ -62,6 +66,8 @@ class SignoffGrader(unittest.TestCase):
         (self.tmp / "klayout_tools" / "coverage.py").write_text(FAKE_VALIDATOR)
         (self.tmp / "klt").write_text(FAKE_KLT)
         (self.tmp / "klt").chmod(0o755)
+        (self.tmp / "jq").write_text(COUNTING_JQ)
+        (self.tmp / "jq").chmod(0o755)
         (self.root / "cited.json").write_text('{"coverage": {"known": null}}')
         self.cite_in_manifest({"1": {"file": "cited.json"}})
 
@@ -73,11 +79,13 @@ class SignoffGrader(unittest.TestCase):
         (self.tmp / "signoff.json").write_text(text)
         (self.tmp / "version.json").write_text(json.dumps(release))
         (self.tmp / "calls").write_text("")
+        (self.tmp / "jq-calls").write_text("")
         done = subprocess.run(
             command, cwd=self.tmp, capture_output=True, text=True, check=False,
             env={**os.environ, "PATH": f"{self.tmp}{os.pathsep}{os.environ['PATH']}",
                  "PYTHONPATH": str(self.tmp), "FAKE": str(self.tmp), "FAKE_RC": str(rc)})
         self.calls = (self.tmp / "calls").read_text().splitlines()
+        self.jq_calls = (self.tmp / "jq-calls").read_text().splitlines()
         self.assertNotIn("Traceback", done.stderr)
         return done
 
@@ -174,6 +182,13 @@ class SignoffGrader(unittest.TestCase):
         self.assertEqual((done.returncode, self.calls), (1, []), done.stdout)
         self.assertIn("jq could not list the files cited", done.stderr)
         self.assertNotIn("byte-identical", done.stdout)
+
+    def test_jq_lists_the_citations_once_and_reads_none(self):
+        self.cite_in_manifest({"1": {"file": "cited.json"}, "2": "cited.json", "3": [{"file": "cited.json"}]})
+        done = self.check()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(len(self.jq_calls), 2, self.jq_calls)
+        self.assertNotIn("cited.json", " ".join(self.jq_calls))
 
     def test_an_unreadable_citation_is_left_to_the_grade(self):
         (self.root / "broken.json").write_text("{not json")
