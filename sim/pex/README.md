@@ -165,7 +165,7 @@ takes, `reports/` for the two reports pending). Then the store. Only then
 are the reports installed into `reports/`. A store failure exits 10 with the
 committed reports untouched and the run directory kept for the retry it
 names; there is no fallback to committing bytes.
-`scripts/ci/test_pex_access_time_generate.py` pins this control flow under
+`scripts/ci/test_pex_generate.py` pins this control flow under
 stubbed tools.
 
 Two consequences for the committed report. It is still exactly the bytes

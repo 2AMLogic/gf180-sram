@@ -61,7 +61,8 @@ RISE, FALL = "rise_constraint", "fall_constraint"
 # and check_liberty.py holds it to one of the two.
 D_ZERO = frozenset({("D", SETUP, WRITE, FALL), ("D", HOLD, WRITE, RISE)})
 # The tables every view has, by pin, timing type, `when` and table. With D_ZERO
-# they are all a view may have.
+# they are all a view may have. check_liberty.py imports this set and holds each
+# view to it without OpenSTA (issue #2677).
 REQUIRED_TABLES = frozenset(
     (pin, kind, when, table)
     for pin, kinds, conditions, tables in (

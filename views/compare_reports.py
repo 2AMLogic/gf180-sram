@@ -7,7 +7,7 @@ expected to vary by install, so those fields are not compared. Every other
 top-level field of the socket-check report and of the lef-abstract report
 must equal this run's; an absent key differs from the other report's null.
 Each report prints its own verdict, and the exit status is 1 if either is
-stale. scripts/ci/test_verify_report_compare.py runs this same script.
+stale. scripts/ci/test_views_verify.py runs this same script.
 """
 
 from __future__ import annotations
