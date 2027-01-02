@@ -157,7 +157,8 @@ def validate(lef: bytes, layout: kdb.Layout, *, top: str, names, directions: dic
     spare = sorted(f"{string} on {on}" for string, each in texts.items() if string not in wanted for on, _ in each)
     errors += [f"GDS text {what}: {extra}" for what, extra in
                (("that labels no pin", spare), (f"in cells that {top} does not place", sorted(unplaced))) if extra]
-    top_band = box.top - round(check_macro_pins.TOP_EDGE_UM / dbu)
+    # The lowest height in the top band is the last whole dbu inside it, so the distance rounds down.
+    top_band = box.top - int(Decimal(str(check_macro_pins.TOP_EDGE_UM)) // step)
 
     def label_errors(name: str) -> list[str]:
         """What the GDS labels of one pin break, whatever the LEF says of it."""
@@ -202,7 +203,7 @@ def validate(lef: bytes, layout: kdb.Layout, *, top: str, names, directions: dic
             if rect.bottom != 0:
                 errors.append(f"{where} does not reach the bottom edge")
             continue
-        if rect.top < box.height() - round(check_macro_pins.TOP_EDGE_UM / dbu):
+        if rect.top + box.bottom < top_band:
             errors.append(f"{where} is not in the top {check_macro_pins.TOP_EDGE_UM:g} um")
         if rect.left > 0 and rect.bottom > 0 and rect.right < box.width() and rect.top < box.height():
             errors.append(f"{where} touches no edge")
@@ -279,28 +280,34 @@ def main() -> int:
                                        "added it must be byte for byte the LEF")
     args = ap.parse_args()
     name = os.path.relpath(args.lef, ROOT)
-    areas = None
+    areas, stopped = None, []
     try:
         lef = Path(args.lef).read_bytes()
         layout = kdb.Layout()
         layout.read(args.gds)
         if args.abstract:
-            areas = measure(layout, top=TOP, include_metal=False)
-            expected = add_to_lef(Path(args.abstract).read_text(encoding="utf-8"), areas).encode()
-            if expected != lef:
-                print(f"FAIL: regenerated LEF differs from the committed {name}")
-                old, new = (b.decode(errors="replace").splitlines() for b in (expected, lef))
-                print("\n".join(islice(difflib.unified_diff(old, new, "regenerated", "committed", lineterm=""), 60))
-                      or "only the line endings differ")
-                return 1
-            print(f"PASS: regenerated LEF is byte-identical to the committed {name}")
-    except (AntennaError, OSError, RuntimeError, UnicodeDecodeError) as exc:
+            abstract = Path(args.abstract).read_text(encoding="utf-8")
+            try:
+                areas = measure(layout, top=TOP, include_metal=False)
+                expected = add_to_lef(abstract, areas).encode()
+            except AntennaError as exc:  # report it beside what validate() finds, which names a label at fault
+                stopped = [f"antenna areas not added to {args.abstract} ({exc})"]
+            else:
+                if expected != lef:
+                    print(f"FAIL: regenerated LEF differs from the committed {name}")
+                    old, new = (b.decode(errors="replace").splitlines() for b in (expected, lef))
+                    print("\n".join(islice(difflib.unified_diff(old, new, "regenerated", "committed", lineterm=""), 60))
+                          or "only the line endings differ")
+                    return 1
+                print(f"PASS: regenerated LEF is byte-identical to the committed {name}")
+    except (OSError, RuntimeError, UnicodeDecodeError) as exc:
         print(f"FAIL: {exc}")
         return 1
     errors, summary = validate(
         lef, layout, top=TOP, names=check_macro_pins.expected(), controls=args.controls, areas=areas,
         directions=check_macro_pins.verilog_port_directions(os.path.join(ROOT, MODEL)))
-    print(summary or "\n  ".join([f"FAIL: {len(errors)} problem(s) in {name}", *errors]))
+    errors = stopped + errors
+    print("\n  ".join([f"FAIL: {len(errors)} problem(s) in {name}", *errors]) if errors else summary)
     return 1 if errors else 0
 
 

@@ -17,6 +17,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -154,13 +155,14 @@ ANTENNA_PINS = (
 ANTENNA_GDS = {"boxes": ANTENNA_BOXES, "labels": ANTENNA_LABELS}
 
 
-def write_gds(path: str, boxes=GDS_BOXES, labels=GDS_LABELS, shift=(0, 0), pieces=None) -> None:
+def write_gds(path: str, boxes=GDS_BOXES, labels=GDS_LABELS, shift=(0, 0), pieces=None, dbu=0.001) -> None:
     """Write the fixture; ``shift`` moves every shape and label in the GDS
     frame without changing the design. Each box of ``pieces`` is drawn in a
-    child cell of its own, placed once."""
+    child cell of its own, placed once. ``dbu`` scales the whole fixture: its
+    coordinates are whole dbu."""
     dx, dy = shift
     ly = kdb.Layout()
-    ly.dbu = 0.001
+    ly.dbu = dbu
     top = ly.create_cell(TOP)
     for (layer, datatype), rects in boxes.items():
         shapes = top.shapes(ly.layer(layer, datatype))
@@ -363,6 +365,28 @@ class CheckLef(unittest.TestCase):
                 self.expect(self.errors(mutated(*edits, text=FULL_LEF)), wanted)
         self.expect(self.errors(top="absent"), ["no top cell absent"])
 
+    def test_the_top_band_ends_at_the_last_whole_dbu_inside_it(self):
+        # 12 um is 685.7 dbu of 0.0175 um, so 686 dbu below the top is out of the band. The VSS
+        # PORT ends at the label's height and the rest of its strap is OBS: both meet the limit.
+        scale = Decimal("17.5")  # from the fixture's 0.001 um
+        text = "".join(line if line.startswith("VERSION") else re.sub(
+            r"(?<= )-?\d+(\.\d+)?(?= )", lambda number: str(Decimal(number[0]) * scale ** (1 + ("ANTENNA" in line))), line)
+            for line in FULL_LEF.splitlines(keepends=True))
+        vss, wire = "RECT 0.00000 507.50000 350.00000 516.25000 ;", "RECT 245.00000 105.00000 315.00000 113.75000 ;"
+        for below, wanted in (
+            (685, []),
+            (686, ["VSS: GDS label at 192.5,425.495 um in the GDS frame is below the top 12 um",
+                   "VSS: PORT (0,507.5;350,512.995) um is not in the top 12 um"]),
+        ):
+            with self.subTest(below=below):
+                y = 25000 - below
+                write_gds(self.gds, boxes=ANTENNA_BOXES, dbu=0.0175, labels={
+                    **ANTENNA_LABELS, (42, 10): [("VSS", 11000, y), ("VDD", 11000, 24750)]})
+                cut = (y + 5000) * Decimal("0.0175")  # in the LEF's frame
+                self.expect(self.errors(mutated(
+                    (vss, f"RECT 0 507.5 350 {cut} ;"),
+                    (wire, f"{wire}\nLAYER Metal3 ;\nRECT 0 {cut} 350 516.25 ;"), text=text)), wanted)
+
     def test_the_slice_buses_run_left_to_right_by_bit_number(self):
         # The LEF and the GDS agree on every pin in each case: only the order differs.
         for bus in check_lef.SLICE_BUSES:
@@ -454,6 +478,23 @@ class CheckLef(unittest.TestCase):
             os.remove(missing)
             code, out = self.cli(lef=None)
             self.assertEqual((code, out.startswith("FAIL: ")), (1, True), out)
+
+    def test_a_label_the_antenna_step_cannot_use_is_still_named(self):
+        Path(self.bare).write_text("".join(l for l in FULL_LEF.splitlines(keepends=True) if "ANTENNA" not in l))
+        q0 = ("Q[0]", 5500, -4000)
+        for what, signals, stopped, wanted in (
+            ("not on a label layer", {(36, 10): [q0], (36, 1): [("A[0]", 2500, -4000)]},
+             "PIN A[0] has no GDS label on a routing layer",
+             ["A[0]: GDS layer of each label ['36/1'], expected ['36/10']"]),
+            ("on no metal", {(36, 10): [q0, ("A[0]", 2500, -1000)]}, "GDS label(s) on no drawn metal of a net: ['A[0]']",
+             ["A[0]: GDS label at 2.5,-1 um in the GDS frame: 36/0 metal does not cover 16 dbu^2",
+              "A[0]: PORT (1,0;2,3) um does not contain its GDS label at 1.5,4"]),
+        ):
+            with self.subTest(what):
+                write_gds(self.gds, boxes=ANTENNA_BOXES, labels={**ANTENNA_LABELS, **signals})
+                code, out = self.cli("--abstract", self.bare, "--controls")
+                self.assertEqual(code, 1, out)
+                self.expect(out.splitlines(), ["FAIL: ", stopped, *wanted])
 
     def test_a_control_that_is_not_reported_fails(self):
         real = check_lef.antenna_errors
