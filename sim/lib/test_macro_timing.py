@@ -517,64 +517,99 @@ class GradeTest(unittest.TestCase):
         self.assertEqual(g["arcs"], g["arcs_expected"] - 1)
         self.assertEqual(g["missing"], 1)
 
-    def assert_incomplete_series_are_open(self, corner_of, grade, names, flaw, counts):
-        """Each series in `names` leaves its corner OPEN when it is absent,
-        truncated or one edge short of its times, at both loads. One report
-        per load gives every such case a corner of its own and leaves the
-        other corners clean. The report's exit code cannot say which corner
-        earned it, so each case is graded directly and matched to the
-        checker's line for its own corner, and each clean corner to its own
-        PASS. `flaw` names the grade's count of proven failures beside
-        `missing`, and `counts` is the line's text for a corner's `timed` and
-        `unmeasured` edges."""
-        cases = [(name, defect) for name in names for defect in ("absent", "truncated", "unpaired")]
-        ids_by_key = klt_bench.matrix_key_ids()
-        for load_ff in (20, 100):
-            dk, rep = corner_of(load_ff=load_ff)
-            for corner, (name, defect) in zip(rep["corners"], cases):
-                measurement = next(m for m in corner["measurements"] if m["name"] == name)
+    def assert_open_series(self, *, slew, levels):
+        """Give each fault one corner of a full report at each load."""
+        from corner_matrix import VDDS
+
+        # Probe -> (requested fraction, wrong fraction)
+        probes = {"clk_x": (0.5, 0.4), "q3_x": (0.5, 0.4)}
+        if slew:
+            probes.update(q3_x10=(0.1, 0.2), q3_x90=(0.9, 0.8))
+        if levels:
+            # Supply is the innermost axis, so three corners in a row are one at each supply.
+            cases = [(p, d) for p in probes for d in ("wrong", "missing") for _ in VDDS]
+        else:
+            cases = [(p, d) for p in probes for d in ("absent", "truncated", "unpaired")]
+
+        for load in (20, 100):
+            dk, rep = (self.slew_corner if slew else self.clkq_corner)(load_ff=load)
+            self.assertEqual(dk.name, f"clkq_slew_c{load}" if slew else f"clkq_c{load}")
+            corners = rep["corners"]
+            self.assertLess(len(cases), len(corners))  # leave clean controls
+            if levels:  # whatever the corner order, each fault must meet each supply
+                met = {(case, c["supply_v"]["vvdd"]) for case, c in zip(cases, corners)}
+                self.assertEqual(met, {(case, vdd) for case in cases for vdd in (2.97, 3.30, 3.63)})
+            for i, (name, defect) in enumerate(cases):
+                c = corners[i]
+                m = next(m for m in c["measurements"] if m["name"] == name)
+                xs = m["crossings"]
                 if defect == "absent":
-                    corner["measurements"].remove(measurement)
+                    c["measurements"].remove(m)
                 elif defect == "truncated":
-                    measurement["crossings"]["truncated"] = True
+                    xs["truncated"] = True
+                elif defect == "unpaired":
+                    xs["edges"].pop()
+                elif defect == "missing":
+                    del xs["level"]
                 else:
-                    measurement["crossings"]["edges"].pop()
-            with redirect_stdout(io.StringIO()) as stdout:
-                code = mt.check_klt(rep)
-            with self.subTest(load_ff=load_ff):
-                self.assertEqual(code, 2)
-            lines = stdout.getvalue().splitlines()
-            for i, corner in enumerate(rep["corners"]):
-                cid = ids_by_key[klt_bench.corner_key(corner)]
-                own = [line for line in lines if line.startswith(f"RESULT: {cid} {dk.name} ")]
-                if i >= len(cases):
-                    with self.subTest(load_ff=load_ff, corner=cid):
-                        self.assertEqual(len(own), 1, own)
-                        self.assertTrue(own[0].startswith(f"RESULT: {cid} {dk.name} PASS ("), own)
+                    # At high VDD use the right fraction of the wrong supply.
+                    fraction, wrong = probes[name]
+                    vdd = c["supply_v"]["vvdd"]
+                    xs["level"] = fraction * 3.30 if vdd == 3.63 else wrong * vdd
+                if levels and i == 0:  # Keep the exit check with just one OPEN.
+                    with redirect_stdout(io.StringIO()) as single:
+                        self.assertEqual(mt.check_klt(rep), 2)
+                    self.assertEqual(single.getvalue().count(f" {dk.name} PASS ("), len(corners) - 1)
+            self.assert_crossing_rows(dk, rep, cases, slew)
+
+    def assert_crossing_rows(self, dk, rep, cases, slew):
+        """The exit code alone cannot say which corner earned it."""
+        grade, flaw = (mt.grade_slew, "ambiguous") if slew else (mt.grade_clkq, "glitch")
+        with redirect_stdout(io.StringIO()) as stdout:
+            self.assertEqual(mt.check_klt(rep), 2)
+        lines = stdout.getvalue().splitlines()
+        rows = mt.record_markdown([rep]).splitlines()
+        ids = klt_bench.matrix_key_ids()
+        for i, c in enumerate(rep["corners"]):
+            cid = ids[klt_bench.corner_key(c)]
+            case = cases[i] if i < len(cases) else None
+            with self.subTest(deck=dk.name, corner=cid, fault=case):
+                prefix = f"RESULT: {cid} {dk.name} "
+                line, = [s for s in lines if s.startswith(prefix)]
+                row, = [s for s in rows if s.startswith(f"| `{cid}` | PASS (")]
+                if case is None:
+                    self.assertTrue(line.startswith(prefix + "PASS ("), line)
+                    self.assertTrue(row.endswith(" | PASS |"), row)
                     continue
-                name, defect = cases[i]
-                with self.subTest(load_ff=load_ff, name=name, defect=defect):
-                    # CLK bounds every edge and a Q series its own bit's five;
-                    # a truncated series still covers all but the final read.
-                    whole, final = (160, 32) if name == "clk_x" else (5, 1)
-                    unmeasured = final if defect == "truncated" else whole
-                    g = grade(corner, dk)
-                    self.assertEqual(g["status"], "OPEN")
-                    self.assertEqual((g[flaw], g["missing"]), (0, 0))
-                    self.assertLess(g["arcs"], g["arcs_expected"])
-                    self.assertEqual(g["unmeasured"], unmeasured)
-                    line = f"RESULT: {cid} {dk.name} OPEN ({counts.format(timed=160 - unmeasured, unmeasured=unmeasured)}"
-                    self.assertEqual(len(own), 1, own)
-                    self.assertTrue(own[0].startswith(line), (own, line))
+                name, defect = case
+                # CLK bounds all 160 edges and a Q series its own bit's five. Only
+                # the last read is uncovered by a truncated prefix.
+                whole, last = (160, 32) if name == "clk_x" else (5, 1)
+                lost = last if defect == "truncated" else whole
+                done = 160 - lost
+                g = grade(c, dk)
+                self.assertEqual((g["status"], g["arcs"], g["arcs_expected"]), ("OPEN", done, 160))
+                self.assertEqual((g[flaw], g["missing"], g["unmeasured"]), (0, 0, lost))
+                counts = f"paired={done}/160 ambiguous=0" if slew else f"arcs={done}/160 multi_crossing=0 glitch=0"
+                expected = f"{prefix}OPEN ({counts} missing=0 unmeasured={lost} words_bad=0"
+                self.assertTrue(line.startswith(expected), line)
+                zeros = "0 | 0" if slew else "0 | 0 | 0"
+                self.assertIn(f"| {done}/160 | {zeros} | {lost} | OPEN", row)
+                if defect in ("wrong", "missing"):
+                    for text in (g["note"], line, row):
+                        self.assertIn(f"invalid crossing levels: {name} level", text)
 
     def test_clkq_incomplete_crossing_series_are_open(self):
-        self.assert_incomplete_series_are_open(
-            self.clkq_corner,
-            mt.grade_clkq,
-            ("clk_x", "q3_x"),
-            "glitch",
-            "arcs={timed}/160 multi_crossing=0 glitch=0 missing=0 unmeasured={unmeasured} words_bad=0",
-        )
+        self.assert_open_series(slew=False, levels=False)
+
+    def test_slew_incomplete_crossing_series_are_open(self):
+        self.assert_open_series(slew=True, levels=False)
+
+    def test_clkq_report_requires_resolved_crossing_levels(self):
+        self.assert_open_series(slew=False, levels=True)
+
+    def test_slew_report_requires_resolved_crossing_levels(self):
+        self.assert_open_series(slew=True, levels=True)
 
     def test_clkq_late_glitches_fail_even_with_incomplete_evidence(self):
         for load_ff in (20, 100):
@@ -691,43 +726,6 @@ class GradeTest(unittest.TestCase):
                             self.assertEqual(mt.check_klt(rep), 1)
                         self.assertIn("words_bad=1", stdout.getvalue())
 
-    def test_clkq_report_requires_resolved_crossing_levels(self):
-        """#941: the delay grader admits its CLK and Q series through the same
-        resolved-voltage rule as the transition grader. A correctly named
-        series at the wrong voltage cannot time a delay, nor can a CLK
-        series at the wrong voltage bound reads, and a missing level is as
-        unavailable as a wrong one. Each leaves its arcs unmeasured (OPEN,
-        never FAIL) and names itself in the checker and in the record."""
-        for load_ff in (20, 100):
-            for name, fraction in (("q3_x", 0.4), ("q3_x", None), ("clk_x", 0.4), ("clk_x", None)):
-                with self.subTest(load_ff=load_ff, name=name, fraction=fraction):
-                    dk, rep = self.clkq_corner(load_ff=load_ff)
-                    corner = next(c for c in rep["corners"] if c["supply_v"]["vvdd"] == 2.97)
-                    cid = "ff_-40c_2.97v"
-                    series = next(m["crossings"] for m in corner["measurements"] if m["name"] == name)
-                    if fraction is None:
-                        del series["level"]
-                    else:
-                        series["level"] = fraction * corner["supply_v"]["vvdd"]
-                    g = mt.grade_clkq(corner, dk)
-                    timed = 0 if name == "clk_x" else mt.CLKQ_READS * 31
-                    self.assertEqual((g["status"], g["arcs"], g["glitch"], g["missing"]), ("OPEN", timed, 0, 0))
-                    self.assertEqual(g["unmeasured"], g["arcs_expected"] - timed)
-                    self.assertIn(f"invalid crossing levels: {name} level", g["note"])
-                    with redirect_stdout(io.StringIO()) as stdout:
-                        self.assertEqual(mt.check_klt(rep), 2)
-                    rows = mt.record_markdown([rep])
-                    self.assertIn(
-                        f"RESULT: {cid} clkq_c{load_ff} OPEN (arcs={timed}/160 multi_crossing=0 glitch=0 missing=0"
-                        f" unmeasured={160 - timed} words_bad=0",
-                        stdout.getvalue(),
-                    )
-                    self.assertIn(f"invalid crossing levels: {name} level", stdout.getvalue())
-                    row = next(line for line in rows.splitlines() if line.startswith(f"| `{cid}` | PASS ("))
-                    self.assertIn(f"| {timed}/160 | 0 | 0 | 0 | {160 - timed} | OPEN (", row)
-                    self.assertIn(f"invalid crossing levels: {name} level", row)
-                    self.assertEqual(stdout.getvalue().count(f" clkq_c{load_ff} PASS "), len(rep["corners"]) - 1)
-
     def test_clkq_proven_failures_outrank_an_unresolved_threshold(self):
         """A proven failure keeps precedence (#926) over the unmeasured
         evidence a wrong or missing threshold leaves: a bad functional word,
@@ -811,30 +809,6 @@ class GradeTest(unittest.TestCase):
                     " rise[min 0.500 .. max 0.900] fall[min 0.800 .. max 0.800] ns)",
                     stdout.getvalue(),
                 )
-
-    def test_slew_report_requires_resolved_crossing_levels(self):
-        # Correctly named but wrong-voltage series cannot support 10-90 %
-        # durations, nor can a CLK series at the wrong voltage bound reads.
-        for load_ff in (20, 100):
-            for name, fraction in (("q3_x10", 0.2), ("q3_x", 0.4), ("q3_x90", 0.8), ("clk_x", 0.4), ("q3_x10", None)):
-                with self.subTest(load_ff=load_ff, name=name, fraction=fraction):
-                    dk, rep = self.slew_corner(load_ff=load_ff)
-                    corner = next(c for c in rep["corners"] if c["supply_v"]["vvdd"] == 2.97)
-                    cid = "ff_-40c_2.97v"
-                    series = next(m["crossings"] for m in corner["measurements"] if m["name"] == name)
-                    if fraction is None:
-                        del series["level"]
-                    else:
-                        series["level"] = fraction * corner["supply_v"]["vvdd"]
-                    with redirect_stdout(io.StringIO()) as stdout:
-                        self.assertEqual(mt.check_klt(rep), 2)
-                    rows = mt.record_markdown([rep])
-                    paired = 0 if name == "clk_x" else 155
-                    self.assertIn(f"RESULT: {cid} {dk.name} OPEN (paired={paired}/160", stdout.getvalue())
-                    self.assertIn(f"invalid crossing levels: {name} level", stdout.getvalue())
-                    row = next(line for line in rows.splitlines() if line.startswith(f"| `{cid}` | PASS ("))
-                    self.assertIn(f"| {paired}/160 | 0 | 0 | {160 - paired} | OPEN (", row)
-                    self.assertIn(f"invalid crossing levels: {name} level", row)
 
     def test_slew_missing_crossing_fails(self):
         """A level a bit never reaches in a fully covered read is a proven
@@ -928,15 +902,6 @@ class GradeTest(unittest.TestCase):
                     self.assertIn("10%fall@", stdout.getvalue())
                     self.assertIn("50%rise@", stdout.getvalue())
                     self.assertIn("90%rise@", stdout.getvalue())
-
-    def test_slew_incomplete_crossing_series_are_open(self):
-        self.assert_incomplete_series_are_open(
-            self.slew_corner,
-            mt.grade_slew,
-            ("clk_x", "q3_x10", "q3_x", "q3_x90"),
-            "ambiguous",
-            "paired={timed}/160 ambiguous=0 missing=0 unmeasured={unmeasured} words_bad=0",
-        )
 
     def test_slew_final_read_ends_at_the_request_stop(self):
         """#1086: the transition grader reads its crossings through the delay
