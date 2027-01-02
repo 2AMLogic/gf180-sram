@@ -26,8 +26,7 @@ the wrong bits. The 8 ns / 6 ns clock passes at 26 corners and fails at
 
 **The Liberty views do not use the nine failing pairs.** They state 8 / 6 ns
 at eight of those corners and 10 / 6 ns at `ss/2.970V/125C`
-([decision record](../../spec/clock-pulse-bound-decision.md), "Amendment
-2026-12-29").
+([decision record, section 2](../../spec/clock-pulse-bound-decision.md#2-the-two-widths-applied-together)).
 
 There is no 27-corner record for the pair variants at the 20 fF stand-in, so
 whether the same pairs fail there is not known. `phase` and `idle` have none
@@ -51,6 +50,13 @@ the layout-derived load; 2 ns grid, 4 ns floor); `sim/lib/test_clk_pattern.py`
 re-derives them from those tables, so the membership cannot drift from the
 records. A pair variant's request names its corners through `corners.units`;
 `h08_l06` is also tested at every corner, so its request carries all 27.
+
+A stated width is read only when the pass/fail map beside it bears it out
+(`record_markdown.pulse_minimum`, the check `sim/write-pulse` and the Liberty
+generator share): it must be the first width the map records passing above
+the last it records failing, with no width recorded both ways and the
+grid-floor marker exactly on the smallest swept width. Otherwise `gen-klt`
+stops before writing a file and `fold-pairs` prints no pair.
 
 ## Bit-line load
 

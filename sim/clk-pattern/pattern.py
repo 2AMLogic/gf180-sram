@@ -93,11 +93,11 @@ from klt_bench import (  # noqa: E402
     write_deck_and_request,
 )
 from record_markdown import (  # noqa: E402
-    PULSE_MIN,
     PULSE_RECORD,
     PULSE_RECORD_LAYOUT,
     RecordError,
     pulse_corner_rows,
+    pulse_minimum,
     pulse_result_rows,
 )
 from pulse import CLK_HIGH_GRID, CLK_LOW_GRID, DUT_INCLUDE  # noqa: E402
@@ -199,18 +199,24 @@ def recorded_pairs(load: str) -> RecordedPairs:
 
     Each ratified corner must appear once (`record_markdown.pulse_corner_rows`,
     the check the write bench reads the same table by, #2590), and every width
-    must be a minimum or one of those two sentinels. Otherwise raise
-    `RecordError`."""
+    must be one of those two sentinels or a minimum its own pass/fail map
+    bears out (`record_markdown.pulse_minimum`, the check the write bench and
+    the Liberty generator hold it to, #2701): a stated width the map records
+    as failing is never a pair's, and a sentinel on the other axis does not
+    excuse it. Otherwise raise `RecordError`."""
     rel = PULSE_RECORDS[load]
     pairs: RecordedPairs = {}
     rows = pulse_result_rows((ROOT / rel).read_text(), rel)
-    for label, (corner_cell, high, _hmap, low, _lmap) in pulse_corner_rows(rows, rel, CORNER_KEY_BY_LABEL):
+    for label, (corner_cell, high, high_map, low, low_map) in pulse_corner_rows(rows, rel, CORNER_KEY_BY_LABEL):
         where = f"{rel}: {corner_cell}"
         widths = []
-        for axis, cell, grid in (("high", high, CLK_HIGH_GRID), ("low", low, CLK_LOW_GRID)):
-            m = PULSE_MIN.fullmatch(cell)
-            if m:
-                widths.append(float(m.group(1)))
+        for axis, cell, map_cell, grid in (
+            ("high", high, high_map, CLK_HIGH_GRID),
+            ("low", low, low_map, CLK_LOW_GRID),
+        ):
+            stated = pulse_minimum(cell, map_cell, where, axis)
+            if stated is not None:
+                widths.append(float(stated[0]))
             elif cell not in (OPEN, f">= {max(grid):g} ns"):
                 raise RecordError(f"{where}: cannot read the {axis} width: {cell!r}")
         pairs[label] = (widths[0], widths[1]) if len(widths) == 2 else None

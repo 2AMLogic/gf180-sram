@@ -17,22 +17,27 @@ delivered Liberty back with its own parser of the Liberty grammar and fails on
 * a cell that is not ``sram_256x32``, or whose pins and bus bits are not
   exactly ``design/check_macro_pins.py``'s ``expected()`` (the list the LEF
   is held to) with the behavioural model's directions;
-* a ``timing()`` group whose ``related_pin`` is not ``CLK`` (issue #2718:
-  every arc of the macro is timed from its clock, so ``Q`` timed from ``CEN``
-  is refused although ``CEN`` is a pin), that carries no table or two of one
-  kind, a table whose values are not numbers or whose shape disagrees with
-  its template, or an attribute this checker does not know;
-* a required timing table the file lacks (issue #2677): every table the
-  OpenSTA checker's scenes read -- clock-to-Q delay and transition on ``Q``,
-  setup and hold on ``A`` / ``D`` / ``CEN`` / ``GWEN`` / ``WEN``, and the
-  minimum ``CLK`` pulse width -- each under its own pin, timing type,
+* a ``lu_table_template`` that does not state the input slew as
+  ``variable_1`` and the output load as ``variable_2`` (issue #2719): each
+  declaration is read by attribute name, so the two lines may come in
+  either order, and the axes under each other's number, a ``variable_3``
+  in any statement form, a faulty declaration ahead of a sound one of the
+  same name or a declaration without a name all fail;
+* a ``timing()`` group whose ``related_pin`` is missing or differs from
+  ``CLK`` (issue #2718). Every arc of the macro is timed from its clock,
+  including the read arc on ``Q``;
+* a ``timing()`` group with no table, two tables of one kind, a table whose
+  values are not numbers or whose shape disagrees with its template, or an
+  attribute this checker does not know;
+* a required timing table the file lacks (issue #2677): every table in the
+  OpenSTA checker's ``REQUIRED_TABLES`` -- clock-to-Q delay and transition on
+  ``Q``, setup and hold on ``A`` / ``D`` / ``CEN`` / ``GWEN`` / ``WEN``, and
+  the minimum ``CLK`` pulse width -- each under its own pin, timing type,
   ``when`` and edge, so a read-mode table cannot stand in for a missing
   write-mode one;
-* a timing table under any other key (issue #2718): those required tables
-  and the two ``arc_d_zero`` ones are all a view may state, with no list of
-  timing types, table names or ``when`` spellings beside them, so a table no
-  deck measured -- ``Q`` in write mode, where a write leaves ``Q`` unchanged
-  -- is refused even where the coverage report states the same table;
+* a timing table outside that set and the two optional ``arc_d_zero`` tables
+  (issue #2718). For example, a write leaves ``Q`` unchanged, so a write-mode
+  table on ``Q`` fails even if the coverage report lists it too;
 * a value the coverage report does not trace to a record row. Every table in
   the file must be one entry of the report (same pin, type, ``when`` and
   table, each index axis and the numbers). The cited cell must belong to that
@@ -49,10 +54,20 @@ delivered Liberty back with its own parser of the Liberty grammar and fails on
   view's own corner (issues #1104, #2626): both ``min_pulse_width`` tables
   must cite one pulse row, that corner's own by its process, temperature and
   supply, and the pair is read from the pulse and pair rows under that label
-  and no other corner's. A pair row is the verdict of the run its own widths
+  and no other corner's. The pair is every ``min_pulse_width`` table of the
+  entry, and they must be ``CLK``'s two unconditional ones alone,
+  ``rise_constraint`` from the high axis and ``fall_constraint`` from the
+  low (#2710): a width under another pin or a condition is refused, never
+  read as the ``CLK`` width of its edge, so a copy of a passing width hides
+  no failed pair. A pair row is the verdict of the run its own widths
   name and of no other (#2681): a row whose ``variant`` is not the tag of
   those widths at the layout-derived load, for any pair and either verdict,
   fails the read of the record;
+* an input pin or bus that does not carry the three capacitances the
+  ``sim/pin-cap`` record gives it at the view's corner, or an output that
+  carries one (issue #1014). The record states each load once (#2712): a
+  pin with two rows in its wire table, or a corner with two rows in either
+  device-load table, fails the read of the record, whichever row is last;
 * coverage that is not the ratified matrix, each corner exactly once, shipped
   with a file or omitted for a reason that quotes the cells of its own row;
 * a shipped corner that does not account for the two ``arc_d_zero`` tables
@@ -123,6 +138,13 @@ GENERATOR = HERE / "gen_liberty.py"
 MODEL = ROOT / "views" / "sram_256x32.v"
 DECISION = ROOT / "spec" / "macro-interface-decision.md"
 TIMING_ATTRS = ("related_pin", "timing_type", "timing_sense", "when")
+# The axes of a two-axis table, by the number of the attribute that states
+# each (issue #2719): `index_1` is the input slew and `index_2` the output
+# load because the template says so under these names, on whichever line.
+TEMPLATE_VARIABLES = [
+    "variable_1 : input_net_transition",
+    "variable_2 : total_output_net_capacitance",
+]
 # Input pin capacitance (issue #1014): every input pin and bus must carry all
 # three, each equal to what the sim/pin-cap record gives; no output may.
 CAP_ATTRS = ("capacitance", "rise_capacitance", "fall_capacitance")
@@ -130,6 +152,9 @@ PIN_ATTRS = ("direction", "bus_type", "timing", "clock", *CAP_ATTRS)
 CAP_LOW_SECTION = "Device load, CLK low (master latch transparent) (fF)"
 CAP_CLK_SECTION = "Device load of `CLK` (fF)"
 CAP_WIRE_SECTION = "Wire capacitance, from the macro layout (fF, nominal extraction, the same at every corner)"
+# The record's three tables those values are read from, each by its row
+# label: one row per label, or the record is not read (#2712).
+CAP_SECTIONS = (CAP_LOW_SECTION, CAP_CLK_SECTION, CAP_WIRE_SECTION)
 CLKQ_HEAD = [
     "Corner",
     "words",
@@ -192,6 +217,15 @@ _COMMON_TOTALS = re.compile(
     re.M,
 )
 HELD_NS = Decimal(10)  # the other phase of each of the pulse sweep's two sweeps
+# A view's `min_pulse_width` tables, all of them (#2710): the pin, its `when`,
+# the edge and the pulse-sweep axis the width is read on, rise then fall. The
+# pulse record's two axes are `CLK`'s high and low width and no other pin's,
+# and a view states them unconditionally, so a width under another pin or a
+# condition is no second reading of the pair and may not stand beside it.
+CLK_WIDTHS = [
+    ("CLK", None, "rise_constraint", ["high"]),
+    ("CLK", None, "fall_constraint", ["low"]),
+]
 # The tables a shipped corner may lack (issue #840): the `arc_d_zero` record's
 # two brackets, `D` setup of a falling input and `D` hold of a rising one.
 # Each is in the corner's `tables`, traced to a clean PASS row of that record,
@@ -485,7 +519,11 @@ def record_tables(text: str) -> RecordTables:
     read). One table is active at a time: every heading ends it -- a ``###`` /
     ``####`` heading opens the next, a ``#`` / ``##`` heading opens none, so
     the lines after it belong to no section -- and a line that is not a
-    table row ends it once its header is read."""
+    table row ends it once its header is read. A table keeps the last row of
+    a label, but the three of :data:`CAP_SECTIONS` may state a label once,
+    bare or in backticks: a second row there would be the load of that pin,
+    or of that corner, in place of the first, so it fails the read in either
+    order and whatever it states (#2712)."""
     out = RecordTables()
     table = None
     for line in text.splitlines():
@@ -504,7 +542,10 @@ def record_tables(text: str) -> RecordTables:
             if table["head"] is None:
                 table["head"] = cells
             elif not all(re.fullmatch(r":?-+:?", c) for c in cells):
-                table["rows"][cells[0].strip("`")] = cells
+                label = cells[0].strip("`")
+                if name in CAP_SECTIONS and label in table["rows"]:
+                    raise LibertyError(f"{name}: row {label} appears twice")
+                table["rows"][label] = cells
         elif table["head"] is not None:
             table = None
     return out
@@ -686,14 +727,29 @@ def check_pair(entry: dict, pulse: dict[str, dict], pairs: Pairs) -> list[str]:
     own way (``tt/02.970V/25C``) is still read by its own spelling. Two
     tables that cite two rows, or one row of another corner, are refused
     here: each citation can trace to a row the pulse record does hold, so
-    :func:`check_traced` alone would pass them."""
+    :func:`check_traced` alone would pass them.
+
+    The pair is the entry's ``min_pulse_width`` tables themselves, every one
+    of them and in either order, and they must be :data:`CLK_WIDTHS` and
+    nothing more (#2710). No table is looked up by its edge alone: a width
+    under another pin or under a condition is an entry of its own, so it is
+    refused here and never read in place of the ``CLK`` width of that edge,
+    which is how a copy of a passing width once hid a pair graded FAIL."""
     cid = entry["corner_id"]
-    clk = {t["table"]: t for t in entry["tables"] if t["timing_type"] == "min_pulse_width"}
-    if sorted(clk) != ["fall_constraint", "rise_constraint"]:
-        return [f"{cid}: does not carry both CLK widths"]
-    high, low = (Decimal(clk[t]["values"][0]) for t in ("rise_constraint", "fall_constraint"))
-    label, low_label = (
-        clk[t]["record_corner"][0] for t in ("rise_constraint", "fall_constraint")
+    widths = sorted(
+        (t for t in entry["tables"] if t["timing_type"] == "min_pulse_width"),
+        key=lambda t: t["table"] != "rise_constraint",
+    )
+    if [(t["pin"], t["when"], t["table"], t["deck"]) for t in widths] != CLK_WIDTHS:
+        carried = ", ".join(
+            f"{t['table']} of {t['pin']} ({t['when']!r}) from {t['deck']}" for t in widths
+        )
+        return [
+            f"{cid}: the min_pulse_width tables must be the two CLK widths alone, an unconditional "
+            f"rise_constraint from ['high'] and fall_constraint from ['low'], but are: {carried or 'none'}"
+        ]
+    (high, label), (low, low_label) = (
+        (Decimal(t["values"][0]), t["record_corner"][0]) for t in widths
     )
     if label != low_label or not cites_corner(label, cid):
         return [
@@ -846,14 +902,23 @@ def check_lib(
         errors.append(
             f"{where}: voltage_map is {volt}, expected VDD {vdd} V and VSS 0 V"
         )
-    templates = {
-        t.arg: [v for n, v in t.attrs if n.startswith("variable_")]
-        for t in lib.sub("lu_table_template")
-    }
-    for name, variables in templates.items():
-        if variables != ["input_net_transition", "total_output_net_capacitance"]:
+    templates = set()
+    for t in lib.sub("lu_table_template"):
+        # A table cannot name an unnamed template: `()` is no reference.
+        if t.arg and t.arg.strip():
+            templates.add(t.arg)
+        else:
+            errors.append(f"{where}: a lu_table_template has no name")
+        # Every `variable_*` statement, as the grammar writes it: an axis in
+        # the form of a complex attribute or a group is not one of the two.
+        variables = [
+            *(f"{n} : {v}" for n, v in t.attrs if n.startswith("variable_")),
+            *(f"{n} ({', '.join(a)})" for n, a in t.calls if n.startswith("variable_")),
+            *(shown_group(g) for g in t.groups if g.name.startswith("variable_")),
+        ]
+        if sorted(variables) != TEMPLATE_VARIABLES:
             errors.append(
-                f"{where}: lu_table_template {name} indexes {variables}, not input_net_transition and total_output_net_capacitance"
+                f"{where}: lu_table_template {t.arg} states {variables}, expected {TEMPLATE_VARIABLES}"
             )
     cells = lib.sub("cell")
     if len(cells) != 1 or cells[0].arg != MACRO:
@@ -983,7 +1048,7 @@ def check_lib(
                         )
                         i1, i2 = index
                         shape = (
-                            len(templates.get(s.arg, [])) == 2
+                            s.arg in templates
                             and len(vals) == len(i1) * len(i2) > 0
                         )
                 except LibertyError as exc:
@@ -1384,7 +1449,7 @@ def cap_columns(tables: dict[str, dict]) -> dict[str, dict[str, dict[str, str]]]
     left out, for :func:`cap_values` to miss pin by pin."""
     return {
         section: {label: dict(zip(tables[section]["head"], row)) for label, row in tables[section]["rows"].items()}
-        for section in (CAP_LOW_SECTION, CAP_CLK_SECTION, CAP_WIRE_SECTION)
+        for section in CAP_SECTIONS
         if section in tables
     }
 
@@ -1612,7 +1677,10 @@ def validate_selected(
         that resolve to one path read the one parse and its one set of row
         verdicts."""
         if path not in parsed:
-            parsed[path] = record_tables(path.read_text())
+            try:
+                parsed[path] = record_tables(path.read_text())
+            except LibertyError as exc:
+                raise LibertyError(f"{path.name}: {exc}") from None
         return parsed[path]
 
     try:
