@@ -666,9 +666,8 @@ dispatch workers are provisioned with does not carry it, so `--klt` points
 at a release installed with the extra in a throwaway venv
 (`uv venv /tmp/mc/venv`, then `uv pip install --python
 /tmp/mc/venv/bin/python "klayout-tools[yield]==<release>"`). Without it
-`klt yield` exits 1 and the minter still writes a record, with `n/a` in
-every statistic: check the minted record before committing it. The record
-names the `klt` that produced its report.
+`klt yield` exits 1 and the minter writes nothing. The record names the `klt`
+that produced its report.
 
 A whole-campaign request is submitted as one job. Splitting it with
 `--max-units-per-job 684`, as the 2026-11-16 receipt did, is now refused
