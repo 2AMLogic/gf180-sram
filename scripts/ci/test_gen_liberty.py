@@ -114,6 +114,13 @@ rule that must catch it:
   and number, written to file and coverage alike, is rejected at every such
   table of every shipped corner, and the value trace reads no bracket beyond
   the two of each row's verdict;
+* the checker requires of every setup and hold table the deck of its own
+  pin, mode and edge (#2686), from a mapping of its own that a generated
+  view's groups, edge order and cited decks are held to: each other deck's
+  clean bracket of the same sweep, cited truthfully in file and coverage
+  alike, is rejected at every such table of every shipped corner whatever it
+  reads, and a generator that exchanges the write-mode ``CEN`` and ``WEN``
+  sources has all four tables named;
 * the freshness check compares what the generator writes -- the files
   directly in ``liberty/`` and the coverage report -- so a backup kept
   elsewhere under the out-dir never fails it, while an extra file in
@@ -2347,48 +2354,45 @@ class GeneratorTest(Scratch):
             for g in cell.groups
             if g.name in ("pin", "bus")
         }
+        # `A`, `CEN`, `GWEN`, `D` and `WEN` are held to the checker's own
+        # mapping (#2686), the one its value trace requires of every
+        # citation: the view carries the mapping's setup and hold groups and
+        # no other, in the mapping's order, each with its edges in theirs,
+        # and the coverage entry cites for each edge the deck mapped to it.
         self.assertEqual(
-            groups["D"],
-            {
-                ("setup_rising", "!CEN & !GWEN"): ["rise_constraint", "fall_constraint"],
-                ("hold_rising", "!CEN & !GWEN"): ["fall_constraint", "rise_constraint"],
-            },
+            [
+                ((pin, kind, when), edges)
+                for pin, timings in groups.items()
+                for (kind, when), edges in timings.items()
+                if kind in cl.ARC_CELLS
+            ],
+            [(group, list(edges)) for group, edges in cl.CONSTRAINT_DECKS.items()],
         )
+        cited: dict[tuple, dict[str, str]] = {}
+        entry = next(s for s in coverage(out)["shipped"] if s["corner_id"] == TT)
+        for t in entry["tables"]:
+            if t["timing_type"] in cl.ARC_CELLS:
+                (deck,) = t["deck"]
+                cited.setdefault((t["pin"], t["timing_type"], t["when"]), {})[t["table"]] = deck
         self.assertEqual(
-            groups["WEN"],
-            {
-                ("setup_rising", "!CEN & !GWEN"): ["fall_constraint"],
-                ("hold_rising", "!CEN & !GWEN"): ["rise_constraint"],
-            },
+            [(group, list(edges.items())) for group, edges in cited.items()],
+            [(group, list(edges.items())) for group, edges in cl.CONSTRAINT_DECKS.items()],
         )
+        # The OpenSTA reader names the same tables (#2677): the setup and
+        # hold tables its scenes read are the mapping's, and the two it
+        # reads only where measured are the `arc_d_zero` ones, so an arc
+        # added to one list and not the other fails here.
+        probed = [
+            check
+            for _name, _analysis, checks in st.SCENES
+            for check in checks
+            if check.key is not None and check.key[1] in cl.ARC_CELLS
+        ]
         self.assertEqual(
-            groups["CEN"],
-            {
-                ("setup_rising", "GWEN"): ["fall_constraint"],
-                ("hold_rising", "GWEN"): ["rise_constraint"],
-                ("setup_rising", "!GWEN"): ["fall_constraint"],
-                ("hold_rising", "!GWEN"): ["rise_constraint"],
-            },
+            {check.key for check in probed},
+            {(*group, table) for group, edges in cl.CONSTRAINT_DECKS.items() for table in edges},
         )
-        self.assertEqual(
-            groups["GWEN"],
-            {
-                ("setup_rising", "!CEN"): ["rise_constraint", "fall_constraint"],
-                ("hold_rising", "!CEN"): ["fall_constraint", "rise_constraint"],
-            },
-        )
-        self.assertEqual(
-            groups["A"],
-            {
-                ("setup_rising", "!CEN & GWEN"): ["rise_constraint", "fall_constraint"],
-                ("hold_rising", "!CEN & GWEN"): ["rise_constraint", "fall_constraint"],
-                ("setup_rising", "!CEN & !GWEN"): [
-                    "rise_constraint",
-                    "fall_constraint",
-                ],
-                ("hold_rising", "!CEN & !GWEN"): ["rise_constraint", "fall_constraint"],
-            },
-        )
+        self.assertEqual({check.key for check in probed if check.optional}, set(cl.D_ZERO_TABLES))
         self.assertEqual(
             groups["Q"],
             {
@@ -4548,18 +4552,28 @@ class CheckerTest(GeneratedViews):
                 f"tt_25c_3.30v: D rise_constraint is a setup arc written from {hold!r}"
             ],
         )
-        table["deck"] = ["arc_a_r"]
+        # Another deck, in the record or not: the table's own deck is
+        # required before any row is read (#2686).
+        for deck in ("arc_a_r", "arc_zz"):
+            with self.subTest(deck=deck):
+                table["deck"] = [deck]
+                self.assertEqual(
+                    cl.check_traced(entry, *records),
+                    [
+                        "tt_25c_3.30v: D rise_constraint requires arc_d for setup_rising ('!CEN & !GWEN'), "
+                        f"got ['{deck}']"
+                    ],
+                )
+        # Its own deck, read from a record that holds no row of it for this
+        # corner: neither `arc_d` table has a cell to cite.
+        table["deck"] = ["arc_d"]
+        without = parsed_records()
+        del without[0]["arc_d"]["rows"][TT]
         self.assertEqual(
-            cl.check_traced(entry, *records),
+            cl.check_traced(entry, *without),
             [
-                f"tt_25c_3.30v: D rise_constraint cites {hold!r}, which is not one cell of its arc_a_r row"
-            ],
-        )
-        table["deck"] = ["arc_zz"]
-        self.assertEqual(
-            cl.check_traced(entry, *records),
-            [
-                "tt_25c_3.30v: D rise_constraint cites arc_zz, which has no row for this corner in the timing record"
+                f"tt_25c_3.30v: D {edge} cites arc_d, which has no row for this corner in the timing record"
+                for edge in ("rise_constraint", "fall_constraint")
             ],
         )
         slow = copy.deepcopy(
@@ -4894,13 +4908,42 @@ class CheckerTest(GeneratedViews):
                 f"tt_25c_3.30v: WEN fall_constraint is a setup arc written from {hold!r}",
             ],
         )
-        # A row of no setup/hold deck has no cell for either sweep.
+        # A deck that is no setup/hold deck is not the table's own (#2686).
         entry, target, _hold = wen_tables()
         target["deck"], target["record"] = ["clkq_c20"], [TT_C20_RISE]
         self.assertEqual(
             cl.check_traced(entry, *records),
-            [f"tt_25c_3.30v: WEN fall_constraint is a setup arc written from {TT_C20_RISE!r}"],
+            [
+                "tt_25c_3.30v: WEN fall_constraint requires arc_wen for setup_rising ('!CEN & !GWEN'), "
+                "got ['clkq_c20']"
+            ],
         )
+        # A row of no setup/hold deck, filed under the table's own deck, has
+        # no cell for either sweep: the setup table cites a cell of it, the
+        # intact hold table one it does not hold.
+        target["deck"] = ["arc_wen"]
+        misfiled = parsed_records()
+        misfiled[0]["arc_wen"]["rows"][TT] = misfiled[0]["clkq_c20"]["rows"][TT]
+        self.assertEqual(
+            cl.check_traced(entry, *misfiled),
+            [
+                f"tt_25c_3.30v: WEN fall_constraint is a setup arc written from {TT_C20_RISE!r}",
+                f"tt_25c_3.30v: WEN rise_constraint cites {hold!r}, which is not one cell of its arc_wen row",
+            ],
+        )
+        # A setup or hold table under a mode or edge no deck ran has no deck
+        # to cite, whichever it names.
+        for field, value in (("when", "GWEN"), ("table", "rise_constraint")):
+            with self.subTest(unmeasured=field):
+                entry, target, _hold = wen_tables()
+                target[field] = value
+                self.assertEqual(
+                    cl.check_traced(entry, *records),
+                    [
+                        f"tt_25c_3.30v: WEN {target['table']} is a setup_rising table ({target['when']!r}) "
+                        "that no deck measured, cited to ['arc_wen']"
+                    ],
+                )
         # A timing type with neither sweep has no cell in a setup/hold row.
         entry, _source, target = wen_tables()
         for timing_type in ("min_pulse_width", "rising_edge"):
@@ -4957,6 +5000,94 @@ class CheckerTest(GeneratedViews):
                 ]
         self.assertEqual((swaps, rejected), (tables * corners,) * 2)
         self.assertEqual(read.call_count, 2 * len(gl.ARC_HEADS) * corners)
+
+    def test_no_shipped_table_accepts_another_deck_s_citation(self):
+        """Every setup and hold table of every shipped corner, one at a time,
+        given a true citation of each other deck -- that deck's record, its
+        clean PASS row for the corner, its bracket of the table's own sweep
+        and the number a view writes for it -- is rejected by the value trace
+        for the deck alone (#2686): every table, each other deck, every
+        corner, among them brackets that read as the table's own does and
+        brackets that would relax it. The trace used to follow the deck a
+        citation named, so a generator that exchanged two pins' sources wrote
+        a file and a report that agreed and passed. That exchange, of the
+        write-mode `CEN` and the `WEN` sources at the slow corner, is made in
+        a generator run here, and the checker names each of the four tables."""
+        timing, pulse, slew, d_zero = parsed_records()
+        decks = {deck for edges in cl.CONSTRAINT_DECKS.values() for deck in edges.values()}
+        tables = sum(len(edges) for edges in cl.CONSTRAINT_DECKS.values())
+        substitutions = rejected = coincide = relaxed = 0
+        for entry in self.report["shipped"]:
+            for i, table in enumerate(entry["tables"]):
+                if table["timing_type"] not in cl.ARC_CELLS:
+                    continue
+                (own,) = table["deck"]
+                for other in sorted(decks - {own}):
+                    donor = next(
+                        t
+                        for t in entry["tables"]
+                        if t["deck"] == [other] and t["timing_type"] == table["timing_type"]
+                    )
+                    moved = {
+                        **entry,
+                        "tables": [
+                            {**t, **{k: donor[k] for k in ("deck", "record_file", "record", "values")}}
+                            if j == i
+                            else t
+                            for j, t in enumerate(entry["tables"])
+                        ],
+                    }
+                    substitutions += 1
+                    coincide += donor["record"] == table["record"]
+                    relaxed += Decimal(donor["values"][0]) < Decimal(table["values"][0])
+                    rejected += cl.check_traced(
+                        moved, timing, pulse, slew, d_zero
+                    ) + cl.check_unmeasured(moved, d_zero) == [
+                        f"{entry['corner_id']}: {table['pin']} {table['table']} requires {own} for "
+                        f"{table['timing_type']} ({table['when']!r}), got ['{other}']"
+                    ]
+        self.assertEqual(
+            (substitutions, rejected),
+            (tables * (len(decks) - 1) * len(gl.corner_ids()),) * 2,
+        )
+        self.assertGreater(coincide, 0)
+        self.assertGreater(relaxed, 0)
+
+        build = gl.coverage_report
+
+        def exchanged(*args, **kwargs) -> dict:
+            """The generator's report with the slow corner's `arc_cen_w` and
+            `arc_wen` sources exchanged, which its view is then written from."""
+            report = build(*args, **kwargs)
+            entry = next(s for s in report["shipped"] if s["corner_id"] == SLOW)
+            by_deck = {(t["deck"][0], t["timing_type"]): t for t in entry["tables"]}
+            for kind in cl.ARC_CELLS:
+                cen, wen = by_deck["arc_cen_w", kind], by_deck["arc_wen", kind]
+                self.assertNotEqual(cen["values"], wen["values"])
+                for field in ("deck", "record", "values"):
+                    cen[field], wen[field] = wen[field], cen[field]
+            return report
+
+        with mock.patch.object(gl, "coverage_report", side_effect=exchanged):
+            out = self.gen(name="exchanged")
+        slow = next(s for s in self.report["shipped"] if s["corner_id"] == SLOW)
+        self.assertNotEqual(
+            (out / slow["file"]).read_text(), (self.out / slow["file"]).read_text()
+        )
+        self.assertEqual(
+            diagnostics(out, TIMING, PULSE),
+            [
+                f"{SLOW}: {pin} {table} requires {deck} for {kind} ({when!r}), got ['{got}']"
+                for pin, deck, when, got in (
+                    ("CEN", "arc_cen_w", "!GWEN", "arc_wen"),
+                    ("WEN", "arc_wen", "!CEN & !GWEN", "arc_cen_w"),
+                )
+                for kind, table in (
+                    ("setup_rising", "fall_constraint"),
+                    ("hold_rising", "rise_constraint"),
+                )
+            ],
+        )
 
     def test_coverage_faults(self):
         timing, slew = parsed_records(TIMING, SLEW)

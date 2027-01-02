@@ -28,7 +28,10 @@ delivered Liberty back with its own parser of the Liberty grammar and fails on
   table, each index axis and the numbers). The cited cell must belong to that
   corner's row and, for a CLK-to-Q table, to the load deck and edge column
   of its own record -- the timing record's for a delay, the transition
-  record's for a transition. Its conservative end -- the closed end of a
+  record's for a transition -- and, for a setup or hold table, to the one
+  deck that measured its pin, mode and edge (issue #2686): the entry does
+  not choose it, so another pin's bracket is refused even where the numbers
+  agree. Its conservative end -- the closed end of a
   bracket, the last crossing, the largest transition, the smallest width
   that passed -- must give the number in the file, and the row must be a
   clean PASS by this checker's own reading of it;
@@ -202,15 +205,46 @@ HELD_NS = Decimal(10)  # the other phase of each of the pulse sweep's two sweeps
 # or in its `unmeasured` list with the cells of its own row -- never in
 # neither, so a bracket that was not measured stays stated.
 D_ZERO_DECK = "arc_d_zero"
-D_ZERO_TABLES = {
-    ("D", "setup_rising", "!CEN & !GWEN", "fall_constraint"): "setup",
-    ("D", "hold_rising", "!CEN & !GWEN", "rise_constraint"): "hold",
-}
 # The sweep a scalar constraint is written from and that sweep's bracket in
 # its deck's four-cell row (corner, sweep status, `T_su`, `T_h`), by the
 # timing type the table was matched to the file on (#2636). The citation's
 # own `sweep` must agree with it; it never chooses the cell.
 ARC_CELLS = {"setup_rising": ("setup", 2), "hold_rising": ("hold", 3)}
+# The deck every setup and hold table is measured by (#2686): for a pin, a
+# timing type and the `when` of the mode its deck ran in, each edge that deck
+# exercised and the deck, in the order a view writes the groups and each
+# group its tables. It is this checker's own statement -- the generator keeps
+# its own -- and a table's citation never chooses the deck: the value trace
+# requires this one, so the bracket of another pin or mode cannot stand in a
+# table, even one whose number it happens to share. A setup or hold table
+# that is no entry here was measured by no deck.
+# `scripts/ci/test_gen_liberty.py` holds a generated view's groups and edge
+# order to it.
+CONSTRAINT_DECKS = {
+    ("A", "setup_rising", "!CEN & GWEN"): {"rise_constraint": "arc_a_r", "fall_constraint": "arc_a_r"},
+    ("A", "hold_rising", "!CEN & GWEN"): {"rise_constraint": "arc_a_r", "fall_constraint": "arc_a_r"},
+    ("A", "setup_rising", "!CEN & !GWEN"): {"rise_constraint": "arc_a_w", "fall_constraint": "arc_a_w"},
+    ("A", "hold_rising", "!CEN & !GWEN"): {"rise_constraint": "arc_a_w", "fall_constraint": "arc_a_w"},
+    ("CEN", "setup_rising", "GWEN"): {"fall_constraint": "arc_cen_r"},
+    ("CEN", "hold_rising", "GWEN"): {"rise_constraint": "arc_cen_r"},
+    ("CEN", "setup_rising", "!GWEN"): {"fall_constraint": "arc_cen_w"},
+    ("CEN", "hold_rising", "!GWEN"): {"rise_constraint": "arc_cen_w"},
+    ("GWEN", "setup_rising", "!CEN"): {"rise_constraint": "arc_gwen_r", "fall_constraint": "arc_gwen_w"},
+    ("GWEN", "hold_rising", "!CEN"): {"fall_constraint": "arc_gwen_r", "rise_constraint": "arc_gwen_w"},
+    ("D", "setup_rising", "!CEN & !GWEN"): {"rise_constraint": "arc_d", "fall_constraint": D_ZERO_DECK},
+    ("D", "hold_rising", "!CEN & !GWEN"): {"fall_constraint": "arc_d", "rise_constraint": D_ZERO_DECK},
+    ("WEN", "setup_rising", "!CEN & !GWEN"): {"fall_constraint": "arc_wen"},
+    ("WEN", "hold_rising", "!CEN & !GWEN"): {"rise_constraint": "arc_wen"},
+}
+# The two `arc_d_zero` tables and the sweep each is written from: the
+# mapping's own entries for that deck, so the optional tables and the decks
+# required of the written ones are one statement.
+D_ZERO_TABLES = {
+    (*group, table): ARC_CELLS[group[1]][0]
+    for group, edges in CONSTRAINT_DECKS.items()
+    for table, deck in edges.items()
+    if deck == D_ZERO_DECK
+}
 
 
 class LibertyError(ValueError):
@@ -1074,11 +1108,15 @@ def check_traced(
     """Every value of one shipped corner's coverage entry is the conservative
     end of a cell in that corner's own row of the record it cites, and that
     row is a clean PASS (a CLK-to-Q, transition or setup/hold row) or a
-    self-consistent pulse axis by this checker's own reading. A table cites
-    the record its deck is in: an `arc_d_zero` table the `d_zero` record and
-    no other table that one. A setup or hold table names its own sweep and
-    cites that sweep's cell of the row (:data:`ARC_CELLS`), so a setup
-    bracket cannot stand in a hold table or a hold bracket in a setup one."""
+    self-consistent pulse axis by this checker's own reading. A setup or
+    hold table cites the one deck of its own pin, mode and edge
+    (:data:`CONSTRAINT_DECKS`, #2686) -- the citation does not choose it, so
+    another pin's clean bracket is refused whatever it reads -- in the record
+    that deck is in: an `arc_d_zero` table the `d_zero` record and no other
+    table that one. Deck and record are each required once per table, before
+    any value is read. The table names its own sweep and cites that sweep's
+    cell of the row (:data:`ARC_CELLS`), so a setup bracket cannot stand in a
+    hold table or a hold bracket in a setup one."""
     cid, errors = entry["corner_id"], []
     deck_records = {"timing_record": timing, "slew_record": slew, "d_zero_record": d_zero}
     for t in entry["tables"]:
@@ -1114,12 +1152,26 @@ def check_traced(
                     f"got {t['deck']} at {t.get('index_2')}"
                 )
                 continue
-        elif record_file in deck_records:
-            sweep, column = ARC_CELLS.get(t["timing_type"], (None, None))
-            if sweep is None:
+        elif t["timing_type"] in ARC_CELLS:
+            sweep, column = ARC_CELLS[t["timing_type"]]
+            source = CONSTRAINT_DECKS.get(
+                (t["pin"], t["timing_type"], t["when"]), {}
+            ).get(t["table"])
+            if source is None:
                 errors.append(
-                    f"{cid}: {t['pin']} {t['table']} cites {record_file} for {t['timing_type']}, "
-                    "which is neither a setup nor a hold check"
+                    f"{cid}: {t['pin']} {t['table']} is a {t['timing_type']} table ({t['when']!r}) "
+                    f"that no deck measured, cited to {t['deck']}"
+                )
+                continue
+            if t["deck"] != [source]:
+                errors.append(
+                    f"{cid}: {t['pin']} {t['table']} requires {source} for {t['timing_type']} "
+                    f"({t['when']!r}), got {t['deck']}"
+                )
+                continue
+            if record_file != ("d_zero_record" if source == D_ZERO_DECK else "timing_record"):
+                errors.append(
+                    f"{cid}: {t['pin']} {t['table']} cites {source} in {record_file}, which is not the record of that deck"
                 )
                 continue
             if t.get("sweep") != [sweep]:
@@ -1127,6 +1179,12 @@ def check_traced(
                     f"{cid}: {t['pin']} {t['table']} requires the {sweep} sweep for {t['timing_type']}, "
                     f"got {t.get('sweep')}"
                 )
+        elif record_file in deck_records:
+            errors.append(
+                f"{cid}: {t['pin']} {t['table']} cites {record_file} for {t['timing_type']}, "
+                "which is neither a setup nor a hold check"
+            )
+            continue
         for i, (value, record, deck) in enumerate(
             zip(t["values"], t["record"], t["deck"], strict=True)
         ):
@@ -1149,16 +1207,6 @@ def check_traced(
                     )
             elif record_file in deck_records:
                 deck_record = deck_records[record_file]
-                expected_source = (
-                    "d_zero_record" if deck == D_ZERO_DECK
-                    else "slew_record" if deck in SLEW_DECKS
-                    else "timing_record"
-                )
-                if record_file != expected_source:
-                    errors.append(
-                        f"{cid}: {t['pin']} {t['table']} cites {deck} in {record_file}, which is not the record of that deck"
-                    )
-                    continue
                 table, row = deck_row(deck_record, deck, cid)
                 if row is None:
                     which = "transition record" if record_file == "slew_record" else record_file.replace("_", " ")
@@ -1284,25 +1332,18 @@ def row_cells_quoted(parts: list[str], table: dict, row: list[str]) -> list[str]
 
 def check_unmeasured(entry: dict, d_zero: RecordTables) -> list[str]:
     """A shipped corner accounts for each `arc_d_zero` table exactly once:
-    written (then :func:`check_traced` holds it to a clean PASS row) or
-    listed in `unmeasured` with cells of the corner's own row of that deck,
-    a row that is indeed not a clean PASS. The two tables stand or fall
-    together, as the row does."""
+    written (then :func:`check_traced` holds it to that deck, its sweep and a
+    clean PASS row, as it does every setup and hold table) or listed in
+    `unmeasured` with cells of the corner's own row of that deck, a row that
+    is indeed not a clean PASS. The two tables stand or fall together, as
+    the row does."""
     cid, errors = entry["corner_id"], []
     listed = entry.get("unmeasured")
     if not isinstance(listed, list):
         return [f"{cid}: shipped without an `unmeasured` list (the {D_ZERO_DECK} tables it does not carry)"]
-    written = set()
-    for t in entry["tables"]:
-        key = (t["pin"], t["timing_type"], t["when"], t["table"])
-        if key not in D_ZERO_TABLES:
-            continue
-        written.add(key)
-        if (t.get("deck"), t.get("sweep")) != ([D_ZERO_DECK], [D_ZERO_TABLES[key]]):
-            errors.append(
-                f"{cid}: {key[3]} of {key[0]} {key[1]} is written from {t.get('deck')} {t.get('sweep')}, "
-                f"not from the {D_ZERO_TABLES[key]} sweep of {D_ZERO_DECK}"
-            )
+    written = {
+        (t["pin"], t["timing_type"], t["when"], t["table"]) for t in entry["tables"]
+    } & D_ZERO_TABLES.keys()
     stated: dict[tuple, dict] = {}
     for item in listed:
         key = (

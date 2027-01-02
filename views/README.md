@@ -759,7 +759,15 @@ which this guide links to rather than repeats.
    independently. A setup table is held to the row's `T_su` cell and a hold
    table to its `T_h` cell: the table's own timing type picks the cell and
    the sweep the entry must name, so a citation that calls itself the other
-   sweep cannot put a setup bracket in a hold table (#2636). The coverage
+   sweep cannot put a setup bracket in a hold table (#2636). Which deck's
+   row that is, is not the entry's choice either: the checker keeps the
+   setup and hold rows of the table under "Which arcs, under which
+   condition" as its own mapping
+   (`CONSTRAINT_DECKS`: pin, timing type and `when`, then each edge's deck)
+   and requires that deck of each table, in that deck's record, so a clean
+   bracket of another pin or mode is refused even where the two numbers
+   agree, and a setup or hold table no deck measured has nothing to cite
+   (#2686). The coverage
    report itself must be the ratified matrix,
    each corner once, shipped with a file or omitted for cells its own row
    carries, and every shipped corner must account for the two `arc_d_zero`
