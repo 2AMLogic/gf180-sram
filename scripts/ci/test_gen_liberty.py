@@ -3563,7 +3563,7 @@ class LefAreaTest(Scratch):
         (
             "SIZE not 'SIZE w BY h'",
             [(SIZE, "  SIZE 676.5300 611.6250 ;")],
-            "SIZE outside a MACRO or not 'SIZE w BY h'",
+            "cannot read 'SIZE 676.5300 611.6250 ;'",
         ),
         (
             "unclosed MACRO",
