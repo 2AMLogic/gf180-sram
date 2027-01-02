@@ -95,7 +95,7 @@ class StubToolCase(unittest.TestCase):
         shutil.copyfile(REPO / runner, self.runner)
         self.runner.chmod(0o755)
 
-    def install_stubs(self, stub, names, **expected_probe_fields):
+    def install_stubs(self, stub, names):
         self.bin = self.tree.parent / "bin"
         self.bin.mkdir()
         stub = stub.replace("{python}", sys.executable)
@@ -114,8 +114,7 @@ class StubToolCase(unittest.TestCase):
         # Some stubs reject "probe" after logging it. The log proves which tool ran.
         subprocess.run([str(self.bin / "klt"), "probe"], env=self.env(), capture_output=True,
                        check=False)
-        expected = {**expected_probe_fields, "tool": "klt", "argv": ["probe"]}
-        self.assertEqual(self.calls(), [expected],
+        self.assertEqual(self.calls(), [{"tool": "klt", "argv": ["probe"]}],
                          "the klt stub did not execute from the fixture directory; "
                          "a PATH lookup would reach the real tool")
 
