@@ -52,6 +52,13 @@ re-derives them from those tables, so the membership cannot drift from the
 records. A pair variant's request names its corners through `corners.units`;
 `h08_l06` is also tested at every corner, so its request carries all 27.
 
+A stated width is read only when the pass/fail map beside it bears it out
+(`record_markdown.pulse_minimum`, the check `sim/write-pulse` and the Liberty
+generator share): it must be the first width the map records passing above
+the last it records failing, with no width recorded both ways and the
+grid-floor marker exactly on the smallest swept width. Otherwise `gen-klt`
+stops before writing a file and `fold-pairs` prints no pair.
+
 ## Bit-line load
 
 `gen-klt` writes the six variants with the 20 fF bit-line stand-in.

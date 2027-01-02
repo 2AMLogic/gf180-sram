@@ -3314,6 +3314,12 @@ class GeneratorTest(Scratch):
                 [(row, row.replace("`4:P 6:P 8:P", "`4:P 4:F 6:P 8:P"))],
                 "does not follow from its map",
             ),
+            # The sweep states this minimum and notes the 4 ns pass; the two
+            # benches that share the map check read the row (#2701).
+            "pass recorded below the minimum": (
+                [(row, row.replace("| 6 ns | `4:F 6:P 8:P", "| 8 ns | `4:P 6:F 8:P"))],
+                "high width '8 ns' does not follow from its map",
+            ),
             "floor marker misstated": (
                 [(row, row.replace("4 ns (grid floor)", "4 ns"))],
                 "misstates the grid floor",

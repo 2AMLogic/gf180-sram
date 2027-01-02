@@ -18,6 +18,12 @@ Two clocks are run at each of the 27 corners (54 corner-runs):
 | `liberty` | the (high, low) pair of the corner view's `min_pulse_width` |
 | `high` | the corner's per-corner `CLK` high minimum, `CLK` low at 10 ns |
 
+The high minimum is the one the layout-load `sim/min-clock-pulse` record
+states, read only when the row's own high-axis pass/fail map bears it out
+(`record_markdown.pulse_minimum`, the check `sim/clk-pattern` and the Liberty
+generator share). A width that map records as failing is never offered: the
+record is refused before a deck or request is written, graded or staged.
+
 `check-klt` verifies the report's netlist SHA-256 and the closure hashes for
 the variant deck and its included DUT against the files in `testbench/`.
 Missing or mismatched identity evidence causes the command to refuse the
