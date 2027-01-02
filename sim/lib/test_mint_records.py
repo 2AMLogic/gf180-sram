@@ -67,7 +67,7 @@ RECORD = f"""# MC/yield record `{RID}`
 - **`klt yield` overall status**: `reported` (exit code 0)
 - **Timestamp / author**: 2027-01-02T03:04:05Z / agent-builder
 - **Supersedes**: 20260817-000000-0000000 (why)
-- **Transport grading note**: 1 known-bad negative-control draw(s) aborted ...
+- **Transport grading note**: 1 known-bad negative-control draw(s) aborted ... counted above. No mismatch or determinism-control draw is implicated.
 
 ## Per-corner result (verbatim from the `klt yield` JSON report)
 
@@ -261,8 +261,8 @@ class Mint(unittest.TestCase):
 | `{SS}` | 2 | 2 | n/a | n/a | n/a | n/a | n/a | n/a | none declared |
 | `{TT}` | 4 | 0 | n/a | n/a | n/a | n/a | n/a | n/a | none declared |
 ...
-| `{SS}` | 0 | 0 | (none) | ...
-| `{TT}` | 0 | 0 | (none) | ...
+| `{SS}` | 0 | 0 | (none) | **NOT PINNED** |
+| `{TT}` | 0 | 0 | (none) | **NOT PINNED** |
 
 ## Negative control
 
@@ -276,6 +276,15 @@ None declared for this campaign -- ...
 ...
   --nc-mismatch-scale 6 \\
 ...""", record)
+
+    def test_a_control_with_only_errored_draws_is_not_pinned(self):
+        with patch.dict(DRAWS, {(SS, "ctrl", i): "RESULT-ERROR: no trip" for i in range(4)}):
+            self.request, self.grading = campaign(n_control=4, n_nc=0)
+        self.assertEqual(self.grading["overall"], "recorded")
+        self.mint()
+        record = (self.mc / f"records/{RID}.md").read_text()
+        self.assertIn(f"| `{SS}` | 0 | 4 | (none) | **NOT PINNED** |", record)
+        self.assertIn(f"| `{TT}` | 4 | 0 | 1.5 | PINNED |", record)
 
     def test_corners_keep_the_order_they_were_requested_in(self):
         self.request, self.grading = campaign(corners=("tt:25:3.30", "ss:125:3.63"))
@@ -384,10 +393,18 @@ None declared for this campaign -- ...
                 failure = {"id": uid, "reason": "engine timed out"}
                 self.grading["infra_failures"] = [timed_out, failure]
                 self.refused(f"infra failures not accounted as counted negative-control errored draws: {[failure]}")
+        self.grading["infra_failures"] = [{"reason": "engine timed out"}]
+        self.refused("infra failures not accounted as counted negative-control errored draws: [{'reason': 'engine timed out'}]")
         # A unit is found by its ID in the request; the ID itself is never parsed.
         next(u for u in units if u["id"] == timed_out["id"])["id"] = "any id"
         self.grading["infra_failures"] = [{**timed_out, "id": "any id"}]
         self.mint()
+
+    def test_an_snm_draw_that_loses_both_decks_counts_once(self):
+        units = da.mc_plan("read-snm", ["tt:25:3.30"], n=0, n_control=0, n_nc=2, seed=7)
+        failures = [{"id": u["id"], "reason": "no sweep"} for u in units[:3]]  # both decks of draw 0, one of draw 1
+        batches = {TT: {"nc": {"samples": [[0, {}, ["no sweep"]], [1, {}, ["no sweep"]]]}}}
+        self.assertEqual(mr._check_infra_accounted({META: {"units": units}}, {"batches": batches, "infra_failures": failures}), 2)
 
     def test_a_failed_or_unusable_klt_yield_report_is_refused(self):
         good = json.dumps(yield_report())
@@ -429,6 +446,14 @@ None declared for this campaign -- ...
                 Path(path).mkdir() if path.endswith("/") else Path(path).write_text("existing evidence")
                 self.refused(self.occupied(Path(path)), "--record-id", RID)
                 self.assertFalse(Path(f"{self.klt}.graded-json").exists())
+
+    def test_a_samples_directory_outside_the_repo_is_refused(self):
+        outside = self.tmp / "outside"
+        outside.mkdir()
+        self.mc.mkdir(parents=True)
+        (self.mc / "samples").symlink_to(outside, target_is_directory=True)
+        self.refused(None, error=ValueError)
+        self.assertEqual(list(outside.iterdir()), [])
 
     def test_a_mint_that_loses_the_race_for_an_id_adds_nothing(self):
         taken, render = self.mc / f"samples/{RID}.json", mr.render_mc_record
