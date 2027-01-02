@@ -194,6 +194,12 @@ FAULTS = (
     ("class", [("CLASS BLOCK", "CLASS CORE")], ["CLASS CORE"]),
     ("origin", [("ORIGIN 0 0", "ORIGIN 1 2")], ["ORIGIN (in dbu) (1000, 2000)"]),
     ("no origin", [("  ORIGIN 0 0 ;\n", "")], []),
+    ("symmetry", [("  ORIGIN 0 0 ;", "  SYMMETRY X Y R90 ;\n  ORIGIN 0 0 ;")], []),
+    ("origin after a SYMMETRY", [("  ORIGIN 0 0 ;", "  SYMMETRY X Y ;\n  ORIGIN 5 5 ;")],
+     ["ORIGIN (in dbu) (5000, 5000), expected (0, 0)"]),
+    # issue #2720: the SYMMETRY ran on through the ORIGIN, which then read as the default 0 0
+    ("origin after a SYMMETRY with no ;", [("  ORIGIN 0 0 ;", "  SYMMETRY X Y\n  ORIGIN 5 5 ;")],
+     ["not a readable LEF abstract (cannot read 'SYMMETRY X Y ORIGIN 5 5 ;' (expected only X, Y and R90))"]),
     ("size", [("BY 30.0000", "BY 30.5000")], ["SIZE (in dbu) (20000, 30500), expected (20000, 30000)"]),
     ("no size", [("  SIZE 20.0000 BY 30.0000 ;\n", "")], ["SIZE (in dbu) None"]),
     ("FOREIGN offset", [("tiny 1 -5", "tiny 0 0")], ["FOREIGN (in dbu) ('tiny', 0, 0), expected ('tiny', 1000, -5000)"]),
@@ -532,6 +538,12 @@ class LefSyntax(unittest.TestCase):
         self.assertEqual([str(v) for v in macro["size"]], ["20.0000", "30.0000"])
         self.assertEqual(str(macro["pins"][0]["ports"][0]["layers"][0][1][0][1]), str([Decimal(v) for v in A0.split()[1:5]]))
 
+    def test_a_symmetry_is_checked_and_not_kept(self):
+        text = mutated(("  ORIGIN 0 0 ;", "  SYMMETRY X Y R90 ;\n  ORIGIN 0 0 ;"))
+        for skip_obs in (False, True):
+            with self.subTest(skip_obs=skip_obs):
+                self.assertEqual(parse_lef(text, skip_obs=skip_obs), parse_lef(LEF, skip_obs=skip_obs))
+
     def test_what_is_not_read_is_refused(self):
         for old, new, message in (
             (A0, "PATH 1 0 1 3 ;", "PATH: not read inside PORT"),
@@ -561,11 +573,20 @@ class LefSyntax(unittest.TestCase):
             (WIRE, WIRE[:-2], "unterminated statement 'RECT 14.0000 6.0000 18.0000 6.5000 END END tiny END LIBRARY'"),
             (WIRE, WIRE[:-2] + " # ;", "unterminated statement 'RECT 14.0000 6.0000 18.0000 6.5000 END END tiny END LIBRARY'"),
             (WIRE, WIRE + " " + WIRE, "';' is not the last word of its line"),
+            # a statement nothing uses still ends at its own ; and hides none after it (issue #2720)
+            ("VERSION 5.7 ;", "VERSION 5.7", "cannot read 'VERSION 5.7 BUSBITCHARS \"[]\" ;' (expected one value)"),
+            ('BUSBITCHARS "[]" ;', 'BUSBITCHARS "[]"', "cannot read 'BUSBITCHARS \"[]\" DIVIDERCHAR \"/\" ;' (expected one value)"),
+            ('DIVIDERCHAR "/" ;', 'DIVIDERCHAR "/"', "cannot read 'DIVIDERCHAR \"/\" MACRO tiny CLASS BLOCK ;' (expected one value)"),
+            ("  ORIGIN 0 0 ;", "  SYMMETRY X Y\n  ORIGIN 0 0 ;", "cannot read 'SYMMETRY X Y ORIGIN 0 0 ;' (expected only X, Y and R90)"),
+            ("  ORIGIN 0 0 ;", "  SYMMETRY X R180 ;\n  ORIGIN 0 0 ;", "cannot read 'SYMMETRY X R180 ;' (expected only X, Y and R90)"),
+            ("  ORIGIN 0 0 ;", "  SYMMETRY ;\n  ORIGIN 0 0 ;", "cannot read 'SYMMETRY ;' (expected only X, Y and R90)"),
+            ("VERSION 5.7 ;", "VERSION ;", "cannot read 'VERSION ;' (expected one value)"),
         ):
             for skip_obs in (False, True):
-                with self.subTest(new=new, skip_obs=skip_obs), self.assertRaises(LefError) as caught:
-                    parse_lef(mutated((old, new)), skip_obs=skip_obs)
-                self.assertIn(message, str(caught.exception))
+                with self.subTest(new=new, skip_obs=skip_obs):  # so that a row that fails does not end the rest
+                    with self.assertRaises(LefError) as caught:
+                        parse_lef(mutated((old, new)), skip_obs=skip_obs)
+                    self.assertIn(message, str(caught.exception))
 
     def test_only_the_shapes_of_a_skipped_obs_go_unread(self):
         skipped = parse_lef(LEF, skip_obs=True)
