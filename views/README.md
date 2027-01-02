@@ -35,7 +35,7 @@ scripts that generate and check them.
   ([antenna record](../spec/antenna-decision.md#what-integrators-must-check)).
 - **The LEF does not show the macro's N-wells.** Its `SIZE` includes a 3.6 um
   margin on the left and right. Some neighbours need an extra gap
-  ([lateral keep-away](route/README.md)).
+  ([lateral keep-away](route/README.md#for-integrators-side-clearance)).
 - **Mirrored or rotated placement has not been checked**, so the LEF declares no
   `SYMMETRY`.
 
