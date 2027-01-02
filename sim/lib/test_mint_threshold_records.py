@@ -257,8 +257,13 @@ class MintThresholdRecords(unittest.TestCase):
         uncontrolled["corners"] = copy.deepcopy(self.reduced["corners"])
         for corner in uncontrolled["corners"]:
             del corner["kinds"]["ctrl"]
-        self.answer("r2")
-        self.assertIn(f"| `{TT}` | 0 levels | 0/0 | `` | NOT DETERMINISTIC |", self.mint(uncontrolled, "r2"))
+        # Report rows without the optional keys, and no negative control at the first corner that ran.
+        self.answer("r2", mm={"corners": [{"name": TT, "fit": fit()}, {**row(SS, fit()), "excluded": {}, "goodness_of_fit": {}}]})
+        record = self.mint(uncontrolled, "r2")
+        for line in (f"| `{TT}` | 0 levels | 0/0 | `` | NOT DETERMINISTIC |",
+                     f"| `{TT}` | None | None | 0.25 | [0.24, 0.26] | 0.03 | [0.024, 0.0375] | ok | - | no fit |",
+                     f"| `{SS}` | 10 | None | 0.25 | [0.24, 0.26] | 0.03 | [0.024, 0.0375] | ok | - | no fit |"):
+            self.assertIn(line, record.splitlines())
 
     def test_control_verdicts(self):
         bad = {"status": "separated"}
