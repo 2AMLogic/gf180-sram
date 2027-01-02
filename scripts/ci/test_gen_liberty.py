@@ -78,6 +78,12 @@ rule that must catch it:
   the row of a corner where it passed holds the same cells, whichever table
   cites it, and no shipped width may cite another corner's row; a supply a
   record spells its own way is still read under that spelling;
+* both readers take a pair row's verdict only from the run its own widths
+  name (#2681): the ``variant`` cell is the tag of those widths at the
+  layout-derived load, for each of the four pairs and for either verdict, so
+  each of the 27 rows is refused under each other pair variant and without
+  the load suffix, and a corner's failed minima are neither written nor
+  accepted on the tag and the PASS of the 8 / 6 ns run;
 * the generator and the timing renderer take the pulse record's rows from
   one reader, ``sim/lib/record_markdown.py``: the table under another
   heading supplies none to either (#772), and the record's table headers and
@@ -1232,14 +1238,67 @@ class ClkPairTest(Scratch):
         self.assertFalse(pairs.common_totals_match)
         self.assertEqual(reads, [record])
 
-    def test_a_common_pair_row_from_another_variant_is_refused(self):
-        record = self.rewritten(
-            PAIR, [("| 8 / 6 ns | `h08_l06_blload` |", "| 8 / 6 ns | `h06_l04_blload` |")]
+    def test_a_pair_row_from_another_variant_is_refused(self):
+        """A row's verdict is the verdict of the run its variant cell names,
+        so the cell must be the tag of the row's own widths at the
+        layout-derived load, whichever of the four pairs the row states and
+        whether it passed or failed (#2681). With only that cell changed,
+        each reader refuses each of the 27 rows under each of the other
+        three pair variants and under its own tag without the load suffix,
+        which names the 20 fF stand-in's deck. The rows and the tags are the
+        record's own, split from its text through neither reader."""
+        rows = re.findall(
+            r"^(\| `[^`]+` \| (\d+ / \d+ ns) \| )`(h\d+_l\d+)_blload`( \| \*\*(PASS|FAIL)\*\* \|)",
+            PAIR.read_text(),
+            re.MULTILINE,
         )
-        with self.assertRaisesRegex(gl.RecordError, "is not from"):
-            gl.parse_pairs(record)
-        with self.assertRaisesRegex(cl.LibertyError, "is not from"):
-            cl.pair_record(record)
+        tags = sorted({tag for _, _, tag, _, _ in rows})
+        self.assertEqual((len(rows), len(tags)), (27, 4))
+        self.assertEqual({verdict for *_, verdict in rows}, {"PASS", "FAIL"})
+        refused = 0
+        for before, clock, own, after, _verdict in rows:
+            want = re.escape(f"a row stating {clock} is not from `{own}_blload`")
+            for named in [f"{tag}_blload" for tag in tags if tag != own] + [own]:
+                record = self.rewritten(
+                    PAIR, [(f"{before}`{own}_blload`{after}", f"{before}`{named}`{after}")]
+                )
+                with self.subTest(row=before, variant=named):
+                    with self.assertRaisesRegex(gl.RecordError, want):
+                        gl.parse_pairs(record)
+                    with self.assertRaisesRegex(cl.LibertyError, want):
+                        cl.pair_record(record)
+                    refused += 1
+        self.assertEqual(refused, 27 * 3 + 27)
+
+    def test_a_failed_pair_is_not_passed_on_the_tag_of_the_run_that_passed(self):
+        """`tt_25c_2.97v` fails its 6 / 4 ns minima and passes the 8 / 6 ns
+        run, so its view states 8 / 6 ns. A record that keeps the corner's
+        6 / 4 ns widths but carries the 8 / 6 ns run's tag and a PASS would
+        have the failed clock written as this corner's pair (#2681): the
+        generator writes nothing from it, and the checker does not read the
+        views against it."""
+        old = self.gen()
+        view = old / gl.LIB_SUBDIR / "sram_256x32__tt_025C_2v97.lib"
+        self.assertEqual(view_pair(view.read_text()), (8, 6))
+        record = self.rewritten(
+            PAIR,
+            [
+                (
+                    "| `tt/2.970V/25C` | 6 / 4 ns | `h06_l04_blload` | **FAIL** |",
+                    "| `tt/2.970V/25C` | 6 / 4 ns | `h08_l06_blload` | **PASS** |",
+                )
+            ],
+        )
+        refusal = "a row stating 6 / 4 ns is not from `h06_l04_blload`"
+        out = self.tmp / "wrong-clock"
+        rc, said = cli(gl, "--out-dir", out, "--pair-record", record)
+        self.assertEqual(rc, 1, said)
+        self.assertIn(refusal, said)
+        self.assertFalse(out.exists())
+        rc, said = cli(cl, "--out-dir", old, "--pair-record", record)
+        self.assertEqual(rc, 1, said)
+        self.assertIn(f"cannot read the ratified interface or the records: {record.name}: {refusal}", said)
+        self.assertNotIn("PASS:", said)
 
     def test_a_sweep_point_graded_fail_is_not_written(self):
         """A point of the sweep is passed over at a corner whose own stated

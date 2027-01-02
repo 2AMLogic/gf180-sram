@@ -606,6 +606,15 @@ view's own corner (#2626): the two `CLK` tables must cite one pulse row, and
 that row must name the corner's process, temperature and supply, so a pair
 that failed there is not accepted on the row of a corner where it passed.
 
+Both commands read a row of the pair record only as the verdict of the run
+its own widths name (#2681). The row's `variant` must be the tag of that
+clock's deck at the layout-derived load -- `h06_l04_blload` for 6 / 4 ns --
+whichever pair the row states and whether it is a `PASS` or a `FAIL`. A row
+whose widths and variant disagree, by naming another clock's run or the
+20 fF stand-in's deck (the tag without `_blload`), fails generation and the
+check alike, so a failed pair is never written on the `PASS` of a different
+clock. A custom `--pair-record` with such a row is refused, not read.
+
 **Table shape: what was measured, stated.** One input slew (the bench's
 0.1 ns linear ramp, 0 to 100 % of VDD, 0.08 ns at the library's 10-90 %
 thresholds, which the header sets) and two `Q` loads (20 and 100 fF per
