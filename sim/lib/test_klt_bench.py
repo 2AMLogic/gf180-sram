@@ -148,6 +148,9 @@ class Words(unittest.TestCase):
     def test_nothing_sampled_is_a_pass(self):
         self.assertEqual(kb.ops_q_probes(OPS[:1], self.fail), [])
         self.assertEqual(kb.grade_ops_corner({"supply_v": {"vvdd": 3.3}}, OPS[:1])["status"], "PASS")
+        # Only None is unsampled: a word of zero is read, and a write may sit between two reads.
+        sparse = [OPS[0], OPS[1], OPS[0], (*OPS[1][:6], 0)]
+        self.assertEqual(list(kb.sampled_ops(sparse)), [(1, 0xDEADBEEF), (3, 0)])
 
 
 class Decks(unittest.TestCase):
@@ -213,7 +216,7 @@ class Corners(unittest.TestCase):
                 self.assertEqual(key in kb.matrix_keys(), label in LABELS)
 
     def test_index_keeps_every_row_of_a_repeated_corner(self):
-        a, b, off = axes("tt", 3.3, 25, n=1), axes("tt", 3.3, 25, n=2), axes("tt", 3.3, 25.75)
+        a, b, off = axes("tt", 3.3, 25, corner_id="a"), axes("tt", 3.3, 25, corner_id="b"), axes("tt", 3.3, 25.75)
         self.assertEqual(list(kb.index_corners([off, a, b]).items()),
                          [(("tt", 3.3, 25.75), [off]), (("tt", 3.3, 25), [a, b])])
         self.assertEqual(kb.index_corners(None), {})
