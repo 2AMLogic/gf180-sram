@@ -1,21 +1,11 @@
 #!/usr/bin/env python3
-"""Tests for the shared pinned signoff grader (issue #623).
+"""Tests for signoff_grader.py and check-signoff-freshness.sh, which CI runs.
 
-signoff/regenerate.sh (via the signoff_grader.py CLI) and
-scripts/ci/check_signoff_freshness.py both grade through
-scripts/ci/signoff_grader.py. A fake `klt` stands in for the real grader:
-each entry point must reject a wrong tag, a missing tag, a same-version
-development build and a non-Boolean release flag *before* calling
-`signoff`, treat exits 0 and 3 as rendered reports, and fail on any other
-exit. Each must also refuse a rendered report in which a `met` item cites a
-report made from a different input (`input_verified: false`, issue #2601).
-The freshness check runs in a scratch copy of the tree.
-Needs no klt, no network.
+A fake `klt` prints a prepared report in a scratch copy of the scripts, so this
+needs no klt and no network.
 
 Run: python3 scripts/ci/test_signoff_grader.py   (or via `npm run test`)
 """
-
-from __future__ import annotations
 
 import json
 import os
@@ -27,256 +17,167 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import signoff_grader  # noqa: E402
-from fixture_dir import exec_capable_dir  # noqa: E402
+import signoff_grader
+from fixture_dir import exec_capable_dir
 
 REPO = Path(__file__).resolve().parents[2]
 VERSION = (REPO / "signoff" / "klt-version").read_text().strip()
-REPORT = '{"block": "fake", "kind": "x", "t1_met_count": 1, "t1_item_count": 1, "items": []}\n'
-
-FAKE_KLT = """#!/usr/bin/env python3
-import json, os, sys
-log = os.environ["FAKE_KLT_LOG"]
-open(log, "a").write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd()}) + "\\n")
-if sys.argv[1] == "version":
-    print(os.environ["FAKE_KLT_VERSION_JSON"])
-    sys.exit(0)
-if sys.argv[1] == "signoff":
-    sys.stdout.write(os.environ["FAKE_KLT_REPORT"])
-    sys.stderr.write("fake grade stderr")
-    sys.exit(int(os.environ["FAKE_KLT_RC"]))
-sys.exit(2)
+RELEASE = {"package_version": VERSION, "git_tag": f"v{VERSION}", "is_release": True}
+GRADE = ["signoff", "--manifest", "signoff/block-manifest.json", "--format", "json"]
+FAKE_KLT = """#!/usr/bin/env sh
+echo "$PWD $*" >> "$FAKE/calls"
+cat "$FAKE/$1.json"
+[ "$1" = version ] || { echo "fake stderr" >&2; exit "$FAKE_RC"; }
 """
+FAKE_VALIDATOR = "def coverage_validation_error(block): return block.get('known')\n"
 
 
-def release(**over):
-    info = {"package_version": VERSION, "git_tag": f"v{VERSION}", "is_release": True}
-    info.update(over)
-    return json.dumps(info)
+def cite(file, verified):
+    return {"file": file, "input_verified": verified}
 
 
-class Scratch(unittest.TestCase):
+def item(number, citation, status="met"):
+    return {"tier": "T1", "id": number, "title": f"Title {number}", "text": "x\n" * 9,
+            "status": status, "citation": citation}
+
+
+def report(*items):
+    return json.dumps({"t1_met_count": 1, "t1_item_count": 2, "items": items}, indent=2) + "\n"
+
+
+GOOD = report(item(1, cite("a.json", True)), item(2, cite("b.json", None)))
+
+
+class SignoffGrader(unittest.TestCase):
     def setUp(self):
         self.tmp = exec_capable_dir("test_signoff_grader", "signoff-grader.", "the signoff grader")
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.root = self.tmp / "tree"
-        (self.root / "scripts" / "ci").mkdir(parents=True)
-        (self.root / "sim" / "lib").mkdir(parents=True)
-        (self.root / "signoff").mkdir()
-        (self.root / ".git").mkdir()
-        for rel in (
-            "scripts/ci/signoff_grader.py",
-            "scripts/ci/check_signoff_freshness.py",
-            "scripts/ci/coverage_contract.py",
-            "sim/lib/repo_root.py",
-            "signoff/klt-version",
-        ):
+        for rel in ("scripts/ci/signoff_grader.py", "scripts/ci/check-signoff-freshness.sh",
+                    "scripts/ci/coverage_contract.py", "signoff/klt-version"):
+            (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(REPO / rel, self.root / rel)
-        (self.root / "signoff" / "block-manifest.json").write_text("{}\n")
-        self.bin = self.tmp / "bin"
-        self.bin.mkdir()
-        self.klt = self.bin / "klt"
-        self.klt.write_text(FAKE_KLT)
-        self.klt.chmod(0o755)
-        self.log = self.tmp / "calls.log"
+        (self.tmp / "klayout_tools").mkdir()
+        (self.tmp / "klayout_tools" / "__init__.py").touch()
+        (self.tmp / "klayout_tools" / "coverage.py").write_text(FAKE_VALIDATOR)
+        (self.tmp / "klt").write_text(FAKE_KLT)
+        (self.tmp / "klt").chmod(0o755)
+        (self.root / "cited.json").write_text('{"coverage": {"known": null}}')
+        self.cite_in_manifest({"1": {"file": "cited.json"}})
 
-    def env(self, version_json, rc=0, report=REPORT):
-        return {
-            **os.environ,
-            "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
-            "FAKE_KLT_LOG": str(self.log),
-            "FAKE_KLT_VERSION_JSON": version_json,
-            "FAKE_KLT_RC": str(rc),
-            "FAKE_KLT_REPORT": report,
-        }
+    def cite_in_manifest(self, evidence):
+        (self.root / "signoff" / "block-manifest.json").write_text(json.dumps({"evidence": evidence}))
 
-    def calls(self):
-        if not self.log.exists():
-            return []
-        return [json.loads(line) for line in self.log.read_text().splitlines()]
+    def run_script(self, command, text=GOOD, rc=0, release=RELEASE, committed=None):
+        (self.root / "signoff" / "signoff-report.json").write_text(committed or text)
+        (self.tmp / "signoff.json").write_text(text)
+        (self.tmp / "version.json").write_text(json.dumps(release))
+        (self.tmp / "calls").write_text("")
+        done = subprocess.run(
+            command, cwd=self.tmp, capture_output=True, text=True, check=False,
+            env={**os.environ, "PATH": f"{self.tmp}{os.pathsep}{os.environ['PATH']}",
+                 "PYTHONPATH": str(self.tmp), "FAKE": str(self.tmp), "FAKE_RC": str(rc)})
+        self.calls = (self.tmp / "calls").read_text().splitlines()
+        self.assertNotIn("Traceback", done.stderr)
+        return done
 
-    def run_cli(self, env):
-        return subprocess.run(
-            [sys.executable, str(self.root / "scripts/ci/signoff_grader.py"),
-             "--klt", str(self.klt)],
-            capture_output=True, text=True, env=env, cwd=self.tmp)
+    def grade(self, *args, **kwargs):
+        return self.run_script([sys.executable, self.root / "scripts/ci/signoff_grader.py",
+                                "--klt", self.tmp / "klt"], *args, **kwargs)
 
-    def run_freshness(self, env):
-        return subprocess.run(
-            [sys.executable, str(self.root / "scripts/ci/check_signoff_freshness.py")],
-            capture_output=True, text=True, env=env, cwd=self.tmp)
+    def check(self, *args, **kwargs):
+        return self.run_script([self.root / "scripts/ci/check-signoff-freshness.sh"], *args, **kwargs)
 
-
-class EntryPoints(Scratch):
-    BAD_IDENTITIES = {
-        "wrong tag": release(git_tag="v0.0.1"),
-        "missing tag": release(git_tag=None),
-        "dev build": release(git_tag=f"v{VERSION}-12-gabcdef", is_release=False),
-        "string release flag": release(is_release="true"),
-        "wrong version": release(package_version="0.0.1"),
-    }
-
-    def test_bad_identity_rejected_before_signoff(self):
-        for name, info in self.BAD_IDENTITIES.items():
-            for entry in ("cli", "freshness"):
-                with self.subTest(name=name, entry=entry):
-                    self.log.unlink(missing_ok=True)
-                    (self.root / "signoff" / "signoff-report.json").write_text(REPORT)
-                    env = self.env(info)
-                    run = self.run_cli(env) if entry == "cli" else self.run_freshness(env)
-                    self.assertEqual(run.returncode, 1, run.stderr)
-                    self.assertIn("not the pinned released grader", run.stderr)
-                    if entry == "cli":
-                        self.assertEqual(run.stdout, "")
-                    self.assertTrue(all(c["argv"][0] == "version" for c in self.calls()))
-
-    def test_rendered_exit_codes(self):
-        for rc in (0, 3):
-            with self.subTest(rc=rc):
-                self.log.unlink(missing_ok=True)
-                run = self.run_cli(self.env(release(), rc=rc))
-                self.assertEqual(run.returncode, 0, run.stderr)
-                self.assertEqual(run.stdout, REPORT)
-                sign = [c for c in self.calls() if c["argv"][0] == "signoff"]
-                self.assertEqual(len(sign), 1)
-                self.assertEqual(
-                    sign[0]["argv"],
-                    ["signoff", "--manifest", "signoff/block-manifest.json",
-                     "--format", "json"])
-                self.assertEqual(Path(sign[0]["cwd"]).resolve(), self.root.resolve())
-
-    def test_failed_grade(self):
-        for rc in (1, 2):
-            with self.subTest(rc=rc):
-                run = self.run_cli(self.env(release(), rc=rc))
-                self.assertEqual(run.returncode, 1)
-                self.assertIn(f"klt signoff exited {rc}", run.stderr)
-
-    def test_freshness_same_exit_and_byte_compare(self):
-        committed = self.root / "signoff" / "signoff-report.json"
-        for rc in (0, 3):
-            committed.write_text(REPORT)
-            run = self.run_freshness(self.env(release(), rc=rc))
-            self.assertEqual(run.returncode, 0, run.stderr)
-            self.assertIn("byte-identical", run.stdout)
-        committed.write_text(REPORT + " ")
-        run = self.run_freshness(self.env(release(), rc=3))
-        self.assertEqual(run.returncode, 1)
-        self.assertIn("signoff report is stale", run.stderr)
-        run = self.run_freshness(self.env(release(), rc=2))
-        self.assertEqual(run.returncode, 1)
-        self.assertIn("klt signoff exited 2", run.stderr)
-
-
-def cite(file, verified):
-    return {"file": file, "kind": "x", "input_verified": verified}
-
-
-def item(item_id, citation, status="met"):
-    return {"tier": "T1", "id": item_id, "status": status, "citation": citation}
-
-
-def report(*items):
-    return json.dumps({"block": "fake", "kind": "x", "t1_met_count": 1,
-                       "t1_item_count": 1, "items": list(items)}) + "\n"
-
-
-class StaleInputs(Scratch):
-    """A `met` item must not rest on a report made from a different input.
-
-    The pinned release renders `input_verified: false` as a note on the DRC,
-    LVS, ERC and PEX citations, so regenerate.sh could re-pin a changed layout
-    and CI would reproduce the resulting report byte for byte (issue #2601).
-    """
-
-    def run_both(self, text, rc=0):
-        """Run both entry points on a grade whose committed copy is identical."""
-        (self.root / "signoff" / "signoff-report.json").write_text(text)
-        env = self.env(release(), rc=rc, report=text)
-        return {"cli": self.run_cli(env), "freshness": self.run_freshness(env)}
-
-    def assert_refused(self, text, named, not_named=(), rc=0):
-        for entry, run in self.run_both(text, rc=rc).items():
-            with self.subTest(entry=entry):
-                self.assertEqual(run.returncode, 1, run.stderr)
-                self.assertIn("made from a different input", run.stderr)
-                for name in named:
-                    self.assertIn(name, run.stderr)
-                for name in not_named:
-                    self.assertNotIn(name, run.stderr)
-                if entry == "cli":
-                    # regenerate.sh redirects this into the report it installs.
-                    self.assertEqual(run.stdout, "")
+    def assert_refused(self, message, *args, **kwargs):
+        """Both scripts refuse, and regenerate.sh is given no report to save."""
+        for script in self.grade, self.check:
+            with self.subTest(script=script.__name__, message=message):
+                done = script(*args, **kwargs)
+                self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                self.assertIn(message, done.stderr)
+                self.assertNotIn("byte-identical", done.stdout)
+                if script == self.grade:
+                    self.assertEqual(done.stdout, "")
                 else:
-                    self.assertNotIn("byte-identical", run.stdout)
+                    self.assertNotIn("regenerate.sh", done.stderr)
+        return done.stderr
 
-    def assert_accepted(self, text, rc=0):
-        runs = self.run_both(text, rc=rc)
-        self.assertEqual(runs["cli"].returncode, 0, runs["cli"].stderr)
-        self.assertEqual(runs["cli"].stdout, text)
-        self.assertEqual(runs["freshness"].returncode, 0, runs["freshness"].stderr)
-        self.assertIn("byte-identical", runs["freshness"].stdout)
+    def test_a_rendered_report_is_printed_and_matches_the_committed_one(self):
+        root = self.root.resolve()
+        for rc in 0, 3:
+            done = self.grade(rc=rc)
+            self.assertEqual((done.returncode, done.stdout), (0, GOOD), done.stderr)
+            self.assertEqual(self.calls[1:], [f"{root} {' '.join(GRADE)}"])
+            done = self.check(rc=rc)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertIn("T1 1/2 items met, byte-identical", done.stdout)
 
-    def test_met_item_on_a_changed_input_is_refused(self):
-        self.assert_refused(
-            report(item(2, cite("layout.signoff.json", True)),
-                   item(3, cite("reports/drc.json", False))),
-            named=["item 3: reports/drc.json"], not_named=["layout.signoff.json"])
+    def test_only_the_pinned_release_may_grade(self):
+        for change in ({"git_tag": "v0.0.1"}, {"git_tag": None}, {"package_version": "0.0.1"},
+                       {"is_release": False}, {"is_release": "true"}, {"is_release": 1}):
+            self.assert_refused("not the pinned released grader", release={**RELEASE, **change})
+            self.assertEqual(len(self.calls), 1, "graded anyway")
 
-    def test_each_stale_part_of_a_compound_citation_is_named(self):
-        compound = {**cite("reports/erc.json", False),
-                    "parts": [cite("reports/erc.json", True),
-                              cite("reports/lvs.json", False)]}
-        self.assert_refused(
-            report(item(11, compound)),
-            named=["item 11: reports/lvs.json"], not_named=["reports/erc.json"])
+    def test_a_failed_grade_is_refused(self):
+        for rc in 1, 2:
+            self.assert_refused(f"klt signoff exited {rc}", rc=rc)
 
-    def test_refused_at_either_rendered_exit(self):
-        # Exit 3: some other item is unmet, and a met one is still stale.
-        self.assert_refused(
-            report(item(2, cite("layout.signoff.json", False), status="unmet"),
-                   item(4, cite("reports/lvs.json", False))),
-            named=["item 4: reports/lvs.json"], not_named=["layout.signoff.json"],
-            rc=3)
+    def test_a_changed_report_is_stale_and_the_item_is_named(self):
+        for committed in GOOD.replace("b.json", "c.json"), GOOD.replace("\n", "\r\n"), GOOD + " ", GOOD + "\n":
+            done = self.check(committed=committed)
+            self.assertEqual(done.returncode, 1, done.stdout)
+            self.assertIn("./signoff/regenerate.sh", done.stderr)
+        done = self.check(committed=GOOD.replace("b.json", "c.json"))
+        self.assertIn("--- committed\n+++ graded\n", done.stdout)
+        self.assertRegex(done.stdout, r'@@ +"title": "Title 2"')
+        self.assertIn('-        "file": "c.json"', done.stdout)
+        self.assertIn('+        "file": "b.json"', done.stdout)
 
-    def test_verified_and_uncompared_inputs_are_accepted(self):
-        # null: the grader compared nothing (the committed items 5 and 8).
-        self.assert_accepted(
-            report(item(3, cite("reports/drc.json", True)),
-                   item(5, cite("sim-envelope.json", None)),
-                   item(11, {**cite("reports/erc.json", True),
-                             "parts": [cite("reports/erc.json", True),
-                                       cite("reports/lvs.json", None)]})))
+    def test_a_met_item_on_a_changed_input_is_refused(self):
+        whole = {**cite("whole.json", False), "parts": [cite("ok.json", True), cite("old.json", False)]}
+        for items, named in (
+            ([item(2, cite("ok.json", True)), item(3, cite("old.json", False))], "item 3: old.json "),
+            ([item(11, whole)], "item 11: old.json "),
+            ([item(2, cite("ok.json", False), "unmet"), item(4, cite("old.json", False))], "item 4: old.json "),
+        ):
+            message = self.assert_refused(f"regenerate them first: {named}", report(*items), rc=3)
+            self.assertNotIn("ok.json", message)
 
-    def test_unmet_item_keeps_its_own_verdict(self):
-        # An unmet row already says why; tier rows above T1 carry no citation.
-        self.assert_accepted(
-            report(item(2, cite("layout.signoff.json", False), status="unmet"),
-                   {"tier": "T2", "id": None, "status": "unmet", "citation": None}),
-            rc=3)
+    def test_an_unmet_item_or_an_uncompared_input_is_accepted(self):
+        parts = {**cite("a.json", True), "parts": [cite("a.json", True), cite("b.json", None)]}
+        text = report(item(2, cite("a.json", False), "unmet"), item(11, parts), item(None, None, "unmet"))
+        self.assertEqual(self.grade(text, rc=3).stdout, text)
+        self.assertEqual(self.check(text, rc=3).returncode, 0)
 
-    def test_unreadable_report_is_refused_not_passed(self):
-        unreadable = {
-            "not JSON": "T1 11/11\n",
-            "no items": '{"tier": "T1"}\n',
-            "met item without a citation": report(item(3, None)),
-            "citation without a file": report(item(3, {"input_verified": False})),
-        }
-        for name, text in unreadable.items():
-            for entry, run in self.run_both(text).items():
-                with self.subTest(name=name, entry=entry):
-                    self.assertEqual(run.returncode, 1, run.stderr)
-                    self.assertIn("did not write a readable tier report", run.stderr)
-                    self.assertNotIn("Traceback", run.stderr)
+    def test_an_unreadable_report_is_refused(self):
+        for text in ("T1 11/11\n", '{"tier": "T1"}\n', report(item(3, None)),
+                     report(item(3, {"input_verified": False}))):
+            self.assert_refused("did not write a readable tier report", text)
 
+    def test_a_damaged_coverage_block_in_any_citation_stops_the_check(self):
+        (self.root / "damaged.json").write_text('{"erc_coverage": {"known": "damaged"}}')
+        for evidence in ({"3": {"file": "damaged.json"}}, {"4": "damaged.json"},
+                         {"1": {"file": "cited.json"},
+                          "11": [{"command": ["klt"]}, {"file": "cited.json"}, {"file": "damaged.json"}]}):
+            self.cite_in_manifest(evidence)
+            done = self.check()
+            self.assertEqual((done.returncode, self.calls), (1, []), done.stdout)
+            self.assertIn("damaged.json: erc_coverage: damaged", done.stdout)
+            self.assertIn("did not pass the coverage check", done.stderr)
 
-class CommittedReport(unittest.TestCase):
-    def test_verdict_of_record_rests_on_no_changed_input(self):
-        """Offline half of the guard: the committed report itself is clean."""
+    def test_an_unreadable_citation_is_left_to_the_grade(self):
+        (self.root / "broken.json").write_text("{not json")
+        (self.root / "list.json").write_text("[]")
+        for evidence in ({"1": {"file": "cited.json"}, "2": {"file": "broken.json"},
+                         "3": {"file": "absent.json"}, "4": "list.json"},
+                        {"2": {"file": "broken.json"}, "4": "list.json"}):
+            self.cite_in_manifest(evidence)
+            self.assertEqual(self.check().returncode, 0, evidence)
+
+    def test_the_committed_report_rests_on_no_changed_input(self):
         text = (REPO / "signoff" / "signoff-report.json").read_text()
         self.assertEqual(signoff_grader.stale_inputs(text), [])
-        met = [i for i in json.loads(text)["items"] if i["status"] == "met"]
-        self.assertEqual(len(met), 11)
+        self.assertEqual(sum(i["status"] == "met" for i in json.loads(text)["items"]), 11)
 
 
 if __name__ == "__main__":

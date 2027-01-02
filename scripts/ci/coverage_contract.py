@@ -36,14 +36,6 @@ def coverage_contract_errors(report: dict) -> list[str]:
             if (error := coverage_validation_error(value))]
 
 
-def cited_evidence_files(manifest: dict) -> list[str]:
-    """Every file the block manifest cites, in order."""
-    entries = (manifest.get("evidence") or {}).values()
-    citations = [c for entry in entries for c in (entry if isinstance(entry, list) else [entry])]
-    files = [c.get("file") if isinstance(c, dict) else c for c in citations]
-    return [file for file in files if isinstance(file, str)]
-
-
 if __name__ == "__main__":
     failed = False
     for name in sys.argv[1:] or sys.exit("usage: coverage_contract.py FILE..."):

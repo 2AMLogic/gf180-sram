@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for coverage_contract.py and its use in check_signoff_freshness.py.
+"""Tests for coverage_contract.py. test_signoff_grader.py tests its use in CI.
 
 Most need the pinned klt importable, as in CI, and are skipped without it.
 
@@ -10,7 +10,6 @@ import importlib.util
 import json
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -18,7 +17,6 @@ from unittest import mock
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 
-import check_signoff_freshness as freshness
 import coverage_contract as contract
 
 sys.path.insert(0, str(SCRIPTS.parent))
@@ -56,23 +54,6 @@ class CoverageContract(unittest.TestCase):
                 self.assertEqual(contract.coverage_contract_errors(report), [])
             with self.assertRaisesRegex(SystemExit, "FATAL"):
                 contract.coverage_contract_errors(cited())
-
-    @needs_klt
-    def test_freshness_check_reads_every_citation(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "bad.json").write_text(json.dumps(cited(coverage=7)))
-            (root / "broken.json").write_text("{not json")
-            manifest = root / "manifest.json"
-            with mock.patch.multiple(freshness, REPO_ROOT=root, MANIFEST=manifest):
-                for evidence, count in (
-                    ({"3": {"file": "bad.json"}}, 1),
-                    ({"4": "bad.json"}, 1),
-                    ({"11": [{"file": "absent.json"}, {"command": ["klt"]}, {"file": "bad.json"}]}, 1),
-                    ({"4": "broken.json"}, 0),  # left to the grader
-                ):
-                    manifest.write_text(json.dumps({"evidence": evidence}))
-                    self.assertEqual(len(freshness.malformed_cited_coverage()), count, evidence)
 
     def test_stored_array_report_manifest_is_valid(self):
         # check-artifact-manifests.sh reads only manifests/artifacts/.
