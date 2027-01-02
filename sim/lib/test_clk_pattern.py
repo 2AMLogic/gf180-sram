@@ -1,27 +1,10 @@
 #!/usr/bin/env python3
-"""Offline contract tests for sim/clk-pattern/pattern.py (#1006).
+"""Offline tests for sim/clk-pattern/pattern.py (#1006) and the decision record
+it supports, spec/clock-pulse-bound-decision.md.
 
-The fixtures here are synthetic klt-sim reports built from SCENARIOS; no
-fixture result is a measurement. Pinned:
-
-- the stated per-corner minimum pair is the one the committed min-clock-pulse
-  record's Result table states (parsed from that record, all 27 rows), and
-  the four pair variants partition the matrix the way the bench claims;
-- the per-cycle clock and stimulus are pulse.py's rule at a uniform shape:
-  a 10/10 ns schedule reproduces the committed macro-smoke `V1CLK` card and
-  stimulus cards, and a pair variant's times are `pulse.derived()`;
-- the `phase` and `idle` schedules are the ones the decision record
-  describes, every sampled op has a probe inside its own high phase, and no
-  input transition leaves the low phase before its edge;
-- gen-klt regenerates the committed bodies and requests byte for byte;
-- every body's banner names the file its `.include` card includes, by the
-  card's whole operand, at either load (#1098, #2355);
-- the grader: PASS / FAIL / OPEN, a repeated corner_id refused (#839) by
-  the guard it shares with pulse.py (#1043), and `fold-pairs` reporting a
-  corner whose stated pair was not run as MISSING;
-- the expected `wl_en` widths: the variant's own request probes, derived
-  once per pair report after that guard and applied to each corner's own
-  measurements (#1055).
+No ngspice and no klt. The generator is held to its committed decks and
+requests, and its clock to the two benches it extends. The reports graded here
+are made up; no verdict or width in them is a measurement.
 
 Run: python3 sim/lib/test_clk_pattern.py   (or via `npm run test`)
 """
@@ -32,979 +15,478 @@ import hashlib
 import io
 import json
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
-from functools import partial
+from collections import Counter
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 LIB = Path(__file__).resolve().parent
-sys.path.insert(0, str(LIB))
-sys.path.insert(0, str(LIB.parent / "macro-smoke"))
-sys.path.insert(0, str(LIB.parent / "min-clock-pulse"))
-sys.path.insert(0, str(LIB.parent / "clk-pattern"))
-sys.path.insert(0, str(LIB.parent / "write-pulse"))
+REPO = LIB.parents[1]
+for folder in (LIB, *(LIB.parent / name for name in ("macro-smoke", "min-clock-pulse", "clk-pattern", "write-pulse"))):
+    sys.path.insert(0, str(folder))
 
 import pattern  # noqa: E402
 import pulse  # noqa: E402
 import smoke  # noqa: E402
 import writepulse  # noqa: E402
-import klt_bench  # noqa: E402
-from klt_bench import matrix_keys, report_label  # noqa: E402
 from record_markdown import read_sections, table_rows  # noqa: E402
-from repo_root import find_repo_root  # noqa: E402
 
-REPO = find_repo_root(Path(__file__))
-MIN_PULSE_RECORD = REPO / "sim/min-clock-pulse/records/20261222-123251-f385d44c.md"
-MACRO_SMOKE_BODY = REPO / "sim/macro-smoke/testbench/tb_macro_write_read.klt.spice"
-ROW = re.compile(r"^\| `(?P<label>[^`]+)` \| (?P<high>[\d.]+) ns[^|]*\| `[^`]*` \| (?P<low>[\d.]+) ns[^|]*\| `[^`]*` \|$")
-# Cells of a synthetic sweep row, as the committed records write them: the
-# map of a 6 ns high minimum, and a low minimum at the grid floor with its map.
-HIGH_MAP_6NS = "`4:F 6:P 8:P 10:P 12:P 14:P`"
-LOW_AT_FLOOR = ("4 ns (grid floor)", "`4:P 6:P 8:P 10:P`")
+# The ratified matrix in order, as `klt sim` names its corners.
+LABELS = [f"{p}/{v}0V/{t}C" for p in ("ff", "tt", "ss") for t in (-40, 25, 125) for v in ("2.97", "3.30", "3.63")]
+FIRST = LABELS[0]
+ROW = re.compile(r"^\| `([^`]+)` \| (\d+) ns[^|]*\| `[^`]*` \| (\d+) ns[^|]*\| `[^`]*` \|$", re.M)
+ACTIVE = (1, 2, 3, 4, 5, 6, 7, 9)  # the cycles of smoke.OPS with CEN low
 
 
-def recorded_pairs(record=MIN_PULSE_RECORD) -> dict:
-    """label -> (high, low) from a committed min-clock-pulse record's Result table."""
-    pairs = {}
-    for line in record.read_text().splitlines():
-        m = ROW.match(line)
-        if m:
-            pairs[m["label"]] = (float(m["high"]), float(m["low"]))
-    return pairs
+def record(load: str) -> str:
+    return (REPO / pattern.PULSE_RECORDS[load]).read_text()
+
+
+def stated(load: str) -> dict:
+    """{label: variant tag} of the pair each corner's row in the sweep record states."""
+    return {label: f"h{int(high):02d}_l{int(low):02d}" for label, high, low in ROW.findall(record(load))}
+
+
+def first_row(load: str = "20ff") -> str:
+    return next(line for line in record(load).splitlines(True) if line.startswith(f"| `{FIRST}` | 6 ns"))
 
 
 @contextlib.contextmanager
-def pulse_record_reads():
-    """Track opens for reading either load's sweep record."""
-    records = {REPO / rel for rel in pattern.PULSE_RECORDS.values()}
-    reads = []
-    open_path = Path.open
-
-    def track(path, mode="r", *args, **kwargs):
-        if path in records and "r" in mode:
-            reads.append(path)
-        return open_path(path, mode, *args, **kwargs)
-
-    with patch.object(Path, "open", track):
-        yield reads
+def edited_record(text: str, load: str = "20ff"):
+    """One load's sweep record replaced by `text`. Yields the path of the replacement."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp, "widths.md")
+        path.write_text(text)
+        with patch.dict(pattern.PULSE_RECORDS, {load: str(path)}):
+            yield path
 
 
-def unit_labels(request: dict) -> list[str]:
-    """Labels of a request's `corners.units`, in request order."""
-    return [
-        report_label(u["process"]["name"], u["supply_v"]["vvdd"], u["temperature_c"])
-        for u in request["corners"]["units"]
-    ]
+@contextlib.contextmanager
+def reads():
+    """The name of every file opened through `read_text` or `read_bytes`."""
+    names = []
+    real = Path.open
+
+    def opened(path, *args, **kwargs):
+        names.append(path.name)
+        return real(path, *args, **kwargs)
+
+    with patch.object(Path, "open", opened):
+        yield names
 
 
-def vclk(body: str) -> str:
-    return next(l for l in body.splitlines() if l.startswith("V1CLK "))
+def circuit(body: str) -> list[str]:
+    """A deck's cards, without comments and the bench's own two probe sources."""
+    return [line for line in body.splitlines() if line[:1] not in ("", "*") and line not in pattern.TAIL]
 
 
-def stimulus_cards(body: str) -> dict:
-    """{source: card} of the body's 0..1 input sources: every `V1` card but the clock."""
-    return {l.split()[0]: l for l in body.splitlines() if l.startswith("V1") and not l.startswith("V1CLK ")}
+class Generator(unittest.TestCase):
+    def test_reproduces_every_committed_file_from_one_read_of_each_input(self):
+        names = set()
+        for load, sources in (("20ff", []), ("layout", [pulse.bl_load.LOAD_JSON.name])):
+            with self.subTest(load=load), tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp, "new")
+                for _ in range(2):  # the second run replaces the files of the first
+                    with reads() as opened:
+                        written = pattern.gen_all(out / "testbench", out / "requests", load)
+                    inputs = [name for name in opened if name not in {path.name for path in written}]
+                    self.assertEqual(inputs, [Path(pattern.PULSE_RECORDS[load]).name, *sources])
+                files = [path.relative_to(out) for path in written]
+                self.assertCountEqual(files, [path.relative_to(out) for path in out.glob("*/*")])
+                self.assertEqual([f for f in files if (out / f).read_bytes() != (pattern.HERE / f).read_bytes()], [])
+                names.update(files)
+                for tag, deck in zip(pattern.tags(load), written[::2], strict=True):
+                    report = {"netlist": {"path": str(deck)}}
+                    self.assertEqual(pattern.parse_report(report), (tag, load, report))
+        committed = [path.relative_to(pattern.HERE) for d in ("testbench", "requests") for path in (pattern.HERE / d).iterdir()]
+        self.assertCountEqual(names, committed)
+        self.assertEqual(pattern.gen_all.__defaults__[:2], (pattern.HERE / "testbench", pattern.HERE / "requests"))
 
+    def test_each_request_runs_the_corners_its_sweep_record_states(self):
+        for load, suffix in (("20ff", ""), ("layout", "_blload")):
+            want = stated(load)
+            self.assertEqual(list(want), LABELS)
+            self.assertEqual(pattern.recorded_pairs(load), {label: pulse.parse_variant(tag) for label, tag in want.items()})
+            for tag in pattern.PAIRS:
+                request = json.loads((pattern.REQ_DIR / f"clkpat_{tag}{suffix}.json").read_text())
+                got = [f"{u['process']['name']}/{u['supply_v']['vvdd']:.3f}V/{u['temperature_c']}C" for u in request["corners"]["units"]]
+                self.assertEqual(got, [label for label in LABELS if tag in (want[label], pattern.ENVELOPE)], (load, tag))
 
-def content_lines(text: str) -> list[str]:
-    return [l for l in text.splitlines() if l.strip() and not l.lstrip().startswith("*")]
+    def test_a_uniform_clock_is_the_smoke_and_pulse_benches(self):
+        for load in pattern.LOADS:
+            for tag, widths in pattern.PAIRS.items():
+                self.assertEqual(circuit(pattern.body(tag, load)), circuit(pulse.gen_klt(*widths, load)), (load, tag))
+        smoke_deck = REPO / "sim/macro-smoke/testbench/tb_macro_write_read.klt.spice"
+        with patch.object(pattern, "schedule", return_value=[(10.0, 10.0)] * len(smoke.OPS)):
+            self.assertEqual(circuit(pattern.body("phase"))[1:], circuit(smoke_deck.read_text())[1:])  # [0] is the include
 
+    def test_q_is_read_before_clk_falls_and_inputs_change_while_it_is_low(self):
+        for tag in pattern.tags():
+            tm = pattern.timing(tag)
+            bits = smoke.op_bits(tm["ops"]).values()
+            low = pulse.edge(0, 0)  # CLK is low until the first edge
+            for i, (high, next_low) in enumerate(tm["sched"]):
+                with self.subTest(tag=tag, op=i):
+                    if tm["ops"][i][6] is not None:
+                        self.assertTrue(0 < tm["samples"][i] < high)
+                    self.assertLess(tm["setups"][i], low)
+                    if any(v[i] != v[i - 1] for v in bits):
+                        self.assertTrue(tm["setups"][i] > 0 and high is not None)
+                low = next_low
 
-def without_tail(text: str) -> list[str]:
-    """Content lines minus `pattern.TAIL`, which render_body writes before
-    its final `.option` card."""
-    lines = content_lines(text)
-    return lines[: -len(pattern.TAIL) - 1] + [lines[-1]]
+    def test_the_reads_after_the_idle_cycles_expect_the_stored_words(self):
+        self.assertEqual([op[6] for op in pattern.ops_of("idle")[8:]], [None] * 5 + [0xFFFFBEEF, 0x12345678])
 
+    def test_a_read_cycle_without_a_usable_high_phase_is_refused(self):
+        for high in (None, 1.0):
+            sched = [(10.0, 10.0)] * 3 + [(high, 10.0)] + [(10.0, 10.0)] * 6
+            with patch.object(pattern, "schedule", return_value=sched):
+                with self.assertRaisesRegex(ValueError, "^phase: op 3 is sampled but its cycle has no valid high phase$"):
+                    pattern.timing("phase")
+        with self.assertRaisesRegex(ValueError, "^not a clk-pattern variant: 'h10_l10'$"):
+            pattern.schedule("h10_l10")
 
-class StatedPairTest(unittest.TestCase):
-    LOADS = ("20ff", "layout")
-
-    def test_label_map_is_the_shared_correspondence_held_per_bench(self):
-        shared = list(klt_bench.matrix_label_keys().items())
-        self.assertEqual(list(pattern.CORNER_KEY_BY_LABEL.items()), shared)
-        self.assertEqual(list(writepulse.CORNER_KEY_BY_LABEL.items()), shared)
-        self.assertIsNot(pattern.CORNER_KEY_BY_LABEL, writepulse.CORNER_KEY_BY_LABEL)
-
-    def test_matches_the_committed_record_row_by_row(self):
-        for load in self.LOADS:
-            record = REPO / pattern.PULSE_RECORDS[load]
-            recorded = recorded_pairs(record)
-            self.assertEqual(len(recorded), 27, load)
-            self.assertEqual(pattern.recorded_pairs(load), recorded, load)
-        self.assertEqual(pattern.PULSE_RECORDS["20ff"], "sim/min-clock-pulse/records/20261222-123251-f385d44c.md")
-
-    def test_pair_variants_partition_the_matrix(self):
-        for load in self.LOADS:
-            pairs = pattern.recorded_pairs(load)
-            labels = [report_label(p, v, t) for p, v, t in matrix_keys()]
-            for label in labels:
-                self.assertIn(pulse.variant_tag(*pairs[label]), pattern.PAIRS, (load, label))
-            recorded = recorded_pairs(REPO / pattern.PULSE_RECORDS[load])
-            seen = []
-            for tag, (high, low) in pattern.PAIRS.items():
-                self.assertEqual(tag, pulse.variant_tag(high, low))
-                stated = [label for label in labels if recorded[label] == (high, low)]
-                got = unit_labels(pattern.request(tag, load))
-                if tag == pattern.ENVELOPE:
-                    self.assertEqual(stated, ["ss/2.970V/125C"])  # its one tight corner; its request runs all 27
-                    self.assertEqual(got, labels, load)
-                else:
-                    self.assertEqual(got, stated, (load, tag))
-                    seen += got
-            self.assertEqual(sorted(seen), sorted(set(seen)))
-            self.assertEqual(len(seen), 26, load)
-
-    def test_requests_carry_the_stated_corners(self):
-        for load in self.LOADS:
-            counts = {tag: len(pattern.request(tag, load)["corners"].get("units", [])) for tag in pattern.PAIRS}
-            self.assertEqual(counts, {"h06_l04": 20, "h04_l04": 2, "h08_l04": 4, "h08_l06": 27}, load)
-        with patch.object(pattern, "recorded_pairs") as read_pairs:
-            for tag in ("phase", "idle"):
-                block = pattern.request(tag)["corners"]
-                n = len(block["process"]) * len(block["supply_v"]["vvdd"]) * len(block["temperature_c"])
-                self.assertEqual(n, 27, tag)
-            read_pairs.assert_not_called()
-
-    def test_a_sentinel_width_is_no_pair(self):
-        """A record row whose width is a sentinel (`>= 14 ns`, `OPEN`) states
-        no pair: the corner is in no pair variant, never a number's."""
-        rows = [(report_label(p, v, t), "6 ns", HIGH_MAP_6NS, *LOW_AT_FLOOR) for p, v, t in matrix_keys()]
-        rows[0] = (rows[0][0], ">= 14 ns", "`4:F 6:F 8:F 10:F 12:F 14:P`", *LOW_AT_FLOOR)
-        with patch.object(pattern, "pulse_result_rows", return_value=rows):
-            pairs = pattern.recorded_pairs("20ff")
-            self.assertIsNone(pairs[rows[0][0]])
-            self.assertEqual(pairs[rows[1][0]], (6.0, 4.0))
-            got = unit_labels(pattern.request("h06_l04"))
-            self.assertNotIn(rows[0][0], got)
-            self.assertEqual(got, [row[0] for row in rows[1:]])  # the other 26 corners all state (6, 4) here
-        # A sentinel's own map is not read; the minimum beside it is still
-        # held to its map (#2701).
-        rows[0] = (rows[0][0], "OPEN", "`4:F 6:O 8:P 10:P 12:P 14:P`", *LOW_AT_FLOOR)
-        with patch.object(pattern, "pulse_result_rows", return_value=rows):
-            self.assertIsNone(pattern.recorded_pairs("20ff")[rows[0][0]])
-        rows[0] = (rows[0][0], "OPEN", "", "4 ns (grid floor)", "`4:F 6:P 8:P 10:P`")
-        with (
-            patch.object(pattern, "pulse_result_rows", return_value=rows),
-            self.assertRaisesRegex(pattern.RecordError, "low width '4 ns .grid floor.' does not follow from its map"),
+    def test_a_bad_sweep_record_is_refused_before_anything_is_written(self):
+        text, first = record("20ff"), first_row()
+        end = text.index(first)
+        cases = {
+            "no markdown table": "### Result\n",
+            r"no row for ff/2\.970V/-40C, ": text[:end],
+            r"no row for ff/2\.970V/-40C$": text.replace(first, ""),
+            r"`ff/2\.970V/-40C`: listed twice": text.replace(first, first * 2),
+            r"`fs/2\.970V/-40C`: not a ratified corner": text.replace(first, first.replace("ff/", "fs/")),
+            r"ff/2\.970V/-40C: no pair variant runs the stated pair \(6\.0, 6\.0\)$": text.replace(
+                first, first.replace("| 4 ns (grid floor) | `4:P ", "| 6 ns | `4:F ")),
+        }
+        for cell in ("corrupt", ">= 10 ns", "6 ns (OPEN)", ""):
+            cases[f"`ff/2.970V/-40C`: cannot read the high width: {re.escape(repr(cell))}$"] = text.replace(
+                first, first.replace("| 6 ns |", f"| {cell} |"))
+        for cell in ("corrupt", ">= 14 ns"):
+            cases[f"`ff/2.970V/-40C`: cannot read the low width: {re.escape(repr(cell))}$"] = text.replace(
+                first, first.replace("| 4 ns (grid floor) |", f"| {cell} |"))
+        for error, old, new in (  # a minimum that its own pass/fail map does not bear out (#2701)
+            ("high width '4 ns' does not follow from its map '4:F 6:P 8:P 10:P 12:P 14:P'", "| 6 ns |", "| 4 ns |"),
+            (r"low width '4 ns \(grid floor\)' does not follow from its map '4:F 6:P 8:P 10:P'", "| `4:P 6:P", "| `4:F 6:P"),
+            ("high width '6 ns' does not follow from its map '4:F 6:F 6:P 8:P 10:P 12:P 14:P'", "`4:F 6:P", "`4:F 6:F 6:P"),
+            ("low width '4 ns' misstates the grid floor", "| 4 ns (grid floor) |", "| 4 ns |"),
+            ("cannot read the high width: '6 ns' / '4:F 6:P 8:O 10:P 12:P 14:P'", "8:P 10:P 12:P", "8:O 10:P 12:P"),
         ):
-            pattern.recorded_pairs("20ff")
+            cases[f"`ff/2.970V/-40C`: {error}$"] = text.replace(first, first.replace(old, new))
+        for error, bad in cases.items():
+            with self.subTest(error), tempfile.TemporaryDirectory() as tmp, edited_record(bad):
+                self.assertNotEqual(bad, text)
+                with self.assertRaisesRegex(pattern.RecordError, error):
+                    pattern.gen_all(Path(tmp, "testbench"), Path(tmp, "requests"))
+                self.assertEqual(list(Path(tmp).iterdir()), [])
 
-    def test_a_pass_below_the_minimum_is_read_as_the_sweep_reads_it(self):
-        """`grade-set` states the first pass above the last failure and
-        notes a passing width below it, so that row keeps its stated pair."""
-        rows = [(report_label(p, v, t), "6 ns", HIGH_MAP_6NS, *LOW_AT_FLOOR) for p, v, t in matrix_keys()]
-        rows[0] = (rows[0][0], "8 ns", "`4:P 6:F 8:P 10:P 12:P 14:P`", *LOW_AT_FLOOR)
-        with patch.object(pattern, "pulse_result_rows", return_value=rows):
-            self.assertEqual(pattern.recorded_pairs("20ff")[rows[0][0]], (8.0, 4.0))
+    def test_a_width_the_sweep_did_not_bracket_is_no_pair(self):
+        text, first = record("20ff"), first_row()
+        _, corner, _, high_map, low, low_map, _ = first.split("|")
+        for row in (
+            f"|{corner}| >= 14 ns | `4:F 6:F 8:F 10:F 12:F 14:F` |{low}|{low_map}|\n",
+            f"|{corner}| OPEN | `4:F 6:? 8:P 10:P 12:P 14:P` |{low}|{low_map}|\n",
+            f"|{corner}| 6 ns |{high_map}| >= 10 ns | `4:F 6:F 8:F 10:F` |\n",
+        ):
+            with self.subTest(row=row), tempfile.TemporaryDirectory() as tmp, edited_record(text.replace(first, row)):
+                self.assertIsNone(pattern.recorded_pairs("20ff")[FIRST])
+                self.assertEqual(len(pattern.request("h06_l04")["corners"]["units"]), 19)
+                pattern.gen_all(Path(tmp, "testbench"), Path(tmp, "requests"))  # written without the corner, not refused
+                units = [len(json.loads(Path(tmp, f"requests/clkpat_{tag}.json").read_text())["corners"]["units"]) for tag in pattern.PAIRS]
+                self.assertEqual(units, [19, 2, 4, 27])  # the 8 ns / 6 ns request still runs every corner
+                code, lines, last = fold()
+                self.assertEqual((code, lines[FIRST]), (2, "none UNSTATED (the record states no width for this corner)"))
+                self.assertIn("(0 FAIL, 1 OPEN, MISSING or UNSTATED)", last)
 
-    def test_no_failed_point_of_a_committed_sweep_is_read_as_a_minimum(self):
-        """Each width a committed record marks as failing, stated as its
-        corner's minimum on that axis in a copy that changes nothing else
-        (#2701). At each load 30 high points and one low point fail; 28 of
-        the 30 used to name a pair this bench generates and folds."""
-        for load in self.LOADS:
-            rel = pattern.PULSE_RECORDS[load]
-            text = (REPO / rel).read_text()
-            refused = []
+    def test_a_minimum_is_the_first_pass_above_the_last_failure(self):
+        text, first = record("20ff"), first_row()
+        with edited_record(text.replace(first, first.replace("| 6 ns | `4:F 6:P 8:P", "| 8 ns | `4:P 6:F 8:P"))):
+            self.assertEqual(pattern.recorded_pairs("20ff")[FIRST], (8.0, 4.0))  # the pass at 4 ns is below a failure
+        beside_a_sentinel = first.replace("| 6 ns |", "| >= 14 ns |").replace("| `4:P 6:P", "| `4:F 6:P")
+        with edited_record(text.replace(first, beside_a_sentinel)):
+            with self.assertRaisesRegex(pattern.RecordError, r"low width '4 ns \(grid floor\)' does not follow from its map"):
+                pattern.recorded_pairs("20ff")
+
+    def test_no_width_a_committed_sweep_failed_is_read_as_a_minimum(self):
+        """Each failing point of each committed map, stated as its corner's minimum in a copy of the record (#2701)."""
+        for load, rel in pattern.PULSE_RECORDS.items():
+            text, refused = record(load), []
             for cells in pattern.pulse_result_rows(text, rel):
-                row = f"| {' | '.join(cells)} |"
-                self.assertEqual(text.count(row + "\n"), 1)
+                row = f"| {' | '.join(cells)} |\n"
+                self.assertEqual(text.count(row), 1)
                 for axis, at in (("high", 1), ("low", 3)):
-                    map_text = cells[at + 1].strip("`")
-                    for width in re.findall(r"(\d+):F", map_text):
-                        stated = [*cells[:at], f"{width} ns", *cells[at + 1 :]]
-                        error = f"{cells[0]}: {axis} width '{width} ns' does not follow from its map {map_text!r}"
-                        with (
-                            self.subTest(load=load, corner=cells[0], axis=axis, width=width),
-                            tempfile.TemporaryDirectory() as tmp,
-                        ):
-                            record = Path(tmp) / "widths.md"
-                            record.write_text(text.replace(row, f"| {' | '.join(stated)} |"))
-                            with (
-                                patch.dict(pattern.PULSE_RECORDS, {load: str(record)}),
-                                self.assertRaisesRegex(pattern.RecordError, re.escape(f"{record}: {error}")),
-                            ):
+                    points = cells[at + 1].strip("`")
+                    for width in re.findall(r"(\d+):F", points):
+                        bad = text.replace(row, f"| {' | '.join([*cells[:at], f'{width} ns', *cells[at + 1:]])} |\n")
+                        error = f"{cells[0]}: {axis} width '{width} ns' does not follow from its map {points!r}"
+                        with self.subTest(load=load, corner=cells[0], axis=axis, width=width), edited_record(bad, load) as path:
+                            with self.assertRaisesRegex(pattern.RecordError, f"^{re.escape(f'{path}: {error}')}$"):
                                 pattern.recorded_pairs(load)
                         refused.append((axis, int(width)))
             self.assertEqual(sorted(refused), [("high", 4)] * 25 + [("high", 6)] * 5 + [("low", 4)], load)
 
+    def test_every_banner_names_the_file_the_deck_includes(self):
+        for load in pattern.LOADS:
+            for tag in pattern.tags(load):
+                banner, cards = pattern.body(tag, load).split("\n.include '", 1)
+                sentence = f" The DUT include is\n* {cards.partition(chr(39))[0]},\n* the array-stripped copy of design/netlist/sram_256x32.spice.\n"
+                self.assertIn(sentence, banner, (load, tag))
 
-class ScheduleTest(unittest.TestCase):
-    def test_uniform_10_10_is_the_macro_smoke_clock_and_stimulus(self):
-        with patch.object(pattern, "schedule", return_value=[(10.0, 10.0)] * len(smoke.OPS)):
-            body = pattern.body("phase")
-        baseline = MACRO_SMOKE_BODY.read_text()
-        self.assertEqual(vclk(body), vclk(baseline))
-        inputs = stimulus_cards(baseline)
-        self.assertEqual(len(inputs), 2 + 8 + 32 + 32)  # CEN, GWEN, A0..7, D0..31, WEN0..31
-        self.assertEqual(stimulus_cards(body), inputs)
-
-    def test_pair_timing_is_pulse_derived(self):
-        for tag, (high, low) in pattern.PAIRS.items():
-            tm = pattern.timing(tag)
-            d = pulse.derived(high, low)
-            self.assertEqual(tm["rises"], [pulse.edge(i, d["PERIOD"]) for i in range(len(smoke.OPS))])
-            self.assertEqual(tm["samples"][1:], [d["SAMPLE"]] * (len(smoke.OPS) - 1))
-            self.assertEqual(tm["setups"][1:], [d["SETUP"]] * (len(smoke.OPS) - 1))
-            self.assertEqual(tm["end"], pulse.edge(len(smoke.OPS) - 1, d["PERIOD"]) + d["PERIOD"])
-            body = pattern.body(tag)
-            self.assertEqual(without_tail(body), content_lines(pulse.gen_klt(high, low)))
-
-    def test_one_body_one_v1clk_and_the_probes(self):
-        for tag in pattern.tags():
-            body = pattern.body(tag)
-            self.assertEqual(sum(l.startswith("V1CLK ") for l in body.splitlines()), 1, tag)
-            self.assertEqual(content_lines(body)[-len(pattern.TAIL) - 1:-1], pattern.TAIL, tag)
-            self.assertEqual(content_lines(body)[-1], ".option method=gear reltol=2e-3 abstol=1e-12 itl4=100", tag)
-
-    def test_phase_alters_exactly_four_phases(self):
-        sched = pattern.schedule("phase")
-        altered = [i for i, s in enumerate(sched) if s != (pattern.NORMAL, pattern.NORMAL)]
-        self.assertEqual(altered, [2, 3, 4, 6])
-        self.assertEqual([sched[i] for i in altered], [(8.0, 10.0), (10.0, 6.0), (10.0, 100.0), (100.0, 10.0)])
-        self.assertEqual(pattern.ops_of("phase"), list(smoke.OPS))
-        card = vclk(pattern.body("phase"))
-        for want in ("45n 0 45.1n 1 53n 1 53.1n 0 63n 0", "73n 1 73.1n 0 79n 0", "89n 1 89.1n 0 189n 0", "209.1n 1 309n 1 309.1n 0 319n 0"):
-            self.assertIn(want, card)
-
-    def test_idle_cycles_are_cen_high_and_unsampled(self):
-        ops = pattern.ops_of("idle")
-        self.assertEqual(ops[:8], list(smoke.OPS[:8]))
-        self.assertEqual(ops[13:], [smoke.OPS[9], ("read 3C after idle", 0, 1, 0x3C, 0x00000000, smoke.M32, 0x12345678)])
-        for label, op in zip([c[0] for c in pattern.IDLE_CYCLES], ops[8:13]):
-            self.assertEqual(op, (label, 1, 0, 0xA7, 0x00000000, 0x00000000, None))
-        sched = pattern.schedule("idle")
-        self.assertEqual([sched[i][0] for i in range(8, 13)], [0.5, 1.0, 10.0, None, 3.0])
-        self.assertEqual([sched[i][1] for i in range(8, 13)], [10.0, 1.0, 10.0, 10.0, 10.0])
-        card = vclk(pattern.body("idle"))
-        self.assertNotIn("195.1n", card)  # the no-edge cycle leaves CLK low from 187.6n to 207.5n
-        self.assertIn("187.5n 1 187.6n 0 207.5n 0 207.6n 1 210.5n 1", card)
-
-    def test_idle_cycles_change_no_input(self):
-        bits = smoke.op_bits(pattern.ops_of("idle"))
-        for i in range(9, 13):
-            self.assertFalse(any(v[i] != v[i - 1] for v in bits.values()), i)  # the 1 ns low before op 10 carries no transition
-
-    def test_probe_inside_high_and_inputs_inside_low(self):
-        for tag in pattern.tags():
-            tm, sched = pattern.timing(tag), pattern.schedule(tag)
-            for i, (high, _) in enumerate(sched):
-                if pattern.ops_of(tag)[i][6] is not None:
-                    self.assertIsNotNone(high, (tag, i))
-                    self.assertLess(tm["samples"][i], high, (tag, i))
-                    self.assertGreater(tm["samples"][i], 0.0, (tag, i))
-                setup = tm["setups"][i]
-                low_before = sched[i - 1][1] if i else smoke.FIRST_EDGE
-                self.assertGreaterEqual(setup, 0.0, (tag, i))
-                self.assertLess(setup, low_before, (tag, i))
-                changes = any(v[i] != v[i - 1] for v in smoke.op_bits(pattern.ops_of(tag)).values())
-                if changes:
-                    self.assertGreater(setup, 0.0, (tag, i))
-                if high is None:
-                    self.assertIsNone(tm["rises"][i], (tag, i))
-                    self.assertIsNone(pattern.ops_of(tag)[i][6], (tag, i))
-
-    def test_wlen_probes_count_active_cycles(self):
-        def cards(tag):
-            return pattern.wlen_measures(pattern.ops_of(tag), pattern.schedule(tag))
-
-        names = [m["name"] for m in cards("h06_l04")]
-        self.assertEqual([n for n in names if n.startswith("wlen_")], [f"wlen_op{i}" for i in (1, 2, 3, 4, 5, 6, 7, 9)])
-        self.assertEqual([m["spice"] for m in cards("h06_l04") if m["name"] == "clk_to_wlen_op9"],
-                         [".meas tran clk_to_wlen_op9 trig v(d_clk) val=0.5 rise=10 targ v(d_wlen) val=0.5 rise=8"])
-        idle = cards("idle")
-        self.assertEqual([m["name"] for m in idle if m["name"].startswith("wlen_")][-1], "wlen_op14")
-        self.assertEqual(idle[-1]["spice"],
-                         ".meas tran clk_to_wlen_op14 trig v(d_clk) val=0.5 rise=14 targ v(d_wlen) val=0.5 rise=9")
-
-
-class GenKltTest(unittest.TestCase):
-    def test_gen_all_writes_the_deck_named_in_each_request(self):
-        def renamed_request(tag, load, **kwargs):
-            return {"netlist": f"../testbench/tb_renamed_{tag}.klt.spice"}
-
-        with tempfile.TemporaryDirectory() as tmp, patch.object(pattern, "request", renamed_request):
-            out = Path(tmp).resolve()
-            written = pattern.gen_all(out / "testbench", out / "requests")
-            for tag, deck, req in zip(pattern.tags(), written[::2], written[1::2], strict=True):
-                netlist = json.loads(req.read_text())["netlist"]
-                self.assertEqual(Path(netlist).name, f"tb_renamed_{tag}.klt.spice")
-                self.assertEqual(deck, (req.parent / netlist).resolve())
-                self.assertEqual(deck.read_text(), pattern.body(tag))
-
-    def test_gen_all_reproduces_the_committed_files_from_one_read_per_run(self):
-        for load, count in (("20ff", 12), ("layout", 8)):
-            with self.subTest(load=load), tempfile.TemporaryDirectory() as tmp:
-                out = Path(tmp).resolve()
-                record = pattern.PULSE_RECORDS[load]
-                for _ in range(2):  # regeneration in place must also be byte-identical
-                    with (
-                        pulse_record_reads() as reads,
-                        patch.object(pulse.bl_load, "LOAD_JSON", wraps=pulse.bl_load.LOAD_JSON) as source,
-                        patch.object(pattern, "schedule", wraps=pattern.schedule) as sched,
-                        patch.object(pattern, "ops_of", wraps=pattern.ops_of) as ops,
-                    ):
-                        written = pattern.gen_all(out / "testbench", out / "requests", load)
-                    self.assertEqual(reads, [REPO / record])
-                    self.assertEqual(source.read_bytes.call_count, 1 if load == "layout" else 0)
-                    for built in (sched, ops):
-                        self.assertEqual([c.args[0] for c in built.call_args_list], pattern.tags(load))
-                    outputs = list(out.glob("*/*"))
-                    self.assertEqual(len(outputs), count)
-                    self.assertCountEqual(written, outputs)
-                    for path in written:
-                        rel = path.relative_to(out)
-                        self.assertEqual(path.read_bytes(), (pattern.HERE / rel).read_bytes(), str(rel))
-                for tag in pattern.tags(load):
-                    path = out / "requests" / f"clkpat_{tag}{pattern.LOADS[load]}.json"
-                    request = json.loads(path.read_text())
-                    self.assertEqual(request, pattern.request(tag, load))
-                    deck = (path.parent / request["netlist"]).resolve()
-                    self.assertIn(deck, written)
-                    report = {"netlist": {"path": str(deck)}}
-                    self.assertEqual(pattern.parse_report(report), (tag, load, report))
-
-    def test_bad_width_table_fails_before_writing_outputs(self):
-        text = (REPO / pattern.PULSE_RECORDS["20ff"]).read_text()
-        lines = text.splitlines(keepends=True)
-        head = next(i for i, l in enumerate(lines) if l.startswith("| Corner | min CLK high"))
-        first = lines[head + 2]
-
-        def with_first(row):
-            return "".join(lines[: head + 2] + [row] + lines[head + 3 :])
-
-        cases = {
-            "no table": ("### Result\n", "no markdown table"),
-            "truncated at the separator": ("".join(lines[: head + 2]), "no row for"),
-            "truncated mid-table": ("".join(lines[: head + 12]), "no row for"),
-            "missing row": (with_first(""), "no row for"),
-            "repeated row": (with_first(first + first), "listed twice"),
-            "unknown corner": (with_first(first.replace("ff/", "fs/")), "not a ratified corner"),
-            "invalid high width": (with_first(first.replace("| 6 ns |", "| corrupt |")), "cannot read the high width"),
-            "invalid low width": (with_first(first.replace("| 4 ns (grid floor) |", "| |")), "cannot read the low width"),
-            "wrong sentinel": (with_first(first.replace("| 6 ns |", "| >= 10 ns |")), "cannot read the high width"),
-            "width then other text": (with_first(first.replace("| 6 ns |", "| 6 ns (OPEN) |")), "cannot read the high width"),
-            # A minimum its own map does not bear out (#2701).
-            "high the map fails": (with_first(first.replace("| 6 ns |", "| 4 ns |")), "high width '4 ns' does not follow from its map"),
-            "low the map fails": (with_first(first.replace("| `4:P 6:P", "| `4:F 6:P")), "low width .* does not follow from its map"),
-            "both verdicts at one width": (with_first(first.replace("`4:F 6:P", "`4:F 6:F 6:P")), "high width '6 ns' does not follow from its map"),
-            "floor marker dropped": (with_first(first.replace("| 4 ns (grid floor) |", "| 4 ns |")), "low width '4 ns' misstates the grid floor"),
-            "unmeasured width in the map": (with_first(first.replace("8:P 10:P 12:P", "8:O 10:P 12:P")), "cannot read the high width: '6 ns' / "),
-            "low the map fails, beside a sentinel": (
-                with_first(first.replace("| 6 ns |", "| >= 14 ns |").replace("| `4:P 6:P", "| `4:F 6:P")),
-                "low width .* does not follow from its map",
-            ),
-        }
-        for name, (bad, error) in cases.items():
-            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
-                self.assertNotEqual(bad, text)
-                out = Path(tmp)
-                record = out / "widths.md"
-                record.write_text(bad)
-                tb, req = out / "testbench", out / "requests"
-                tb.mkdir()
-                req.mkdir()
-                with patch.dict(pattern.PULSE_RECORDS, {"20ff": str(record)}):
-                    with self.assertRaisesRegex(ValueError, error):
-                        pattern.gen_all(tb, req)
-                self.assertEqual(list(tb.iterdir()) + list(req.iterdir()), [])
-
-
-class LayoutLoadTest(unittest.TestCase):
-    """`gen-klt --load layout` (issue #1010): the pair variants at the
-    layout-derived bit-line load, which are `pulse.py`'s `_blload` sweep decks
-    under a pattern bench's clock and probes, and nothing else generated."""
-
-    def test_only_the_pair_variants_are_generated_at_the_layout_load(self):
-        self.assertEqual(pattern.tags("layout"), list(pattern.PAIRS))
-        self.assertEqual(pattern.tags(), list(pattern.PAIRS) + ["phase", "idle"])
-        self.assertEqual(pattern.LOADS, {"20ff": "", "layout": "_blload"})
-        with tempfile.TemporaryDirectory() as tmp:
-            written = [p.name for p in pattern.gen_all(Path(tmp) / "testbench", Path(tmp) / "requests", "layout")]
-        self.assertEqual(sorted(written), sorted(
-            [f"tb_clkpat_{t}_blload.klt.spice" for t in pattern.PAIRS] + [f"clkpat_{t}_blload.json" for t in pattern.PAIRS]
-        ))
-
-    def test_layout_pair_decks_are_the_sweep_decks_under_a_pattern_clock(self):
-        for tag, (high, low) in pattern.PAIRS.items():
-            body = pattern.body(tag, "layout")
-            self.assertEqual(without_tail(body), content_lines(pulse.gen_klt(high, low, "layout")), tag)
-            # and against the 20 fF deck of the same variant: only the banner and the stand-in differ
-            a, b = pattern.body(tag), body
-            self.assertEqual(
-                [l for l in a.splitlines() if not l.startswith(("*", "Cbl", "XJbl"))],
-                [l for l in b.splitlines() if not l.startswith(("*", "Cbl", "XJbl"))],
-                tag,
-            )
-            self.assertIn("Cbl0 BL0 VSS 20f\n", a)
-            self.assertIn("Cbl0 BL0 VSS 51.576794f\n", b)
-            self.assertNotIn(" VSS 20f\n", b)  # no bit-line stand-in left; the Q loads' 20 fF are not the bit lines
-
-    def test_layout_deck_names_the_load_file_its_hash_and_the_unmodelled_part(self):
+    def test_a_layout_deck_takes_its_hash_and_its_load_from_one_read(self):
         data = pulse.bl_load.LOAD_JSON.read_bytes()
-        sha = hashlib.sha256(data).hexdigest()
-        wire = json.loads(data)["wire"]["deck_ff"]
-        for tag in pattern.PAIRS:
-            banner = pattern.body(tag, "layout").split("\n.include", 1)[0].splitlines()
-            self.assertIn(f"* bit-line load (issue #1010) from {pulse.bl_load.LOAD_REL},", banner)
-            self.assertIn(f"* sha256 {sha}:", banner)
-            self.assertTrue(any(l.endswith("Bit-line series resistance is NOT modelled.") for l in banner), tag)
-            self.assertTrue(any(l.startswith(f"* wire {wire} fF per bit line to VSS") for l in banner), tag)
-            self.assertNotIn("20 fF", "\n".join(banner))
-            self.assertTrue(pattern.body(tag).startswith("\n".join(pattern.BANNER) + "\n"), tag)
-
-    def check_banner(self, tag: str, load: str) -> None:
-        """The banner's DUT sentence (the comment lines after "The DUT
-        include is", up to "Functional only;") names the deck's own
-        `.include` operand, the whole of it, and what the file is of
-        `design/netlist/sram_256x32.spice`."""
-        banner, cards = pattern.body(tag, load).split("\n.include ", 1)
-        operand = cards.splitlines()[0].strip("'")
-        lines = banner.splitlines()
-        at = next(i for i, l in enumerate(lines) if l.endswith(" The DUT include is"))
-        sentence = " ".join(l[2:] for l in lines[at + 1 :]).split(" Functional only;")[0]
-        self.assertEqual(
-            sentence,
-            f"{operand}, the array-stripped copy of design/netlist/sram_256x32.spice.",
-            (tag, load),
-        )
-
-    def test_every_banner_names_the_file_its_include_card_includes(self):
-        """At both loads, the banner's DUT sentence is `BANNER_DUT`: it names
-        the file of the deck's own `.include` card by the card's whole operand
-        and what it is of `design/netlist/sram_256x32.spice` (#1098, #2355:
-        the layout-load banner named the design netlist itself as the include,
-        and every load's banner then named only a basename, which also
-        identifies the pre-#1058 bench-local copy and no longer sits beside
-        the deck). The six 20 fF decks carried that basename until #2355."""
-        self.assertEqual(pattern.BANNER_DUT[0], f"* {pattern.DUT_PATH},")
-        for load in pattern.LOADS:
-            for tag in pattern.tags(load):
-                with self.subTest(load=load, tag=tag):
-                    self.check_banner(tag, load)
-                    lines = pattern.body(tag, load).split("\n.include ", 1)[0].splitlines()
-                    at = lines.index(pattern.BANNER_DUT[0])
-                    self.assertEqual(lines[at : at + len(pattern.BANNER_DUT)], pattern.BANNER_DUT)
-
-    def test_a_basename_only_banner_fails_at_either_load(self):
-        """The wording before #2355, the basename alone, is refused by the
-        check at either load."""
-        basename_only = [
-            f"* {Path(pattern.DUT_PATH).name}, the array-stripped copy of",
-            "* design/netlist/sram_256x32.spice. Functional only; see the records' Limits.",
-        ]
-        self.assertEqual(basename_only[0], "* sram_256x32.noarray.spice, the array-stripped copy of")
-        with (
-            patch.object(pattern, "BANNER", pattern.BANNER[:5] + basename_only),
-            patch.object(pattern, "BANNER_DUT", basename_only),
-        ):
-            for load in pattern.LOADS:
-                for tag in pattern.tags(load):
-                    with self.subTest(load=load, tag=tag), self.assertRaises(AssertionError):
-                        self.check_banner(tag, load)
-
-    def test_every_banner_names_the_include_directory_not_just_the_basename(self):
-        """The defect #1098's review found: the layout-load banner named
-        `sram_256x32.noarray.spice`, which also identifies the bench-local
-        copy the deck included before #1058 and no longer resolves beside the
-        deck. Every banner, at either load, must carry the card's directory."""
-        directory = str(Path(pattern.DUT_PATH).parent)
-        self.assertNotEqual(directory, ".", pattern.DUT_PATH)
-        self.assertEqual(directory, "../../macro-smoke/testbench")
-        self.assertIn(pattern.DUT_PATH, pattern.DUT_INCLUDE)
-        for load in pattern.LOADS:
-            for tag in pattern.tags(load):
-                banner = pattern.body(tag, load).split("\n.include", 1)[0]
-                self.assertIn(pattern.DUT_PATH, banner, (tag, load))
-                self.assertIn(directory, banner, (tag, load))
-
-    def test_fixed_load_does_not_open_the_layout_file(self):
-        with patch.object(Path, "open", autospec=True, side_effect=Path.open) as opened:
-            pulse.gen_klt(6, 4, "20ff")
-            pattern.body("h06_l04", "20ff")
-        self.assertNotIn(pulse.bl_load.LOAD_JSON, [call.args[0] for call in opened.call_args_list])
-
-    def test_renderers_use_one_read_for_layout_banner_and_cards(self):
-        original = pulse.bl_load.LOAD_JSON.read_bytes()
-        replacement = json.loads(original)
-        wire = replacement["wire"]["deck_ff"]
-        replacement["wire"]["deck_ff"] = 77
-        open_path = Path.open
+        changed = json.loads(data)
+        wire, changed["wire"]["deck_ff"] = changed["wire"]["deck_ff"], 77
         for render in (
-            partial(pulse.gen_klt, 6, 4, "layout"),
-            partial(pattern.body, "h06_l04", "layout"),
-            partial(writepulse.body, "h06_l04", (6, 4)),
+            lambda: pulse.gen_klt(6, 4, "layout"),
+            lambda: pattern.body("h06_l04", "layout"),
+            lambda: writepulse.body("h06_l04", (6, 4)),
         ):
-            with self.subTest(bench=render.func.__module__), tempfile.TemporaryDirectory() as tmp:
-                source = Path(tmp) / "load.json"
-                updated = Path(tmp) / "updated.json"
-                source.write_bytes(original)
-                updated.write_text(json.dumps(replacement))
-                opens = 0
+            source = Mock(**{"read_bytes.side_effect": [data, json.dumps(changed).encode()]})
+            with patch.object(pulse.bl_load, "LOAD_JSON", source):
+                deck = render()
+            self.assertIn(f"* sha256 {hashlib.sha256(data).hexdigest()}:\n* wire {wire} fF per bit line", deck)
+            self.assertIn(f"\nCbl0 BL0 VSS {wire}f\nCblb0 BLB0 VSS {wire}f\n", deck)
 
-                def replace_after_open(path, *args, **kwargs):
-                    nonlocal opens
-                    stream = open_path(path, *args, **kwargs)
-                    if path == source:
-                        opens += 1
-                        if opens == 1:
-                            updated.replace(source)
-                    return stream
-
-                with patch.object(pulse.bl_load, "LOAD_JSON", source), patch.object(Path, "open", replace_after_open):
-                    deck = render()
-                self.assertIn(f"* sha256 {hashlib.sha256(original).hexdigest()}:\n", deck)
-                self.assertIn(f"* wire {wire} fF per bit line", deck)
-                self.assertIn(f"Cbl0 BL0 VSS {wire}f\n", deck)
-                self.assertIn(f"Cblb0 BLB0 VSS {wire}f\n", deck)
-                self.assertEqual(opens, 1)
-
-    def test_layout_requests_differ_from_the_stand_in_only_in_the_netlist_path(self):
-        for tag in pattern.PAIRS:
-            a, b = pattern.request(tag), pattern.request(tag, "layout")
-            self.assertEqual(b["netlist"], a["netlist"].replace(".klt.spice", "_blload.klt.spice"))
-            self.assertEqual({k: v for k, v in a.items() if k != "netlist"}, {k: v for k, v in b.items() if k != "netlist"})
+    def test_gen_klt_writes_the_requested_load_and_lists_the_files(self):
+        for argv, load in ((["gen-klt"], "20ff"), (["gen-klt", "--load", "layout"], "layout")):
+            out = io.StringIO()
+            with patch.object(pattern, "gen_all", return_value=[Path("a"), Path("b")]) as gen, contextlib.redirect_stdout(out):
+                self.assertEqual(pattern.main(argv), 0)
+            gen.assert_called_once_with(load=load)
+            self.assertEqual(out.getvalue(), "a\nb\n")
 
 
-def stub_corner(label: str, vdd: float, case: str, tag: str) -> dict:
-    process, temp = label.split("/")[0], int(label.split("/")[2][:-1])
-    measurements = []
-    if case != "E":
-        for i, op in enumerate(pattern.ops_of(tag)):
-            if op[6] is None:
-                continue
-            for bit in range(32):
-                value = vdd if (op[6] >> bit) & 1 else 0.0
-                if (i, bit) == (3, 0) and case == "F":
-                    value = 0.0 if (op[6] >> bit) & 1 else vdd
-                if (i, bit) == (3, 0) and case == "U":
-                    value = vdd / 2
-                measurements.append({"name": f"q{bit}_op{i}", "value": value, "unit": "V", "status": "pass"})
+def report(tag: str, corners: dict, suffix: str = "") -> dict:
+    """A report of one variant. Every corner reads each word correctly with 2.5 ns
+    `wl_en` pulses, except for the samples `corners` gives it (None: no value)."""
+    rows = []
+    for label, changed in corners.items():
+        process, supply, temp = label.split("/")
+        vdd = float(supply[:-1])
+        values = {f"q{b}_op{i}": vdd * (op[6] >> b & 1) for i, op in enumerate(pattern.ops_of(tag)) if op[6] is not None for b in range(32)}
         if tag in pattern.PAIRS:
-            for i in (1, 2, 3, 4, 5, 6, 7, 9):
-                measurements.append({"name": f"wlen_op{i}", "value": 2.5e-9, "unit": "s", "status": "pass"})
-                measurements.append({"name": f"clk_to_wlen_op{i}", "value": 1.5e-9, "unit": "s", "status": "pass"})
-    return {
-        "corner_id": label,
-        "process": process,
-        "supply_v": {"vvdd": vdd},
-        "temperature_c": temp,
-        "status": "error" if case == "E" else "pass",
-        "measurements": measurements,
-        "diagnostics": [],
-    }
+            values |= {f"{name}_op{i}": ns * 1e-9 for i in ACTIVE for name, ns in (("wlen", 2.5), ("clk_to_wlen", 1.5))}
+        rows.append({
+            "corner_id": label, "process": process, "supply_v": {"vvdd": vdd}, "temperature_c": int(temp[:-1]), "status": "ran",
+            "measurements": [{"name": n, "value": v} for n, v in {**values, **changed}.items()],
+        })
+    return {"netlist": {"path": f"tb_clkpat_{tag}{suffix}.klt.spice"}, "corners": rows}
 
 
-def fixture(tag: str, cases: dict, load: str = "") -> dict:
-    return {
-        "schema_version": 3,
-        "netlist": {"path": f"sim/clk-pattern/testbench/tb_clkpat_{tag}{load}.klt.spice", "scope": "repo"},
-        "status": "pass",
-        "corners": [stub_corner(lbl, 3.3, case, tag) for lbl, case in cases.items()],
-    }
+def run(command: str, *reports) -> tuple[int, str, str]:
+    """(exit code, stdout, stderr) of one grading command on report files, each read once."""
+    out, err = io.StringIO(), io.StringIO()
+    with tempfile.TemporaryDirectory() as tmp:
+        paths = [Path(tmp, f"report-{i}.json") for i in range(len(reports))]
+        for path, rep in zip(paths, reports):
+            path.write_text(json.dumps(rep))
+        with reads() as opened, contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = pattern.main([command, *map(str, paths)])
+    repeated = [name for name, n in Counter(opened).items() if n > 1]
+    assert not repeated, f"read more than once: {repeated}"
+    return code, out.getvalue(), err.getvalue()
 
 
-class GraderTest(unittest.TestCase):
-    def run_cmd(self, cmd, reports):
-        out = io.StringIO()
-        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(out):
-            paths = []
-            for k, rep in enumerate(reports):
-                p = Path(d) / f"{k}.json"
-                p.write_text(json.dumps(rep))
-                paths.append(p)
-            code = pattern.main([cmd] + [str(p) for p in paths])
-        return code, out.getvalue()
+def fold(load="20ff", drop=(), **changed) -> tuple[int, dict, str]:
+    """Fold the pair reports as their requests run them: every corner at its stated pair,
+    except those in `drop`, and every other corner at the 8 ns / 6 ns pair as well. A variant
+    left with no corner has no report.
+    Returns the exit code, what each corner's line says after `stated=`, and the last line."""
+    suffix, want = pattern.LOADS[load], stated(load)
 
-    def test_check_klt_pass_fail_open(self):
-        status = {"P": "PASS", "F": "FAIL", "U": "FAIL", "E": "OPEN"}
-        for case, code in (("P", 0), ("F", 1), ("U", 1), ("E", 2)):
-            with self.subTest(case=case):
-                code_got, out = self.run_cmd("check-klt", [fixture("phase", {"tt/3.300V/25C": case})])
-                self.assertEqual(code_got, code)
-                self.assertIn(f"RESULT: tt/3.300V/25C phase {status[case]} (", out)
-                self.assertIn(f"RESULT: phase = {status[case]} over 1 corners", out)
+    def runs(tag: str, label: str) -> bool:
+        return label not in drop if want.get(label) == tag else tag == pattern.ENVELOPE
 
-    def test_check_klt_reads_each_report_once(self):
-        """Verdicts and label come from one read of each file (#1116)."""
-        reps = [
-            fixture("phase", {"tt/3.300V/25C": "P"}),
-            fixture("idle", {"tt/3.300V/25C": "F"}),
-            fixture("h04_l04", {"ff/3.300V/-40C": "E"}, load="_blload"),
-        ]
-        with patch.object(Path, "read_text", autospec=True, side_effect=Path.read_text) as read, \
-                patch.object(pulse.json, "loads", wraps=json.loads) as decode:
-            code, out = self.run_cmd("check-klt", reps)
-        self.assertEqual(code, 1)
-        self.assertIn("RESULT: h04_l04_blload = OPEN over 1 corners", out)
-        self.assertEqual([c.args[0].name for c in read.call_args_list], ["0.json", "1.json", "2.json"])
-        self.assertEqual(decode.call_count, 3)
+    corners = {tag: [label for label in LABELS if runs(tag, label)] for tag in pattern.PAIRS}
+    reports = [report(tag, dict.fromkeys(labels, changed.get(tag, {})), suffix) for tag, labels in corners.items() if labels]
+    code, out, _ = run("fold-pairs", *reports)
+    *lines, last = out.splitlines()
+    assert [line.split(" ")[:2] for line in lines] == [["PAIR:", label] for label in LABELS], out
+    return code, {line.split(" ")[1]: line.split("stated=")[1] for line in lines}, last
 
-    def test_pair_wlen_is_graded_against_2ns(self):
-        for width, status, code in ((2.0e-9, "PASS", 0), (1.9e-9, "FAIL", 1), (None, "OPEN", 2)):
-            with self.subTest(width=width):
-                rep = fixture("h04_l04", {"ff/3.630V/-40C": "P"})
-                m = next(m for m in rep["corners"][0]["measurements"] if m["name"] == "wlen_op3")
-                m["value"] = width
-                got, out = self.run_cmd("check-klt", [rep])
-                self.assertEqual(got, code)
-                self.assertIn(f"RESULT: ff/3.630V/-40C h04_l04 {status} (", out)
-                _, out = self.run_cmd("fold-pairs", [rep])
-                self.assertIn(f"variant=h04_l04 {status}", out)
 
-    def test_check_klt_fail_outranks_a_later_open(self):
-        reps = [fixture("phase", {"tt/3.300V/25C": "F"}), fixture("idle", {"tt/3.300V/25C": "E"})]
-        self.assertEqual(self.run_cmd("check-klt", reps)[0], 1)
+LOW, MID, SHORT = {"q0_op3": 0.0}, {"q0_op3": 1.65}, {"wlen_op3": 1.999e-9}  # bit 0 of the word read in cycle 3 is a 1
+NO_Q, NO_WIDTH = {"q0_op3": None}, {"wlen_op3": None}
 
-    def test_check_klt_refuses_repeated_corner(self):
-        rep = fixture("idle", {"tt/3.300V/25C": "P"})
-        rep["corners"] *= 2
-        with contextlib.redirect_stderr(io.StringIO()) as err:
-            code, out = self.run_cmd("check-klt", [rep])
-        self.assertEqual(code, 1)
-        self.assertNotIn("RESULT:", out)
-        self.assertIn("appears 2 times", err.getvalue())
 
-    def test_each_clock_grader_refuses_through_the_shared_guard(self):
-        """Neither clock grader counts ids of its own: each refusal is
-        `klt_bench.refuse_repeated_corners` (#1043), called before any row is
-        graded, so these bare repeated rows never reach an OPS walker."""
-        repeated = [{"corner_id": "ff_-40c_2.97v"}] * 2
-        for module, path, tag in (
-            (pulse, "sim/min-clock-pulse/testbench/tb_min_clk_h06_l10.klt.spice", "h06_l10"),
-            (pattern, "sim/clk-pattern/testbench/tb_clkpat_idle.klt.spice", "idle"),
+class Grading(unittest.TestCase):
+    def test_one_corner(self):
+        good = "words_bad=0 unmeasured_bits=0"
+        for tag, changed, code, verdict in (
+            ("phase", {}, 0, f"PASS ({good} undefined_bits=0)"),
+            ("phase", LOW, 1, "FAIL (words_bad=1 unmeasured_bits=0)"),
+            ("phase", MID, 1, "FAIL (words_bad=1 unmeasured_bits=0)"),
+            ("phase", NO_Q, 2, "OPEN (words_bad=0 unmeasured_bits=1 klt_status=ran)"),
+            ("idle", {"q0_op13": None}, 2, "OPEN (words_bad=0 unmeasured_bits=1 klt_status=ran)"),
+            ("h04_l04", {"wlen_op3": 2e-9}, 0, f"PASS ({good} undefined_bits=0)"),
+            ("h04_l04", SHORT, 1, f"FAIL ({good})"),
+            ("h04_l04", NO_WIDTH, 2, f"OPEN ({good} klt_status=ran)"),
+            ("h04_l04", {**NO_WIDTH, "wlen_op9": 1.999e-9}, 1, f"FAIL ({good})"),
+            ("h04_l04", {**NO_WIDTH, **LOW}, 1, "FAIL (words_bad=1 unmeasured_bits=0)"),
+            ("h04_l04", {**SHORT, **NO_Q}, 1, "FAIL (words_bad=0 unmeasured_bits=1)"),
+            ("h04_l04", {"clk_to_wlen_op3": None}, 0, f"PASS ({good} undefined_bits=0)"),
         ):
-            with self.subTest(grader=module.__name__):
-                self.assertIs(module.refuse_repeated_corners, klt_bench.refuse_repeated_corners)
-                self.assertIs(module.DuplicateCornerError, klt_bench.DuplicateCornerError)
-                sentinel = klt_bench.DuplicateCornerError(tag, {})
-                with patch.object(module, "refuse_repeated_corners", side_effect=sentinel) as guard:
-                    with self.assertRaises(klt_bench.DuplicateCornerError) as ctx:
-                        module.grade_report({"netlist": {"path": path}, "corners": repeated})
-                guard.assert_called_once_with(tag, repeated)
-                self.assertIs(ctx.exception, sentinel)
+            for suffix in ("", "_blload") if tag in pattern.PAIRS else ("",):
+                with self.subTest(tag=tag + suffix, changed=changed):
+                    got, out, _ = run("check-klt", report(tag, {"tt/3.300V/25C": changed}, suffix))
+                    lines = out.splitlines()
+                    self.assertEqual((got, lines[0]), (code, f"RESULT: tt/3.300V/25C {tag}{suffix} {verdict}"))
+                    self.assertEqual(lines[-1], f"RESULT: {tag}{suffix} = {verdict[:4]} over 1 corners")
+                    self.assertEqual(len(lines), 3 if tag in pattern.PAIRS else 2)
 
-    def test_empty_and_refused_pair_reports_skip_probe_setup(self):
-        rep = fixture("h04_l04", {})
-        with (
-            patch.object(pattern, "ops_of", wraps=pattern.ops_of) as ops,
-            patch.object(pattern, "wlen_probes", wraps=pattern.wlen_probes) as probes,
-            patch.object(pattern, "wlen_measures", wraps=pattern.wlen_measures) as cards,
-            patch.object(pattern, "schedule", wraps=pattern.schedule) as sched,
-        ):
-            self.assertEqual(pattern.grade_report(rep), ("h04_l04", {}))
-            rep["corners"] = [{"corner_id": "ff/3.300V/-40C"}] * 2
-            with self.assertRaises(klt_bench.DuplicateCornerError):
-                pattern.grade_report(rep)
-        ops.assert_not_called()
-        probes.assert_not_called()
-        cards.assert_not_called()
-        sched.assert_not_called()
+    def test_the_printed_widths_are_in_ns(self):
+        _, out, _ = run("check-klt", report("h04_l04", {"tt/3.300V/25C": NO_WIDTH}))
+        widths = json.loads(out.splitlines()[1].removeprefix("WL: "))
+        want = {f"wlen_op{i}": 2.5 for i in ACTIVE} | {f"clk_to_wlen_op{i}": 1.5 for i in ACTIVE} | NO_WIDTH
+        self.assertEqual({k: v and round(v, 9) for k, v in widths.items() if "wlen" in k}, want)
 
-    def test_expected_width_names_are_the_requests_probes(self):
-        """The names a report expects are the `wl_en` widths its variant's
-        committed request measures, in cycle order: the grader cannot ask
-        for a width the deck does not measure."""
-        for tag in pattern.PAIRS:
-            req = json.loads((pattern.REQ_DIR / f"clkpat_{tag}.json").read_text())
-            with self.subTest(tag=tag):
-                names = [name for _, name in pattern.wlen_probes(pattern.ops_of(tag))]
-                self.assertEqual(names, [m["name"] for m in req["measurements"] if m["name"].startswith("wlen_")])
+    def test_the_worst_report_sets_the_exit_code(self):
+        good, bad, open_ = (report("phase", {"tt/3.300V/25C": changed}) for changed in ({}, LOW, NO_Q))
+        for reports, code in (((bad, open_, good), 1), ((open_, bad), 1), ((open_, good), 2), ((good, good), 0)):
+            self.assertEqual(run("check-klt", *reports)[0], code)
 
-    def test_report_derives_its_width_names_once(self):
-        """All 27 corners share one operation table and, for a pair, one set
-        of width names. Words and widths share each corner's probe index."""
-        labels = [report_label(p, v, t) for p, v, t in matrix_keys()]
-        self.assertEqual(len(labels), 27)
-        for tag in pattern.tags():
-            cases = dict.fromkeys(labels, "P")
-            cases[labels[0]], cases[labels[1]] = "F", "E"
-            want = dict.fromkeys(labels, "PASS")
-            want[labels[0]], want[labels[1]] = "FAIL", "OPEN"
-            rep = fixture(tag, cases)
-            if tag in pattern.PAIRS:
-                next(m for m in rep["corners"][2]["measurements"] if m["name"] == "wlen_op3")["value"] = 1.9e-9
-                rep["corners"][3]["measurements"] = [m for m in rep["corners"][3]["measurements"] if m["name"] != "wlen_op3"]
-                want[labels[2]], want[labels[3]] = "FAIL", "OPEN"
-            index = Mock(wraps=klt_bench.measurement_values)
-            with (
-                self.subTest(tag=tag),
-                patch.object(pattern, "ops_of", wraps=pattern.ops_of) as ops,
-                patch.object(pattern, "wlen_probes", wraps=pattern.wlen_probes) as probes,
-                patch.object(pattern, "wlen_measures", wraps=pattern.wlen_measures) as cards,
-                patch.object(pattern, "schedule", wraps=pattern.schedule) as sched,
-                patch.object(pattern, "measurement_values", index),
-                patch.object(klt_bench, "measurement_values", index),
-            ):
-                got, verdicts = pattern.grade_report(rep)
-                ops.assert_called_once_with(tag)
-                self.assertEqual(probes.call_count, 1 if tag in pattern.PAIRS else 0)
-                cards.assert_not_called()
-                sched.assert_not_called()
-                self.assertEqual(index.call_count, len(labels))
-                self.assertEqual(got, tag)
-                self.assertEqual({cid: v["status"] for cid, v in verdicts.items()}, want)
-
-    def test_grade_widths_reads_the_named_widths(self):
-        """`grade_widths` takes the expected names and one corner's own
-        widths: the 2 ns floor, a missing width opening only a PASS, and a
-        short width failing any verdict."""
-        names = ["wlen_op1", "wlen_op3"]
-        full = {"wlen_op1": 2.5, "wlen_op3": 2.0, "clk_to_wlen_op1": 0.0}
-        for wl, status, want in (
-            (full, "PASS", "PASS"),
-            (full, "FAIL", "FAIL"),
-            ({**full, "wlen_op3": pattern.WLEN_MIN}, "PASS", "PASS"),
-            ({**full, "wlen_op3": 1.999}, "PASS", "FAIL"),
-            ({**full, "wlen_op1": -1.0}, "OPEN", "FAIL"),
-            ({**full, "wlen_op3": None}, "PASS", "OPEN"),
-            ({"wlen_op3": 1.999}, "PASS", "FAIL"),
-            ({"wlen_op1": 2.5}, "PASS", "OPEN"),
-            ({"wlen_op1": None}, "FAIL", "FAIL"),
-            ({}, "OPEN", "OPEN"),
-        ):
-            with self.subTest(wl=wl, status=status):
-                self.assertEqual(pattern.grade_widths(names, status, wl), want)
-
-    def test_check_klt_uses_each_variants_ops(self):
-        rep = fixture("idle", {"tt/3.300V/25C": "P"})
-        for c in rep["corners"]:
-            c["measurements"] = [m for m in c["measurements"] if not m["name"].endswith("_op13")]
-        code, out = self.run_cmd("check-klt", [rep])
-        self.assertEqual(code, 2)  # the idle bench's own read (op13) is unmeasured -> OPEN
-
-    def test_fold_pairs_missing_not_inferred(self):
-        reps = [
-            fixture("h06_l04", {"ff/2.970V/-40C": "P"}),
-            fixture("h04_l04", {"ff/3.300V/-40C": "P"}),
-            fixture("h08_l04", {"ss/2.970V/25C": "P"}),
-            fixture("h08_l06", {"ss/2.970V/125C": "P"}),
-        ]
-        with pulse_record_reads() as reads:
-            code, out = self.run_cmd("fold-pairs", reps)
-        record = pattern.PULSE_RECORDS["20ff"]
-        self.assertEqual(reads, [REPO / record])
-        self.assertEqual(code, 2)
-        self.assertIn("PAIR: ff/2.970V/-40C stated=(6,4) variant=h06_l04 PASS wlen_min=2.500ns", out)
-        self.assertIn("PAIR: ff/3.300V/-40C stated=(4,4) variant=h04_l04 PASS wlen_min=2.500ns", out)
-        self.assertIn("PAIR: ss/2.970V/125C stated=(8,6) variant=h08_l06 PASS wlen_min=2.500ns", out)
-        self.assertIn("PAIR: tt/3.300V/25C stated=(6,4) variant=h06_l04 MISSING (not run at this corner)", out)
-        self.assertIn("at the 20ff load (0 FAIL, 23 OPEN, MISSING or UNSTATED)", out)
-        self.assertNotIn("h08_l06 PASS", "".join(l for l in out.splitlines() if "tt/3.300V/25C" in l))
-
-    def test_fold_pairs_fail_and_refuse_pattern_report(self):
-        reps = [fixture("h08_l04", {"ss/2.970V/25C": "F"}), fixture("h08_l06", {"ss/2.970V/125C": "E"})]
-        code, out = self.run_cmd("fold-pairs", reps)
-        self.assertEqual(code, 1)
-        self.assertIn("variant=h08_l04 FAIL", out)
-        self.assertIn("variant=h08_l06 OPEN", out)
-        code, out = self.run_cmd("fold-pairs", [fixture("phase", {"tt/3.300V/25C": "P"})])
-        self.assertEqual(code, 1)
-
-    def test_fold_pairs_displays_only_the_shortest_available_width(self):
-        rep = fixture("h04_l04", {"ff/3.300V/-40C": "P", "ff/3.630V/-40C": "E"})
-        measured, unmeasured = rep["corners"]
-        measured["measurements"].append({"name": "wlen_extra", "value": 2.25e-9})
-        unmeasured["measurements"].extend([
-            {"name": "wlen_op1", "value": None},
-            {"name": "clk_to_wlen_op1", "value": 1.5e-9},
-        ])
-        code, out = self.run_cmd("fold-pairs", [rep])
-        self.assertEqual(code, 2)
-        lines = out.splitlines()
-        self.assertIn("PAIR: ff/3.300V/-40C stated=(4,4) variant=h04_l04 PASS wlen_min=2.250ns", lines)
-        self.assertIn("PAIR: ff/3.630V/-40C stated=(4,4) variant=h04_l04 OPEN", lines)
-
-    def test_unrun_stated_pair_is_missing_when_folded_and_refused_before_generation(self):
-        corner = "ff/2.970V/-40C"
-        text = MIN_PULSE_RECORD.read_text()
-        row = next(line for line in text.splitlines() if line.startswith(f"| `{corner}` |"))
-        updated = row.replace(
-            "| 4 ns (grid floor) | `4:P 6:P 8:P 10:P` |",
-            "| 6 ns | `4:F 6:P 8:P 10:P` |",
-        )
-        self.assertNotEqual(updated, row)
-        report = fixture("h04_l04", {"ff/3.300V/-40C": "P"})
+    def test_the_script_exits_with_the_verdict(self):
         with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp)
-            record = out / "widths.md"
-            record.write_text(text.replace(row, updated, 1))
-            tb, req = out / "testbench", out / "requests"
-            tb.mkdir()
-            req.mkdir()
-            existing = {tb / "tb_clkpat_h06_l04.klt.spice": b"previous deck\n", req / "clkpat_h06_l04.json": b"{}\n"}
-            for path, content in existing.items():
-                path.write_bytes(content)
-            with patch.dict(pattern.PULSE_RECORDS, {"20ff": str(record)}):
-                with self.assertRaisesRegex(pattern.RecordError, rf"{re.escape(corner)}.*no pair variant runs"):
-                    pattern.gen_all(tb, req)
-                code, output = self.run_cmd("fold-pairs", [report])
-            self.assertEqual({path: path.read_bytes() for path in [*tb.iterdir(), *req.iterdir()]}, existing)
+            path = Path(tmp, "report.json")
+            path.write_text(json.dumps(report("phase", {"tt/3.300V/25C": LOW})))
+            got = subprocess.run([sys.executable, pattern.HERE / "pattern.py", "check-klt", path], capture_output=True, text=True)
+        self.assertEqual((got.returncode, got.stdout.splitlines()[-1]), (1, "RESULT: phase = FAIL over 1 corners"), got.stderr)
 
-        self.assertEqual(code, 2)
-        self.assertEqual(sum(line.startswith("PAIR:") for line in output.splitlines()), 27)
-        self.assertIn(f"PAIR: {corner} stated=(6,6) variant=h06_l06 MISSING", output)
-        self.assertIn("PAIR: ff/3.300V/-40C stated=(4,4) variant=h04_l04 PASS", output)
+    def test_each_width_the_grader_expects_is_measured_by_the_request(self):
+        for tag in pattern.PAIRS:
+            request = json.loads((pattern.REQ_DIR / f"clkpat_{tag}_blload.json").read_text())
+            measured = [m["name"] for m in request["measurements"] if m["name"].startswith("wlen_")]
+            self.assertEqual([name for _, name in pattern.wlen_probes(pattern.ops_of(tag))], measured)
+            self.assertEqual(measured, [f"wlen_op{i}" for i in ACTIVE])
 
-    def test_layout_reports_are_graded_and_named_with_their_load(self):
-        """A `_blload` report is the same variant at the layout-derived load
-        (#1010): graded as such, named with its suffix, its pairs read from
-        the layout-load sweep record, and never folded with a 20 fF report."""
-        rep = fixture("h04_l04", {"ff/3.300V/-40C": "P"}, load="_blload")
-        code, out = self.run_cmd("check-klt", [rep])
-        self.assertEqual(code, 0)
-        self.assertIn("RESULT: ff/3.300V/-40C h04_l04_blload PASS (", out)
-        self.assertIn("RESULT: h04_l04_blload = PASS over 1 corners", out)
-        self.assertIn('"variant": "h04_l04_blload"', out)
-        self.assertEqual(pattern.parse_report(rep), ("h04_l04", "layout", rep))
-        self.assertEqual(pattern.parse_report(fixture("idle", {}))[:2], ("idle", "20ff"))
-        with pulse_record_reads() as reads:
-            with contextlib.redirect_stderr(io.StringIO()) as err:
-                code, out = self.run_cmd("fold-pairs", [rep, fixture("h06_l04", {"ff/2.970V/-40C": "P"})])
-            self.assertEqual(reads, [])
-            self.assertEqual(code, 1)
-            self.assertIn("h06_l04 is at the 20ff load, the others at layout", err.getvalue())
-            self.assertNotIn("PAIR:", out)
-            code, out = self.run_cmd("fold-pairs", [rep])
-        record = pattern.PULSE_RECORDS["layout"]
-        self.assertEqual(reads, [REPO / record])
-        self.assertEqual(code, 2)
-        self.assertIn("PAIR: ff/3.300V/-40C stated=(4,4) variant=h04_l04_blload PASS wlen_min=2.500ns", out)
-        self.assertIn("at the layout load (0 FAIL, 26 OPEN, MISSING or UNSTATED)", out)
-
-    def test_a_report_of_the_pulse_sweep_is_refused(self):
-        """The shared reader (#1633) matches only this bench's netlist names
-        and names this bench when it refuses a report."""
-        rep = {"netlist": {"path": "x/tb_min_clk_h10_l10.klt.spice"}, "corners": []}
+    def test_reports_that_cannot_be_graded_are_refused(self):
+        twice = report("h04_l04", {"tt/3.300V/25C": {}})
+        twice["corners"] *= 2
+        repeated = "ERROR: h04_l04: corner tt/3.300V/25C appears 2 times in one report (one row per corner)\n"
+        pair, layout = report("h04_l04", {}), report("h08_l04", {}, "_blload")
+        for command, reports, error in (
+            ("check-klt", [twice], repeated),
+            ("fold-pairs", [twice], repeated),
+            ("fold-pairs", [pair, layout], "ERROR: h08_l04_blload is at the layout load, the others at 20ff\n"),
+            ("fold-pairs", [layout, pair], "ERROR: h04_l04 is at the 20ff load, the others at layout\n"),
+            ("fold-pairs", [pair, report("phase", {})], "ERROR: phase is not a pair variant\n"),
+            ("fold-pairs", [pair, pair], "ERROR: h04_l04 appears in more than one report\n"),
+        ):
+            with self.subTest(error=error, command=command):
+                self.assertEqual(run(command, *reports), (1, "", error))
         with self.assertRaisesRegex(ValueError, "^report is not a clk-pattern variant: "):
-            pattern.parse_report(rep)
+            pattern.parse_report({"netlist": {"path": "x/tb_min_clk_h10_l10.klt.spice"}, "corners": []})
 
-    def test_fold_pairs_reports_an_unstated_corner(self):
-        rows = [
-            (report_label(p, v, t), ">= 14 ns", "`4:F 6:F 8:F 10:F 12:F 14:P`", *LOW_AT_FLOOR)
-            for p, v, t in matrix_keys()
-        ]
-        with patch.object(pattern, "pulse_result_rows", return_value=rows):
-            code, out = self.run_cmd("fold-pairs", [fixture("h08_l06", {"ss/2.970V/125C": "P"})])
+
+class FoldPairs(unittest.TestCase):
+    def test_every_corner_is_read_from_the_variant_its_record_states(self):
+        for load, suffix in pattern.LOADS.items():
+            code, lines, last = fold(load)
+            self.assertEqual(code, 0)
+            for label, tag in stated(load).items():
+                high, low = pattern.PAIRS[tag]
+                self.assertEqual(lines[label], f"({high:g},{low:g}) variant={tag}{suffix} PASS wlen_min=2.500ns")
+            self.assertEqual(last, f"RESULT: fold-pairs over 4 pair variants at the {load} load (0 FAIL, 0 OPEN, MISSING or UNSTATED)")
+        with edited_record(""):  # the two records state the same pairs, so spoil the one that must not be read
+            self.assertEqual(fold("layout")[0], 0)
+
+    def test_a_corner_that_was_not_run_is_missing(self):
+        code, lines, last = fold(drop=("tt/3.300V/25C",))
         self.assertEqual(code, 2)
-        self.assertEqual(out.count("stated=none UNSTATED"), 27)
-        self.assertNotIn("stated=(14", out)
-        self.assertIn("(0 FAIL, 27 OPEN, MISSING or UNSTATED)", out)
+        self.assertEqual(lines["tt/3.300V/25C"], "(6,4) variant=h06_l04 MISSING (not run at this corner)")
+        self.assertIn("(0 FAIL, 1 OPEN, MISSING or UNSTATED)", last)
+        unrun = [label for label, tag in stated("20ff").items() if tag == "h04_l04"]
+        code, lines, last = fold(drop=unrun)  # no report of the 4 ns / 4 ns variant at all
+        self.assertEqual((code, {lines[label] for label in unrun}), (2, {"(4,4) variant=h04_l04 MISSING (not run at this corner)"}))
+        self.assertEqual(last, "RESULT: fold-pairs over 3 pair variants at the 20ff load (0 FAIL, 2 OPEN, MISSING or UNSTATED)")
+
+    def test_fail_outranks_open_and_the_shortest_width_is_printed(self):
+        unmeasured = {f"wlen_op{i}": None for i in ACTIVE}
+        code, lines, last = fold(h04_l04={"wlen_op5": 1.5e-9}, h08_l06=unmeasured)
+        self.assertEqual(code, 1)
+        self.assertEqual(lines["ff/3.300V/-40C"], "(4,4) variant=h04_l04 FAIL wlen_min=1.500ns")
+        self.assertEqual(lines["ss/2.970V/125C"], "(8,6) variant=h08_l06 OPEN")
+        self.assertIn("(2 FAIL, 1 OPEN, MISSING or UNSTATED)", last)
+        self.assertEqual(fold(h08_l06=unmeasured)[0], 2)
 
 
-class TestDecisionRecordSetupHold(unittest.TestCase):
-    """The Answer table's one-bound-for-all-corners setup/hold numbers are the
-    most demanding (largest) Liberty value over all 27 views, not one corner's."""
+class DecisionRecord(unittest.TestCase):
+    """The numbers in spec/clock-pulse-bound-decision.md match the views and records they come from."""
 
-    def test_answer_row_is_worst_case_over_the_views(self):
-        worst: dict = {}
-        views = sorted((REPO / "views" / "liberty").glob("*.lib"))
+    def setUp(self):
+        self.text = (REPO / "spec/clock-pulse-bound-decision.md").read_text()
+        self.rows = {line.split("|")[1].strip(): line for line in self.text.splitlines() if line.startswith("| ")}
+
+    def row(self, start: str) -> str:
+        return next(line for name, line in self.rows.items() if name.startswith(start))
+
+    def section(self, start: str, end: str) -> str:
+        return " ".join(self.text.split(start, 1)[1].split(end, 1)[0].split())
+
+    def test_setup_and_hold_are_the_largest_over_all_views(self):
+        worst = {}
+        views = list((REPO / "views/liberty").glob("*.lib"))
         self.assertEqual(len(views), 27)
         for view in views:
-            pin, kind = None, None
-            for line in view.read_text().splitlines():
-                if m := re.match(r"\s*(?:pin|bus)\s*\((\w+)", line):
-                    pin = m[1]
-                elif m := re.search(r"timing_type\s*:\s*(\w+)", line):
-                    kind = m[1].split("_")[0]
-                elif kind in ("setup", "hold") and (m := re.search(r'values\s*\("([^"]+)"', line)):
-                    key = (pin, kind)
-                    worst[key] = max(float(m[1]), worst.get(key, float("-inf")))
-        record = (REPO / "spec" / "clock-pulse-bound-decision.md").read_text()
-        row = next(l for l in record.splitlines() if l.startswith("| `CEN`, `GWEN`, `WEN`, `A`, `D`"))
-        clauses = re.findall(
-            r"setup at least (-?[\d.]+) ns and hold at least (-?[\d.]+) ns for ((?:`\w+`(?:, )?)+)", row)
-        stated = {}
-        for setup, hold, pins in clauses:
+            pin = kind = None
+            for name, timing, value in re.findall(
+                r'^\s*(?:pin|bus)\s*\((\w+)|timing_type\s*:\s*(\w+)|values\s*\("([^"]+)"', view.read_text(), re.M
+            ):
+                pin = name or pin
+                kind = None if name else timing.split("_")[0] or kind
+                if value and kind in ("setup", "hold"):
+                    worst[pin, kind] = max(float(value), worst.get((pin, kind), float("-inf")))
+        stated_bounds = {}
+        for setup, hold, pins in re.findall(
+            r"setup at least (-?[\d.]+) ns and hold at least (-?[\d.]+) ns for ((?:`\w+`(?:, )?)+)", self.row("`CEN`, `GWEN`, `WEN`, `A`, `D`")
+        ):
             for pin in re.findall(r"`(\w+)`", pins):
-                stated[pin, "setup"], stated[pin, "hold"] = float(setup), float(hold)
-        self.assertEqual(stated, worst)
+                stated_bounds[pin, "setup"], stated_bounds[pin, "hold"] = float(setup), float(hold)
+        self.assertEqual(stated_bounds, worst)
 
-    def test_answer_rows_name_their_gaps(self):
-        """The Answer table is read on its own, so each row carries its gap."""
-        record = (REPO / "spec" / "clock-pulse-bound-decision.md").read_text()
-        rows = {l.split("|")[1].strip(): l for l in record.splitlines() if l.startswith("| ")}
-        for phase in ("high", "low"):
-            row = rows[f"`CLK` {phase} width, per corner"]
-            self.assertIn("layout-derived", row)
-            self.assertIn("alone", row)  # the shape the sweep shows: this phase short, the other at 10 ns
-            self.assertIn("10 ns", row)
-            self.assertIn("110 ohm of bit-line series resistance", row)
-            self.assertIn("nominal devices only", row)
-            self.assertIn(pattern.PULSE_RECORDS["layout"], row)  # the layout-load sweep record this bench reads its pairs from
-        row = rows["The two together, per corner"]
-        self.assertIn("not a bound at 9 corners", row)
-        self.assertIn("18 of 27 corners pass their own pair", row)
-        self.assertIn("sim/clk-pattern/records/", row)
-        row = next(r for k, r in rows.items() if k.startswith("`CEN`, `GWEN`, `WEN`"))
-        for gap in ("`CEN` rise in setup", "`CEN` fall in hold",
-                    "`WEN` rise in setup", "`WEN` fall in hold"):
-            self.assertIn(gap, row)
+    def test_each_answer_states_its_gaps(self):
+        widths = ("layout-derived", "alone", "10 ns", "110 ohm of bit-line series resistance", "nominal devices only", pattern.PULSE_RECORDS["layout"])
+        for start, gaps in {
+            "`CLK` high width, per corner": widths,
+            "`CLK` low width, per corner": widths,
+            "The two together, per corner": ("not a bound at 9 corners", "18 of 27 corners pass their own pair", "sim/clk-pattern/records/"),
+            "`CEN`, `GWEN`, `WEN`": ("`CEN` rise in setup", "`CEN` fall in hold", "`WEN` rise in setup", "`WEN` fall in hold"),
+        }.items():
+            for gap in gaps:
+                self.assertIn(gap, self.row(start))
 
-    def test_wordline_range_matches_the_per_corner_stated_pairs(self):
+    def test_the_wordline_pulse_range_and_far_cell_margin(self):
+        section = self.section("## 3. The wordline pulse", "## 4.")
         evidence = REPO / "sim/clk-pattern/records/20261226-022308-4771ff4c.md"
-        result = read_sections(evidence.read_text(), evidence.name)["Result"]
-        header, *rows = table_rows(result, evidence.name)
+        header, *rows = table_rows(read_sections(evidence.read_text(), evidence.name)["Result"], evidence.name)
         self.assertEqual(len(rows), 27)
-        wlen = header.index("shortest `wl_en` (ns)")
-        minima = [float(row[wlen]) for row in rows]
-        span = f"{min(minima):.2f} to {max(minima):.2f} ns"
-        self.assertGreaterEqual(min(minima), pattern.WLEN_MIN)
-
-        decision = (REPO / "spec/clock-pulse-bound-decision.md").read_text()
-        answer = next(line for line in decision.splitlines() if line.startswith("| The write at"))
-        section = decision.split("## 3. The wordline pulse", 1)[1].split("## 4.", 1)[0]
-        self.assertIn(span, answer)
-        self.assertIn(span, section)
-
-    def test_far_cell_margin_matches_its_record(self):
-        """Section 3 anchors the 2 ns at the far cell with the numbers the
-        `sim/wordline-rc` record states."""
+        widths = [float(row[header.index("shortest `wl_en` (ns)")]) for row in rows]
+        self.assertGreaterEqual(min(widths), pattern.WLEN_MIN)
+        for text in (self.row("The write at"), section):
+            self.assertIn(f"{min(widths):.2f} to {max(widths):.2f} ns", text)
         name = "sim/wordline-rc/records/20261222-102543-e0cb0aa8.md"
-        evidence = (REPO / name).read_text()
-        worst = re.search(r"Minimum floor-pulse WTV: ([\d.]+) V at `ss_125c_2\.97v`", evidence)
-        self.assertIn("27/27 corners PASS", evidence)
+        far_cell = (REPO / name).read_text()
+        self.assertIn("27/27 corners PASS", far_cell)
+        margin = re.search(r"Minimum floor-pulse WTV: ([\d.]+) V at `ss_125c_2\.97v`", far_cell)[1]
+        for text in (name, "27 of 27 corners", f"{margin} V at `ss/125C/2.97V`"):
+            self.assertIn(text, section)
 
-        decision = (REPO / "spec/clock-pulse-bound-decision.md").read_text()
-        section = decision.split("## 3. The wordline pulse", 1)[1].split("## 4.", 1)[0]
-        section = " ".join(section.split())
-        self.assertIn(name, section)
-        self.assertIn("27 of 27 corners", section)
-        self.assertIn(f"{worst.group(1)} V at `ss/125C/2.97V`", section)
+    def test_every_cited_record_is_committed(self):
+        cited = set(re.findall(r"sim/[\w-]+/records/[\w.-]+\.md", self.text))
+        self.assertLessEqual(set(pattern.PULSE_RECORDS.values()), cited)
+        self.assertEqual([path for path in cited if not (REPO / path).is_file()], [])
+        self.assertNotRegex(self.text, r"__[A-Z_0-9]+__")  # a placeholder left unfilled
 
-    def test_cited_records_exist(self):
-        """Every `sim/**/records/<id>.md` the decision record cites is committed."""
-        record = (REPO / "spec" / "clock-pulse-bound-decision.md").read_text()
-        cited = set(re.findall(r"(sim/[\w-]+/records/[\w.-]+\.md)", record))
-        self.assertGreaterEqual(len(cited), 6)
-        for rel in sorted(cited):
-            self.assertTrue((REPO / rel).is_file(), rel)
-        self.assertIn(pattern.PULSE_RECORDS["layout"], cited)
-        self.assertIn(pattern.PULSE_RECORDS["20ff"], cited)
-        self.assertIsNone(re.search(r"__[A-Z_0-9]+__", record))  # no mint-time placeholder left behind
-
-    def test_section_1_table_is_the_layout_load_record(self):
-        """The per-corner (high, low) grouping of section 1 is the layout-load
-        sweep record's Result table, corner for corner."""
-        record = (REPO / "spec" / "clock-pulse-bound-decision.md").read_text()
-        section = record.split("## 1. Minimum `CLK` high and low width")[1].split("## 2.")[0]
-        row = re.compile(r"^\| (?P<high>\d+) ns \| (?P<low>\d+) ns \| (?P<corners>[^|]+) \|$")
-        label = re.compile(r"`(\w{2}/\d\.\d{3}V/-?\d+C)`")
-        stated = {}
-        for line in section.splitlines():
-            if m := row.match(line):
-                n = re.search(r"\((\d+) corners?\)", m["corners"])
-                stated[float(m["high"]), float(m["low"])] = int(n.group(1)) if n else len(label.findall(m["corners"]))
-        pairs = pattern.recorded_pairs("layout")
-        counted = {}
-        for pair in pairs.values():
-            counted[pair] = counted.get(pair, 0) + 1
-        self.assertEqual(stated, counted)
-        self.assertEqual(sum(counted.values()), 27)
+    def test_section_1_groups_the_corners_as_the_layout_sweep_does(self):
+        section = self.text.split("## 1. Minimum `CLK` high and low width")[1].split("## 2.")[0]
+        grouped = {}
+        for high, low, corners in re.findall(r"^\| (\d+) ns \| (\d+) ns \| ([^|]+) \|$", section, re.M):
+            count = re.search(r"\((\d+) corners?\)", corners)
+            grouped[f"h{int(high):02d}_l{int(low):02d}"] = int(count[1]) if count else len(re.findall(r"`\w\w/[^`]+C`", corners))
+        self.assertEqual(grouped, Counter(stated("layout").values()))
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    unittest.main()
