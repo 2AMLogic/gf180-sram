@@ -48,8 +48,8 @@ views/
   gen_liberty.py                        generates the Liberty timing views from the
                                          sim/ records: liberty/*.lib (one per corner)
                                          and reports/sram_256x32.liberty-coverage.json
-  check_liberty.py                      regenerates the Liberty views and checks every
-                                         file with its own Liberty parser (runs in CI)
+  check_liberty.py                      rebuilds every Liberty view from the records
+                                         and compares it with the file (runs in CI)
   check_liberty_klt.py                  verifies the klt report and two negative controls
   klt-lef-version                       released klt pin for the two LEF abstracts
   klt-liberty-version                   released klt pin for the Liberty read
@@ -252,8 +252,8 @@ vectors. Timing and behaviour on other vectors are outside that comparison.
    job).
 7. The Liberty timing views: `views/check_liberty.py --fresh` regenerates
    them twice, requires both runs and the committed files to be
-   byte-identical, and reads every committed file back with its own Liberty
-   parser (the same command runs in CI as `npm run test:liberty`).
+   byte-identical, and rebuilds every file from the records without the
+   generator's code (the same command runs in CI as `npm run test:liberty`).
    `views/check_liberty_klt.py` checks the klt report against the committed
    JSON and runs the two negative controls described below. Finally,
    `views/check_liberty_sta.py` reads each view in OpenSTA beside the macro
@@ -614,14 +614,7 @@ its `CLK` tables' `pair.basis`:
 only the clocks actually run are measured. `--pair-record` selects another
 pair record, and `check_liberty.py` refuses a view stating a pair the selected
 record grades `FAIL`, or one no record shows passing. It reads the pair at the
-view's own corner (#2626): the two `CLK` tables must cite one pulse row, and
-that row must name the corner's process, temperature and supply, so a pair
-that failed there is not accepted on the row of a corner where it passed.
-Those two tables are the only `min_pulse_width` tables a view may carry
-(#2710): `CLK`'s unconditional `rise_constraint` from the sweep's high axis
-and `fall_constraint` from its low axis. A width under another pin or under a
-condition is refused and never read as the `CLK` width of its edge, so a copy
-of a passing width cannot hide a failed pair.
+view's own corner (#2626).
 
 Both commands read a row of the pair record only as the verdict of the run
 its own widths name (#2681). The row's `variant` must be the tag of that
@@ -639,9 +632,9 @@ bit) were measured, so `cell_rise`, `cell_fall`, `rise_transition` and
 `fall_transition` are one-row, two-column tables and every constraint is a
 scalar. The header comment of each file says so and the checker holds the
 files to it. Which index is which is the table template's statement, and the
-checker reads it by attribute name (#2719): `variable_1` must be
-`input_net_transition` and `variable_2` `total_output_net_capacitance`, in
-every `lu_table_template` the file declares and on whichever line. With the
+checker requires it as the generator writes it (#2719): one
+`lu_table_template`, stating `variable_1` as `input_net_transition` and then
+`variable_2` as `total_output_net_capacitance`. With the
 two numbers exchanged the one slew is read as the only load, and OpenSTA
 then reports the same `Q` delay at 20 and at 100 fF. The generator keeps
 that ramp once (`INPUT_RAMP_NS`) and writes
@@ -768,53 +761,15 @@ which this guide links to rather than repeats.
 
 **Checks.** The views are read back three ways:
 
-1. `views/check_liberty.py` (CI, `npm run test:liberty`) does not import the
-   generator (the two share only `views/liberty_corner.py`, the corner naming
-   rule and the corner-table reader, `views/record_flags.py`, the spelling
-   of the six record flags, and `views/check_liberty_sta.py`, the tables each
-   view must carry). It regenerates the views twice,
-   requires both runs and the committed files to be byte-identical, then
-   reads each file with its own parser of the Liberty grammar -- the same
-   parser reads the foundry's 60 `gf180mcu_fd_ip_sram` files, with their tabs,
-   `memory()` groups, omitted semicolons and multi-row values -- and fails on a
-   file that is not ASCII, does not parse, repeats an attribute, carries the
-   wrong library name, corner or operating conditions, or departs from the
-   109-pin interface or the model's directions. Every timing group must
-   declare `CLK` as its `related_pin`. The checker rejects unknown timing
-   attributes, repeated tables and values that do not fit the template.
-   Each template must have a name and exactly two axes, `variable_1` for
-   slew and `variable_2` for load (#2719). The required
-   tables are the OpenSTA checker's own (`REQUIRED_TABLES`: 26 keys, without
-   the two `arc_d_zero` tables a corner may list as unmeasured), each held by pin,
-   timing type, `when` and table name, so a view and a coverage report that
-   omit write-mode `CEN` setup together are refused and the read-mode table
-   cannot stand in for it (#2677). The checker allows only those 26 keys
-   and the two `arc_d_zero` keys. It rejects a write-mode table on `Q` even
-   if the coverage report lists it too. It also rejects a read arc timed
-   from `CEN` because every arc must reference `CLK` (#2718). It then holds
-   every table to the coverage report, every coverage entry to the corner's
-   own row of the record it cites, and the number in the file to the
-   conservative end of that cell, re-read independently.
-   A setup table is held to the row's `T_su` cell and a hold
-   table to its `T_h` cell: the table's own timing type picks the cell and
-   the sweep the entry must name, so a citation that calls itself the other
-   sweep cannot put a setup bracket in a hold table (#2636). Which deck's
-   row that is, is not the entry's choice either: the checker keeps the
-   setup and hold rows of the table under "Which arcs, under which
-   condition" as its own mapping
-   (`CONSTRAINT_DECKS`: pin, timing type and `when`, then each edge's deck)
-   and requires that deck of each table, in that deck's record, so a clean
-   bracket of another pin or mode is refused even where the two numbers
-   agree, and a setup or hold table no deck measured has nothing to cite
-   (#2686). The coverage
-   report itself must be the ratified matrix,
-   each corner once, shipped with a file or omitted for cells its own row
-   carries, and every shipped corner must account for the two `arc_d_zero`
-   tables exactly once each: written and traced to a clean PASS row of that
-   record, or listed as `unmeasured` with cells of its own row there (a
-   table in neither place, in both, or listed although its row is a clean
-   PASS fails). `scripts/ci/test_gen_liberty.py` (`npm run test`) pins each of
-   these on a fault that changes one thing.
+1. `views/check_liberty.py` (CI, `npm run test:liberty`) regenerates the views
+   twice and requires both runs and the committed files to be byte-identical.
+   It also works out every view from the records, without the generator's code,
+   and requires each statement in the file and each value, citation and
+   `unmeasured` entry in the coverage report to match. A corner ships only if
+   all its timing rows are clean passes. The `CLK` widths must be a pair
+   recorded as passing together at that corner. Its test,
+   `test_check_liberty.py`, changes each statement, report field and record
+   cell of one corner in turn and requires a failure.
 2. `views/check_liberty_sta.py` (`views/verify.sh` step 7) is the second,
    independent read #200's acceptance criteria name, "a parser such as
    OpenSTA read". OpenROAD's OpenSTA reads each view beside the committed
@@ -829,8 +784,9 @@ which this guide links to rather than repeats.
    its filename, checks timing table dimensions and numeric values, and
    compares the expanded bus bits, scalar pins and supply pins with the
    macro LEF. The klt report records the declared corner and timing arcs.
-   The repository parser checks those declarations against the ratified
-   corner matrix, required arcs and measured values in the cited records.
+   `views/check_liberty.py` holds those declarations to the ratified
+   corner matrix, the required arcs and the measured values in the cited
+   records.
    Step 7 also tests two scratch copies of the typical view. Removing the
    `VSS` pin gives `lef_only_pins`. Removing one value from the two-load
    `cell_rise` table gives `table_shape`. klt must exit 1 for each copy.

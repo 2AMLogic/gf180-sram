@@ -11,7 +11,7 @@
 # "Pin geometry" section on what geometry_source: synthesized/none mean here.
 # Steps 1-5 use the PDK (step 4, views/check_lef.py, needs only the klayout
 # module). Step 6 (views/check_model.sh) is PDK-free. Step 7 uses python3
-# for the repository parser, uvx for klt, and openroad plus the PDK's tech
+# for the repository check, uvx for klt, and openroad plus the PDK's tech
 # LEF for OpenSTA. SKIP_LIBERTY_STA=1 skips only the OpenSTA read.
 # Step 8 uses python3 to check the committed route of one macro instance
 # (views/route/, issue #855). Run views/route/run.sh to regenerate the route.
@@ -179,8 +179,8 @@ hr "6. behavioural model (PDK-free): pin check + self-checking Icarus bench"
 
 hr "7. Liberty timing views: regenerate (twice), check with klt, and read in OpenSTA"
 # views/check_liberty.py --fresh regenerates the views twice, requires both
-# runs and the committed files to be byte-identical, and reads every file
-# back with its own Liberty parser (also in CI: npm run test:liberty).
+# runs and the committed files to be byte-identical, and rebuilds every
+# file from the records (also in CI: npm run test:liberty).
 # klt reads the same files beside the macro LEF and must reject both controls.
 # OpenSTA reads each view
 # beside the macro LEF and must list the coverage report's arcs and values

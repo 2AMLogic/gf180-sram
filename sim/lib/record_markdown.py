@@ -85,8 +85,8 @@ titles :data:`PULSE_REUSE_SECTION` and :data:`EXERCISED_SECTION` are the
 timing record's own headings, defined here once for the same two files
 (#1052): the renderer writes each table under them and the generator refuses
 a table under any other, so a column renamed on one side cannot leave the
-other silently reading the old shape. ``views/check_liberty.py`` keeps its
-own copies of the two table headers for the reason above.
+other silently reading the old shape. ``views/check_liberty.py`` names the
+columns it reads itself, for the reason above.
 
 :data:`ARC_TITLE` names each setup / hold arc by its (signal, mode) pair and
 :func:`arc_columns` builds that arc's two column headings from it, for the
