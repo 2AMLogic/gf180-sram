@@ -810,98 +810,99 @@ class GradeTest(unittest.TestCase):
                     stdout.getvalue(),
                 )
 
-    def test_slew_missing_crossing_fails(self):
-        """A level a bit never reaches in a fully covered read is a proven
-        missing crossing, never a transition read from the other levels."""
-        for load_ff in (20, 100):
+    def test_slew_missing_and_ambiguous_crossings(self):
+        """Each proven edge failure, one per corner of one report per load.
+
+        A level a bit never reaches in a fully covered read is a missing
+        crossing, never a transition read from the other levels. A wrong-way
+        crossing, a second crossing of one level, and levels crossed at one
+        time or out of order each make the edge ambiguous: counted, listed
+        with its crossings, and never paired. The last corners stay clean."""
+        for load in (20, 100):
+            # The wider rise must drop out of the span when that edge is ambiguous.
+            dk, rep = self.slew_corner(load, edge_of=lambda k, b: (4.0, 0.9) if (k, b) == (FIRST_TIMED, 3) else None)
+            cases = []
+
+            def fault(label, read=0, *, missing=0, unmeasured=0):
+                """Reserve one corner, with one missing or ambiguous edge."""
+                c = rep["corners"][len(cases)]
+                cases.append((label, read, missing, unmeasured))
+                return c, {m["name"]: m["crossings"] for m in c["measurements"] if "crossings" in m}
+
             for name in ("q0_x10", "q0_x", "q0_x90"):
-                with self.subTest(load_ff=load_ff, name=name):
-                    dk, rep = self.slew_corner(load_ff=load_ff)
-                    corner = rep["corners"][0]
-                    series = next(m for m in corner["measurements"] if m["name"] == name)["crossings"]
-                    del series["times"][0]
-                    del series["edges"][0]
-                    g = mt.grade_slew(corner, dk)
-                    self.assertEqual(g["status"], "FAIL")
-                    self.assertEqual((g["arcs"], g["ambiguous"], g["missing"], g["unmeasured"]), (159, 0, 1, 0))
-                    with redirect_stdout(io.StringIO()) as stdout:
+                _, xs = fault(f"missing {name}", missing=1)
+                for field in ("times", "edges"):
+                    del xs[name][field][0]
+                if name == "q0_x10":  # one bad corner must suffice
+                    with redirect_stdout(io.StringIO()) as single:
                         self.assertEqual(mt.check_klt(rep), 1)
-                    self.assertIn("paired=159/160 ambiguous=0 missing=1 unmeasured=0", stdout.getvalue())
-                    self.assertEqual(stdout.getvalue().count(f" {dk.name} PASS "), len(rep["corners"]) - 1)
-
-    def test_slew_missing_crossing_with_another_level_truncated(self):
-        # The last two reads are a fall then a rise. Truncate the 90% series
-        # in the chosen read so it cannot establish coverage of that window.
-        for load in (20, 100):
+                    self.assertEqual(single.getvalue().count(f" {dk.name} PASS "), len(rep["corners"]) - 1)
+            # The last two reads are a fall then a rise. Truncate the 90% series
+            # in the chosen read so it cannot establish coverage of that window.
             for read in (3, 4):
-                with self.subTest(load=load, read=read):
-                    dk, rep = self.slew_corner(load_ff=load)
-                    corner = rep["corners"][0]
-                    series = {
-                        m["name"]: m["crossings"] for m in corner["measurements"] if "crossings" in m
-                    }
-                    for field in ("times", "edges"):
-                        del series["q3_x10"][field][read]
-                        del series["q3_x90"][field][read + 1:]
-                    series["q3_x90"]["truncated"] = True
-                    g = mt.grade_slew(corner, dk)
-                    self.assertEqual((g["status"], g["missing"], g["ambiguous"]), ("FAIL", 1, 0))
-                    self.assertEqual(g["unmeasured"], 4 - read)
+                _, xs = fault("missing 10%, truncated 90%", read, missing=1, unmeasured=4 - read)
+                for field in ("times", "edges"):
+                    del xs["q3_x10"][field][read]
+                    del xs["q3_x90"][field][read + 1:]
+                xs["q3_x90"]["truncated"] = True
 
-    def test_slew_equal_threshold_times_are_ambiguous(self):
-        for load in (20, 100):
             for read in (0, 1):  # rise, fall
-                for level in ("q3_x10", "q3_x90"):
-                    with self.subTest(load=load, read=read, level=level):
-                        dk, rep = self.slew_corner(load_ff=load)
-                        corner = rep["corners"][0]
-                        times = {
-                            m["name"]: m["crossings"]["times"]
-                            for m in corner["measurements"] if "crossings" in m
-                        }
-                        times[level][read] = times["q3_x"][read]
-                        g = mt.grade_slew(corner, dk)
-                        self.assertEqual((g["status"], g["arcs"], g["ambiguous"]), ("FAIL", 159, 1))
-                        self.assertEqual(g["ambiguities"][0][:2], (FIRST_TIMED + read, 3))
+                for name in ("q3_x10", "q3_x", "q3_x90"):
+                    _, xs = fault(f"wrong direction at {name}", read)
+                    xs[name]["edges"][read] = "fall" if read == 0 else "rise"  # no extra crossing
+                for level, other in (("q3_x10", "q3_x90"), ("q3_x90", "q3_x10")):
+                    _, xs = fault(f"tie at {level}", read)
+                    xs[level]["times"][read] = xs["q3_x"]["times"][read]
+                    # Losing the third threshold leaves the other four edges
+                    # open, but the observed tie still proves one failure.
+                    c, xs = fault(f"tie without {other}", read, unmeasured=4)
+                    xs[level]["times"][read] = xs["q3_x"]["times"][read]
+                    absent(c, other)
 
-                        # Losing the third threshold leaves the other four
-                        # edges open, but the observed tie still proves one failure.
-                        other = "q3_x90" if level == "q3_x10" else "q3_x10"
-                        corner["measurements"] = [m for m in corner["measurements"] if m["name"] != other]
-                        g = mt.grade_slew(corner, dk)
-                        self.assertEqual((g["status"], g["ambiguous"], g["unmeasured"]), ("FAIL", 1, 4))
+            _, xs = fault("extra fall")
+            t0 = xs["clk_x"]["times"][FIRST_TIMED]
+            xs["q3_x10"]["times"].insert(1, t0 + 4.5e-9)
+            xs["q3_x10"]["edges"].insert(1, "fall")
+            _, xs = fault("doubled")
+            xs["q3_x10"]["times"][1:1] = [t0 + 3.6e-9, t0 + 3.7e-9]
+            xs["q3_x10"]["edges"][1:1] = ["rise", "rise"]
+            _, xs = fault("out of order")
+            xs["q3_x"]["times"][0] = t0 + 4.5e-9
+            self.assert_slew_failures(dk, rep, cases)
 
-    def test_slew_ambiguous_edges_fail_and_are_listed(self):
-        """A wrong-way crossing, a second crossing of one level and crossings
-        out of order each make the edge ambiguous: counted, listed with its
-        crossings, and never paired."""
-        for defect in ("wrong-way", "doubled", "out-of-order"):
-            with self.subTest(defect=defect):
-                dk, rep = self.slew_corner(edge_of=lambda k, b: (4.0, 0.9) if (k, b) == (FIRST_TIMED, 3) else None)
-                corner = rep["corners"][0]
-                measurements = {m["name"]: m for m in corner["measurements"]}
-                t0 = measurements["clk_x"]["crossings"]["times"][FIRST_TIMED]
-                series = measurements["q3_x10" if defect != "out-of-order" else "q3_x"]["crossings"]
-                if defect == "wrong-way":
-                    series["times"][1:1] = [t0 + 4.5e-9]
-                    series["edges"][1:1] = ["fall"]
-                elif defect == "doubled":
-                    series["times"][1:1] = [t0 + 3.6e-9, t0 + 3.7e-9]
-                    series["edges"][1:1] = ["rise", "rise"]
-                else:
-                    series["times"][0] = t0 + 4.5e-9
-                g = mt.grade_slew(corner, dk)
-                self.assertEqual(g["status"], "FAIL")
-                self.assertEqual((g["arcs"], g["ambiguous"], g["missing"], g["unmeasured"]), (159, 1, 0, 0))
-                self.assertEqual(g["ambiguities"][0][:2], (FIRST_TIMED, 3))
-                self.assert_span(g["rise"], 0.5, 0.5)
-                with redirect_stdout(io.StringIO()) as stdout:
-                    self.assertEqual(mt.check_klt(rep), 1)
-                self.assertIn(f"{dk.name} ambiguous cycle={FIRST_TIMED} Q[3] crossings=", stdout.getvalue())
-                if defect == "wrong-way":
-                    self.assertIn("10%fall@", stdout.getvalue())
-                    self.assertIn("50%rise@", stdout.getvalue())
-                    self.assertIn("90%rise@", stdout.getvalue())
+    def assert_slew_failures(self, dk, rep, cases):
+        """Match each fault and clean control to its own checker line and record row."""
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(mt.check_klt(rep), 1)
+        lines = out.getvalue().splitlines()
+        rows = mt.record_markdown([rep]).splitlines()
+        self.assertLess(len(cases), len(rep["corners"]))
+        for i, (cid, c) in enumerate(zip(mt.corner_ids(), rep["corners"], strict=True)):
+            prefix = f"RESULT: {cid} {dk.name} "
+            line, = [s for s in lines if s.startswith(prefix) and " (paired=" in s]
+            row, = [s for s in rows if s.startswith(f"| `{cid}` | PASS (")]
+            if i >= len(cases):
+                self.assertTrue(line.startswith(prefix + "PASS (paired=160/160 "), line)
+                self.assertTrue(row.endswith("| PASS |"), row)
+                continue
+            label, read, missing, n = cases[i]
+            with self.subTest(deck=dk.name, corner=cid, fault=label, read=read):
+                ambiguous = 1 - missing
+                g = mt.grade_slew(c, dk)
+                self.assertEqual((g["status"], g["arcs"], g["ambiguous"], g["missing"], g["unmeasured"]),
+                                 ("FAIL", 159 - n, ambiguous, missing, n))
+                counts = f"paired={159 - n}/160 ambiguous={ambiguous} missing={missing} unmeasured={n}"
+                self.assertIn(f"{prefix}FAIL ({counts} words_bad=0", line)
+                self.assertIn(f"| {159 - n}/160 | {ambiguous} | {missing} | {n} | FAIL |", row)
+                if ambiguous:
+                    cycle = FIRST_TIMED + read
+                    self.assertEqual(g["ambiguities"][0][:2], (cycle, 3))
+                    detail, = [s for s in lines if s.startswith(f"{prefix}ambiguous cycle={cycle} Q[3] crossings=")]
+                    if read == 0:
+                        self.assert_span(g["rise"], 0.5, 0.5)
+                    if label == "extra fall":
+                        for item in ("10%fall@", "50%rise@", "90%rise@"):
+                            self.assertIn(item, detail)
 
     def test_slew_final_read_ends_at_the_request_stop(self):
         """#1086: the transition grader reads its crossings through the delay
