@@ -5159,9 +5159,26 @@ class CheckerTest(GeneratedViews):
             "library (l) { a : 1; } }",
             "library (l) { g (a; }",
             "library (l) { a : 1; # x }",
+            'library (l) { a : "x; }',
+            'library (l) { a : x"; }',
+            'library (l) { a : 1; } "',
         ):
             with self.subTest(bad), self.assertRaises(cl.LibertyError):
                 cl.parse_liberty(bad, "t")
+        # A quote no string starts at is a token the grammar refuses where it
+        # stands, never a character the scan steps over (issue #2689).
+        for bad, message in (
+            ('library (l) {\n  a : "x;\n}', "t line 2: expected a name or value, found '\"'"),
+            ('library (l) {\n  a : x";\n}', "t line 2: expected ';', found '\"'"),
+            ('library (l) {\n  v ("1, 2);\n}', "t line 2: expected a name or value, found '\"'"),
+            ('library (l) {\n  v (1, 2");\n}', "t line 2: expected ')', found '\"'"),
+            ('library (l") { }', "t line 1: expected ')', found '\"'"),
+            ('library (l) { a : 1; }\n"', "t line 2: expected a name or value, found '\"'"),
+            ('library (l) { a : 1; }\n"\n', "t line 2: expected a name or value, found '\"'"),
+        ):
+            with self.subTest(bad):
+                with self.assertRaisesRegex(cl.LibertyError, f"^{re.escape(message)}$"):
+                    cl.parse_liberty(bad, "t")
         with self.assertRaisesRegex(
             cl.LibertyError,
             r"t line 2: g takes at most one argument, found \['a', 'b'\]",
@@ -5196,6 +5213,73 @@ class CheckerTest(GeneratedViews):
             with self.subTest(cut):
                 with self.assertRaisesRegex(cl.LibertyError, f"^{message}$"):
                     cl.parse_liberty(cut, "t")
+
+    def test_a_related_pin_that_lost_a_quote_fails_the_view(self):
+        """A `related_pin` written without either of its quotes is not read as
+        the bare word `CLK` (issue #2689): the parser names the first such
+        line, and validation of the out-dir fails on that view alone."""
+        stated = '        related_pin : "CLK";\n'
+        name = self.path.name
+        self.assertEqual(self.text.count(stated), 16)
+        self.assertEqual(validate(self.out)[0], [])
+        for case, written, found in (
+            ("no closing quote", '"CLK;', "expected a name or value, found '\"'"),
+            ("no opening quote", 'CLK";', "expected ';', found '\"'"),
+        ):
+            for count in (1, 16):
+                with self.subTest(case, statements=count):
+                    text = self.text.replace(
+                        stated, f"        related_pin : {written}\n", count
+                    )
+                    line = text[: text.index(written)].count("\n") + 1
+                    syntax = f"{name} line {line}: {found}"
+                    with self.assertRaisesRegex(
+                        cl.LibertyError, f"^{re.escape(syntax)}$"
+                    ):
+                        cl.parse_liberty(text, name)
+                    self.path.write_text(text)
+                    self.assertEqual(
+                        validate(self.out),
+                        (
+                            [
+                                f"{name}: {syntax}",
+                                f"{name} ({TT}): pin capacitances not checked, "
+                                f"the file does not parse: {syntax}",
+                            ],
+                            None,
+                        ),
+                    )
+
+    def test_the_scan_passes_over_no_character(self):
+        """Every character of a text is in one token match, in order, so the
+        grammar is shown all that is not white space, a comment or a line
+        continuation. A quote inside a comment is the comment's; one that no
+        string starts at is a token of its own, and no word."""
+        text = (
+            'a "b\\"c" /* " */ // "\n'  # a string with an escaped quote, two comments
+            '"x\n'  # no string starts here: the line ends first
+            "\\\n"  # a line continuation
+            '"d\\\ne" \\ / (){};:, # µ y"'  # an escaped line feed; a quote at the end
+        )
+        matches = list(cl._TOKEN.finditer(text))
+        self.assertEqual("".join(m[0] for m in matches), text)
+        self.assertEqual(
+            [(m[0], m.lastgroup) for m in matches if m.lastgroup != "skip"],
+            [
+                ("a", "word"),
+                ('"b\\"c"', "word"),
+                ('"', None),
+                ("x", "word"),
+                ('"d\\\ne"', "word"),
+                ("\\", "word"),
+                ("/", "word"),
+                *((c, None) for c in "(){};:,"),
+                ("#", "word"),
+                ("µ", "word"),
+                ("y", "word"),
+                ('"', None),
+            ],
+        )
 
     @unittest.skipUnless(FOUNDRY_LIBS.is_dir(), "the gf180mcu PDK is not installed")
     def test_parser_reads_the_foundry_sram_liberty(self):
