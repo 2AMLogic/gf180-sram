@@ -23,12 +23,14 @@ fi
 
 # The pinned klt still grades item 11 `met` on a damaged coverage block (issue #635).
 # A citation that is missing or not a JSON object is left to the grade below.
-mapfile -t cited < <(
-    jq -r '[.evidence[]] | flatten | map(.file? // strings) | unique[]' signoff/block-manifest.json |
-        while read -r file; do
-            if jq -e 'type == "object"' "$file" >/dev/null 2>&1; then echo "$file"; fi
-        done
-)
+if ! files="$(jq -r '[.evidence[]] | flatten | map(.file? // strings) | unique[]' signoff/block-manifest.json)"; then
+    echo "FATAL: jq could not list the files cited in signoff/block-manifest.json." >&2
+    exit 1
+fi
+cited=()
+while read -r file; do
+    if jq -e 'type == "object"' "$file" >/dev/null 2>&1; then cited+=("$file"); fi
+done <<<"$files"
 if [ "${#cited[@]}" -gt 0 ] && ! python3 scripts/ci/coverage_contract.py "${cited[@]}"; then
     echo "FATAL: the reports cited in signoff/block-manifest.json did not pass the coverage check above." >&2
     exit 1

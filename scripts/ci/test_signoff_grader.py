@@ -165,6 +165,16 @@ class SignoffGrader(unittest.TestCase):
             self.assertIn("damaged.json: erc_coverage: damaged", done.stdout)
             self.assertIn("did not pass the coverage check", done.stderr)
 
+    def test_a_failed_jq_does_not_skip_the_coverage_check(self):
+        (self.root / "damaged.json").write_text('{"erc_coverage": {"known": "damaged"}}')
+        self.cite_in_manifest({"3": {"file": "damaged.json"}})
+        (self.tmp / "jq").write_text("#!/usr/bin/env sh\nexit 5\n")
+        (self.tmp / "jq").chmod(0o755)
+        done = self.check()
+        self.assertEqual((done.returncode, self.calls), (1, []), done.stdout)
+        self.assertIn("jq could not list the files cited", done.stderr)
+        self.assertNotIn("byte-identical", done.stdout)
+
     def test_an_unreadable_citation_is_left_to_the_grade(self):
         (self.root / "broken.json").write_text("{not json")
         (self.root / "list.json").write_text("[]")
