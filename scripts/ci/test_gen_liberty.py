@@ -101,7 +101,8 @@ rule that must catch it:
   the group and the attribute; the library's two supply maps are two
   attributes), carries the wrong library name, corner, operating
   conditions, pins, directions, ``when``, timing type, table shape or a
-  repeated table; a value that differs from the coverage
+  repeated table, or declares a pin, bus or pg_pin of one name twice (#2674);
+  a value that differs from the coverage
   report, is in one but not the other, or is not the conservative end of a
   clean PASS row the record actually holds; a table whose two index axes are
   not the coverage report's, each axis to its own; a coverage report that is
@@ -696,6 +697,8 @@ D_RISE_HOLD = bracket_ends(TT_D_ZERO[HOLD])[1]
 D_BLOCK, A_BLOCK = ("    bus (D)", "    bus (WEN)"), ("    bus (A)", "    pin (CEN)")
 CLK_BLOCK = ("    pin (CLK)", "    bus (D)")
 WEN_BLOCK = ("    bus (WEN)", "    bus (Q)")
+Q_BLOCK = ("    bus (Q)", "    pg_pin (VDD)")
+VDD_BLOCK = ("    pg_pin (VDD)", "    pg_pin (VSS)")
 D_HOLD = 'timing_type : hold_rising;\n        when : "!CEN & !GWEN";\n        fall_constraint'
 WEN_HOLD = 'timing_type : hold_rising;\n        when : "!CEN & !GWEN";\n        rise_constraint'
 # `WEN` hold with the polarity no deck exercised added in front of its own
@@ -4235,6 +4238,54 @@ class CheckerTest(GeneratedViews):
             block=WEN_BLOCK,
         )
 
+    def test_a_name_declared_twice_is_rejected_whichever_comes_last(self):
+        """A `pin`, `bus` or `pg_pin` of a name an earlier declaration of any
+        of the three kinds holds is refused by name, whichever comes last and
+        whatever the two state (#2674): the later one used to stand in for
+        the first, so an edited `Q` bus in front of the real one passed, and
+        so did two identical copies."""
+        fault = self.fault
+        q, clk, vdd = (self.block(*block) for block in (Q_BLOCK, CLK_BLOCK, VDD_BLOCK))
+        edited = q.replace(TT_CELL_RISE, TT_CELL_RISE_EDITED)
+        self.assertNotEqual(edited, q)
+        declared = "'{}' is declared twice in the cell, as {} and {}"
+        fault(
+            "Q bus twice, the edited copy first",
+            q,
+            edited + q,
+            declared.format("Q", "bus (Q)", "bus (Q)"),
+        )
+        fault(
+            "Q bus twice, the edited copy last",
+            q,
+            q + edited,
+            declared.format("Q", "bus (Q)", "bus (Q)"),
+        )
+        fault(
+            "Q bus twice, identical",
+            q,
+            q + q,
+            declared.format("Q", "bus (Q)", "bus (Q)"),
+        )
+        fault(
+            "a scalar Q beside the bus",
+            q,
+            q + '    pin (Q) {\n      direction : output;\n    }\n',
+            declared.format("Q", "bus (Q)", "pin (Q)"),
+        )
+        fault(
+            "CLK twice",
+            clk,
+            clk * 2,
+            declared.format("CLK", "pin (CLK)", "pin (CLK)"),
+        )
+        fault(
+            "VDD twice",
+            vdd,
+            vdd * 2,
+            declared.format("VDD", "pg_pin (VDD)", "pg_pin (VDD)"),
+        )
+
     def repeated(self, text: str) -> list[str]:
         return cl.repeated_attributes(cl.parse_liberty(text, "t")[0])
 
@@ -4290,7 +4341,6 @@ class CheckerTest(GeneratedViews):
         cell = f"{lib} / cell (sram_256x32)"
         where = f"{self.path.name} ({self.entry['corner_id']})"
         index = 'cell_rise (clk_to_q) {\n          index_1 ("0.080");'
-        q_block = ("    bus (Q)", "    pg_pin (VDD)")
         twice_pin = self.in_block(
             D_BLOCK,
             "      direction : input;",
@@ -4340,7 +4390,7 @@ class CheckerTest(GeneratedViews):
             ),
             "table": (
                 self.in_block(
-                    q_block,
+                    Q_BLOCK,
                     index,
                     index.replace(
                         'index_1 ("0.080");',

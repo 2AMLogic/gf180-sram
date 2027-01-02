@@ -841,10 +841,20 @@ def check_lib(
             f"{where}: cell area is {cell.attr('area')!r}, the coverage report says {area}"
         )
     types = {t.arg: {n: v for n, v in t.attrs} for t in lib.sub("type")}
-    owners: dict[str, tuple[str | None, Group, list[str]]] = {}
+    owners: dict[str, Group] = {}
+    bits: list[str] = []
     for g in cell.groups:
+        if g.name not in ("pin", "bus", "pg_pin"):
+            errors.append(f"{where}: unexpected group {g.name} in the cell")
+            continue
+        if g.arg in owners:
+            return errors + [
+                f"{where}: {g.arg!r} is declared twice in the cell, as "
+                f"{shown_group(owners[g.arg])} and {shown_group(g)}"
+            ]
+        owners[g.arg] = g
         if g.name == "pin":
-            owners[g.arg] = (g.attr("direction"), g, [g.arg])
+            owner_bits = [g.arg]
         elif g.name == "bus":
             t = types.get(g.attr("bus_type"), {})
             try:
@@ -853,51 +863,47 @@ def check_lib(
                     int(t["bit_from"]),
                     int(t["bit_width"]),
                 )
-                bits = [f"{g.arg}[{b}]" for b in range(lo, hi + 1)]
+                owner_bits = [f"{g.arg}[{b}]" for b in range(lo, hi + 1)]
             except (KeyError, ValueError):
-                lo = hi = width = 0
-                bits = []
+                width, owner_bits = 0, []
             if (
-                not bits
-                or width != len(bits)
+                not owner_bits
+                or width != len(owner_bits)
                 or t.get("base_type") != "array"
                 or t.get("downto") != "true"
             ):
                 errors.append(
                     f"{where}: bus {g.arg} has no array bus_type with downto and a bit range"
                 )
-            owners[g.arg] = (g.attr("direction"), g, bits)
-        elif g.name == "pg_pin":
-            owners[g.arg] = ("inout", g, [g.arg])
         else:
-            errors.append(f"{where}: unexpected group {g.name} in the cell")
-    bits = [b for _d, _g, owner_bits in owners.values() for b in owner_bits]
-    if sorted(bits) != sorted(pins):
-        errors.append(
-            f"{where}: pins differ from the ratified interface: missing {sorted(set(pins) - set(bits))[:6]}, extra {sorted(set(bits) - set(pins))[:6]}"
-        )
-    for name, (direction, g, owner_bits) in owners.items():
+            owner_bits = [g.arg]
+        bits += owner_bits
+        direction = "inout" if g.name == "pg_pin" else g.attr("direction")
         if (
             owner_bits
             and owner_bits[0] in directions
             and direction != directions[owner_bits[0]]
         ):
             errors.append(
-                f"{where}: {name} direction {direction!r}, the model's is {directions[owner_bits[0]]!r}"
+                f"{where}: {g.arg} direction {direction!r}, the model's is {directions[owner_bits[0]]!r}"
             )
         allowed = ("voltage_name", "pg_type") if g.name == "pg_pin" else PIN_ATTRS
         if set(g.names()) - set(allowed):
             errors.append(
-                f"{where}: {name} carries {g.names()}, expected names among {allowed}"
+                f"{where}: {g.arg} carries {g.names()}, expected names among {allowed}"
             )
-    if "CLK" not in owners or owners["CLK"][1].attr("clock") not in (
+    if sorted(bits) != sorted(pins):
+        errors.append(
+            f"{where}: pins differ from the ratified interface: missing {sorted(set(pins) - set(bits))[:6]}, extra {sorted(set(bits) - set(pins))[:6]}"
+        )
+    if "CLK" not in owners or owners["CLK"].attr("clock") not in (
         "true",
         "TRUE",
         "1",
     ):
         errors.append(f"{where}: CLK is not declared clock : true")
     found: dict[tuple, dict] = {}
-    for name, (_direction, g, _bits) in owners.items():
+    for name, g in owners.items():
         for t in g.sub("timing"):
             names = t.names()
             if set(names) - set(TIMING_ATTRS):
@@ -920,7 +926,7 @@ def check_lib(
                     f"{where}: {name} {kind} related_pin {related!r} names no pin"
                 )
             if when is not None and (
-                set(re.findall(r"[A-Za-z_]\w*", when)) - set(owners)
+                set(re.findall(r"[A-Za-z_]\w*", when)) - owners.keys()
                 or not re.fullmatch(r"[\w!&|^() 01]+", when)
             ):
                 errors.append(
