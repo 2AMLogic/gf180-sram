@@ -78,6 +78,14 @@ rule that must catch it:
   the row of a corner where it passed holds the same cells, whichever table
   cites it, and no shipped width may cite another corner's row; a supply a
   record spells its own way is still read under that spelling;
+* the checker reads that pair from the entry's ``min_pulse_width`` tables as
+  a list, in either order, and requires them to be ``CLK``'s two
+  unconditional tables alone, each from its own axis (#2710): a generator
+  that writes a failed low width on ``CLK`` and the passing one it displaced
+  under ``CEN`` has its view refused, as is each of the nine failed pairs
+  with its displaced widths copied to ``GWEN`` and ``CEN`` before or after
+  ``CLK``'s tables, and a missing, repeated, conditional or other pin's
+  table and a width cited to the other axis each are;
 * both readers take a pair row's verdict only from the run its own widths
   name (#2681): the ``variant`` cell is the tag of those widths at the
   layout-derived load, for each of the four pairs and for either verdict, so
@@ -856,6 +864,18 @@ def view_pair(text: str) -> tuple[int, int]:
     )
 
 
+def clk_widths_refused(cid: str, *carried: str) -> str:
+    """The pair check's refusal of an entry whose `min_pulse_width` tables
+    are not the two `CLK` widths alone (#2710), naming each table the entry
+    does carry -- `carried`, rise tables first and each edge's in the
+    entry's own order."""
+    return (
+        f"{cid}: the min_pulse_width tables must be the two CLK widths alone, an unconditional "
+        "rise_constraint from ['high'] and fall_constraint from ['low'], but are: "
+        + (", ".join(carried) or "none")
+    )
+
+
 def graded_fail() -> dict[str, set[tuple[int, int]]]:
     """``{view file name: pairs graded FAIL there}``, split from the pair
     record's own text through neither reader: the failing rows of its
@@ -1178,6 +1198,201 @@ class ClkPairTest(Scratch):
         self.assertEqual(substitutions, 27 * 26 * 3)
         # The trace cannot be what refuses them: it passes most.
         self.assertGreater(traced, substitutions // 2)
+
+    def test_a_width_under_another_pin_cannot_hide_a_failed_pair(self):
+        """`tt_125c_2.97v` fails 8 / 4 ns and ships 8 / 6 ns. A generator that
+        writes the failed 4 ns low on `CLK` and keeps the 6 ns it displaced
+        as a `min_pulse_width` table of `CEN` writes a view and a report that
+        agree and trace. The pair check used to index the widths by edge
+        alone, so `CEN`'s 6 ns stood as the low width of the pair and the
+        failed clock passed (#2710). That generator run is made here and its
+        view refused. At each of the nine corners whose minima fail together,
+        the failed pair on `CLK` with the displaced high width copied to
+        `GWEN` and the low one to `CEN` is refused the same, listed before
+        `CLK`'s tables or after them, although the trace passes every case;
+        and without the copies the pair is graded FAIL, so no listing of them
+        is what the verdict depends on."""
+        cid, lib = "tt_125c_2.97v", "sram_256x32__tt_125C_2v97.lib"
+        failed = graded_fail()
+        self.assertEqual(failed[lib], {(8, 4)})
+        build = gl.coverage_report
+
+        def hidden(*args, **kwargs) -> dict:
+            """The generator's report with `cid` stating the failed 4 ns low
+            on `CLK` and the shipped 6 ns low under `CEN`, after it."""
+            report = build(*args, **kwargs)
+            tables = next(s for s in report["shipped"] if s["corner_id"] == cid)["tables"]
+            low = tables[-1]
+            self.assertEqual(st.table_key(low), ("CLK", "min_pulse_width", None, "fall_constraint"))
+            self.assertEqual(low["values"], ["6.00"])
+            tables.append(dict(low, pin="CEN"))
+            low["values"] = ["4.00"]
+            return report
+
+        with mock.patch.object(gl, "coverage_report", side_effect=hidden):
+            out = self.gen(name="hidden")
+        self.assertEqual(view_pair((out / gl.LIB_SUBDIR / lib).read_text()), (8, 4))
+        self.assertEqual(
+            validate(out),
+            (
+                [
+                    clk_widths_refused(
+                        cid,
+                        "rise_constraint of CLK (None) from ['high']",
+                        "fall_constraint of CLK (None) from ['low']",
+                        "fall_constraint of CEN (None) from ['low']",
+                    )
+                ],
+                None,
+            ),
+        )
+
+        report = coverage(self.gen())
+        records = parsed_records()
+        pulse, pairs = records[1], cl.pair_record(PAIR)
+        rise, fall = (
+            "{0} of {{0}} (None) from ['{1}']".format(table, axis)
+            for table, axis in (("rise_constraint", "high"), ("fall_constraint", "low"))
+        )
+        hiding = 0
+        for entry in report["shipped"]:
+            name = Path(entry["file"]).name
+            if not failed[name]:
+                continue
+            ((high, low),) = failed[name]
+            stating = copy.deepcopy(entry)
+            clk = [t for t in stating["tables"] if t["pin"] == "CLK"]
+            self.assertEqual([t["deck"] for t in clk], [["high"], ["low"]])
+            copies = [
+                dict(copy.deepcopy(t), pin=pin) for t, pin in zip(clk, ("GWEN", "CEN"), strict=True)
+            ]
+            for t, width in zip(clk, (high, low), strict=True):
+                t["values"] = [f"{width}.00"]
+            with self.subTest(corner=entry["corner_id"]):
+                self.assertEqual(
+                    cl.check_pair(stating, pulse, pairs),
+                    [
+                        f"{entry['corner_id']}: states the CLK pair {high}.00 ns high / {low}.00 ns low, "
+                        "which the pair record grades FAIL"
+                    ],
+                )
+                for tables, carried in (
+                    (copies + stating["tables"], ("GWEN", "CLK", "CEN", "CLK")),
+                    (stating["tables"] + copies, ("CLK", "GWEN", "CLK", "CEN")),
+                ):
+                    hidden_by = {**stating, "tables": tables}
+                    self.assertEqual(cl.check_traced(hidden_by, *records), [])
+                    self.assertEqual(
+                        cl.check_pair(hidden_by, pulse, pairs),
+                        [
+                            clk_widths_refused(
+                                entry["corner_id"],
+                                *(
+                                    text.format(pin)
+                                    for text, pin in zip((rise, rise, fall, fall), carried, strict=True)
+                                ),
+                            )
+                        ],
+                    )
+                    hiding += 1
+        self.assertEqual(hiding, 9 * 2)
+
+    def test_the_pair_is_the_two_clk_tables_alone_in_either_order(self):
+        """The pair check reads every `min_pulse_width` table of an entry as
+        a list (#2710): `CLK`'s unconditional `rise_constraint` from the high
+        axis and `fall_constraint` from the low one, and nothing else. Listed
+        fall first, every shipped entry passes as it does rise first, and a
+        pair graded FAIL is graded FAIL. A table missing, one more -- a
+        repeated one, one under a condition, one of another pin -- and a
+        width cited to the other axis are each refused with every table the
+        entry does carry named, whatever the widths are."""
+        report = coverage(self.gen())
+        pulse, pairs = cl.record_tables(PULSE.read_text()), cl.pair_record(PAIR)
+
+        def named(table: dict) -> str:
+            return f"{table['table']} of {table['pin']} ({table['when']!r}) from {table['deck']}"
+
+        def checked(entry: dict, *widths: dict) -> list[str]:
+            """The pair check of `entry` with `widths`, in that order, as its
+            only `min_pulse_width` tables, after every other table it has."""
+            rest = [t for t in entry["tables"] if t["timing_type"] != "min_pulse_width"]
+            self.assertEqual(len(rest), len(entry["tables"]) - 2)
+            return cl.check_pair({**entry, "tables": [*rest, *widths]}, pulse, pairs)
+
+        shapes = 0
+        for entry in report["shipped"]:
+            cid = entry["corner_id"]
+            rise, fall = (t for t in entry["tables"] if t["timing_type"] == "min_pulse_width")
+            self.assertEqual(
+                [st.table_key(t) + (t["deck"],) for t in (rise, fall)],
+                [
+                    ("CLK", "min_pulse_width", None, "rise_constraint", ["high"]),
+                    ("CLK", "min_pulse_width", None, "fall_constraint", ["low"]),
+                ],
+            )
+            with self.subTest(corner=cid):
+                self.assertEqual(checked(entry, rise, fall), [])
+                self.assertEqual(checked(entry, fall, rise), [])
+                self.assertEqual(
+                    cl.check_pair({**entry, "tables": entry["tables"][::-1]}, pulse, pairs), []
+                )
+                for widths, carried in (
+                    # a width missing
+                    ((), ()),
+                    ((rise,), (rise,)),
+                    ((fall,), (fall,)),
+                    # one entry more: repeated, conditional, of another pin
+                    ((rise, fall, rise), (rise, rise, fall)),
+                    ((rise, fall, fall), (rise, fall, fall)),
+                    *(
+                        ((rise, fall, extra), carried)
+                        for more in ({"when": "!CEN"}, {"pin": "CEN"}, {"pin": "GWEN"})
+                        for extra, carried in (
+                            ({**rise, **more}, (rise, {**rise, **more}, fall)),
+                            ({**fall, **more}, (rise, fall, {**fall, **more})),
+                        )
+                    ),
+                    # the two tables, but not CLK's unconditional ones
+                    *(
+                        (moved, moved)
+                        for more in ({"when": "!CEN"}, {"pin": "CEN"})
+                        for moved in (
+                            ({**rise, **more}, fall),
+                            (rise, {**fall, **more}),
+                            ({**rise, **more}, {**fall, **more}),
+                        )
+                    ),
+                    # a width cited to the other axis, or to both
+                    *(
+                        (moved, moved)
+                        for moved in (
+                            ({**rise, "deck": ["low"]}, fall),
+                            (rise, {**fall, "deck": ["high"]}),
+                            ({**rise, "deck": ["low"]}, {**fall, "deck": ["high"]}),
+                            ({**rise, "deck": ["high", "low"]}, fall),
+                        )
+                    ),
+                    # two tables of one edge
+                    (
+                        (rise, {**fall, "table": "rise_constraint"}),
+                        (rise, {**fall, "table": "rise_constraint"}),
+                    ),
+                ):
+                    want = [clk_widths_refused(cid, *map(named, carried))]
+                    self.assertEqual(checked(entry, *widths), want)
+                    shapes += 1
+        self.assertEqual(shapes, 22 * 27)
+
+        # Order has no bearing on the verdict of the pair itself either.
+        cid = "tt_25c_2.97v"
+        entry = copy.deepcopy(next(s for s in report["shipped"] if s["corner_id"] == cid))
+        for t in entry["tables"]:
+            if t["pin"] == "CLK":
+                t["values"] = ["6.00" if t["table"] == "rise_constraint" else "4.00"]
+        graded = [f"{cid}: states the CLK pair 6.00 ns high / 4.00 ns low, which the pair record grades FAIL"]
+        self.assertEqual(cl.check_pair(entry, pulse, pairs), graded)
+        entry["tables"].reverse()
+        self.assertEqual(cl.check_pair(entry, pulse, pairs), graded)
 
     def test_a_citation_names_its_corner_by_axes_and_is_read_by_its_own_label(self):
         """A row label names a corner by its process and temperature as the

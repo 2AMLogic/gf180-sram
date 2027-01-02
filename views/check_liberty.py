@@ -49,7 +49,12 @@ delivered Liberty back with its own parser of the Liberty grammar and fails on
   view's own corner (issues #1104, #2626): both ``min_pulse_width`` tables
   must cite one pulse row, that corner's own by its process, temperature and
   supply, and the pair is read from the pulse and pair rows under that label
-  and no other corner's. A pair row is the verdict of the run its own widths
+  and no other corner's. The pair is every ``min_pulse_width`` table of the
+  entry, and they must be ``CLK``'s two unconditional ones alone,
+  ``rise_constraint`` from the high axis and ``fall_constraint`` from the
+  low (#2710): a width under another pin or a condition is refused, never
+  read as the ``CLK`` width of its edge, so a copy of a passing width hides
+  no failed pair. A pair row is the verdict of the run its own widths
   name and of no other (#2681): a row whose ``variant`` is not the tag of
   those widths at the layout-derived load, for any pair and either verdict,
   fails the read of the record;
@@ -216,6 +221,15 @@ _COMMON_TOTALS = re.compile(
     re.M,
 )
 HELD_NS = Decimal(10)  # the other phase of each of the pulse sweep's two sweeps
+# A view's `min_pulse_width` tables, all of them (#2710): the pin, its `when`,
+# the edge and the pulse-sweep axis the width is read on, rise then fall. The
+# pulse record's two axes are `CLK`'s high and low width and no other pin's,
+# and a view states them unconditionally, so a width under another pin or a
+# condition is no second reading of the pair and may not stand beside it.
+CLK_WIDTHS = [
+    ("CLK", None, "rise_constraint", ["high"]),
+    ("CLK", None, "fall_constraint", ["low"]),
+]
 # The tables a shipped corner may lack (issue #840): the `arc_d_zero` record's
 # two brackets, `D` setup of a falling input and `D` hold of a rising one.
 # Each is in the corner's `tables`, traced to a clean PASS row of that record,
@@ -717,14 +731,29 @@ def check_pair(entry: dict, pulse: dict[str, dict], pairs: Pairs) -> list[str]:
     own way (``tt/02.970V/25C``) is still read by its own spelling. Two
     tables that cite two rows, or one row of another corner, are refused
     here: each citation can trace to a row the pulse record does hold, so
-    :func:`check_traced` alone would pass them."""
+    :func:`check_traced` alone would pass them.
+
+    The pair is the entry's ``min_pulse_width`` tables themselves, every one
+    of them and in either order, and they must be :data:`CLK_WIDTHS` and
+    nothing more (#2710). No table is looked up by its edge alone: a width
+    under another pin or under a condition is an entry of its own, so it is
+    refused here and never read in place of the ``CLK`` width of that edge,
+    which is how a copy of a passing width once hid a pair graded FAIL."""
     cid = entry["corner_id"]
-    clk = {t["table"]: t for t in entry["tables"] if t["timing_type"] == "min_pulse_width"}
-    if sorted(clk) != ["fall_constraint", "rise_constraint"]:
-        return [f"{cid}: does not carry both CLK widths"]
-    high, low = (Decimal(clk[t]["values"][0]) for t in ("rise_constraint", "fall_constraint"))
-    label, low_label = (
-        clk[t]["record_corner"][0] for t in ("rise_constraint", "fall_constraint")
+    widths = sorted(
+        (t for t in entry["tables"] if t["timing_type"] == "min_pulse_width"),
+        key=lambda t: t["table"] != "rise_constraint",
+    )
+    if [(t["pin"], t["when"], t["table"], t["deck"]) for t in widths] != CLK_WIDTHS:
+        carried = ", ".join(
+            f"{t['table']} of {t['pin']} ({t['when']!r}) from {t['deck']}" for t in widths
+        )
+        return [
+            f"{cid}: the min_pulse_width tables must be the two CLK widths alone, an unconditional "
+            f"rise_constraint from ['high'] and fall_constraint from ['low'], but are: {carried or 'none'}"
+        ]
+    (high, label), (low, low_label) = (
+        (Decimal(t["values"][0]), t["record_corner"][0]) for t in widths
     )
     if label != low_label or not cites_corner(label, cid):
         return [

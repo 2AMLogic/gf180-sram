@@ -607,6 +607,11 @@ record grades `FAIL`, or one no record shows passing. It reads the pair at the
 view's own corner (#2626): the two `CLK` tables must cite one pulse row, and
 that row must name the corner's process, temperature and supply, so a pair
 that failed there is not accepted on the row of a corner where it passed.
+Those two tables are the only `min_pulse_width` tables a view may carry
+(#2710): `CLK`'s unconditional `rise_constraint` from the sweep's high axis
+and `fall_constraint` from its low axis. A width under another pin or under a
+condition is refused and never read as the `CLK` width of its edge, so a copy
+of a passing width cannot hide a failed pair.
 
 Both commands read a row of the pair record only as the verdict of the run
 its own widths name (#2681). The row's `variant` must be the tag of that
