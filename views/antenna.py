@@ -5,8 +5,8 @@ into its LEF abstract (issue #1059, ``spec/antenna-decision.md``).
 A router's antenna check reads the gates a net reaches inside a hard macro
 from two statements on the macro's ``PIN``: ``ANTENNAGATEAREA`` (the
 thin-oxide gate area on the pin's net) and ``ANTENNADIFFAREA`` (the
-diffusion area on it, which the rule counts as a discharge path). ``klt
-lef-abstract`` writes neither (klayout-tools#11330), so the abstract is
+diffusion area on it, which the rule counts as a discharge path). The
+pinned ``klt lef-abstract`` writes neither (#2430), so the abstract is
 produced in two steps: ``klt lef-abstract`` writes the geometry, then this
 module adds the two statements to every signal pin that has the area, and
 ``views/verify.sh`` compares the result with the committed
@@ -36,8 +36,8 @@ does not model would be wrong without saying so.
 
 The JSON report also measures the metal the net draws inside the macro
 (area, and side area as perimeter times thickness, on Poly2, Metal1,
-Metal2 and Metal3). The decision record uses these numbers to quantify
-how far the router's ratio is optimistic.
+Metal2 and Metal3). It counts the whole net. The PDK deck checks each layer
+with only the layers below it connected, so these are not its ratios.
 
 Needs the ``klayout`` module, no PDK.
 

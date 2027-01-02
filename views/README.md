@@ -305,7 +305,7 @@ uvx --from "klayout-tools==$(cat views/klt-lef-version)" klt lef-abstract \
 
 # 5b. the full macro: the antenna areas of its pins, measured on the GDS the
 #     way the PDK's antenna deck measures a net, added to the signal pins
-#     (klt lef-abstract writes none: klayout-tools#11330)
+#     (the pinned klt lef-abstract writes none: #2430)
 uv run --with klayout python3 views/antenna.py \
     --lef sram_256x32.klt.lef --gds layout/macro/sram_256x32.gds \
     -o views/sram_256x32.lef
@@ -372,14 +372,11 @@ antenna deck's own model -- the deck's `connect` calls for what is one net,
 its `nom_gate` for the gate area and its `darea` for the diffusion area --
 and a GDS that draws a layer changing those classes (Dualgate, the resistor
 marker, deep N-well, the natural-Vt marker) is refused rather than
-approximated. `klt lef-abstract` writes none of this
-(klayout-tools#11330), so `verify.sh` step 4 compares the committed LEF
-with klt's output plus these lines, and `views/check_lef.py` holds every
-value to the GDS. The metal each net draws inside the macro is **not**
-stated in the LEF: the statement for it, `ANTENNAPARTIALMETALSIDEAREA`, is
-not read by the OpenROAD this repo routes with, so it is not written; the
-decision record measures that metal and says how far a router's ratio is
-optimistic without it.
+approximated. The pinned klt writes none of this (#2430), so `verify.sh`
+step 4 compares the committed LEF with klt's output plus these lines, and
+`views/check_lef.py` holds every value to the GDS. The metal inside the
+macro is **not** stated in the LEF. The decision record says how much there
+is and what an integrator must check because of it.
 
 The slice pins' stubs are far longer than the foundry's 5 um because the
 control block sits below the array bands (`layout/macro/generate.py`).
