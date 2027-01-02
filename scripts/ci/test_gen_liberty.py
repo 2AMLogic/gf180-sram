@@ -105,7 +105,8 @@ rule that must catch it:
   a table template that does not state the slew as ``variable_1`` and the
   load as ``variable_2``, read by attribute name in every declaration, so
   the two lines pass in either order and the axes under each other's number
-  do not (#2719); a value that differs from the coverage
+  do not, nor a third axis in any statement form or a template without a
+  name (#2719); a value that differs from the coverage
   report, is in one but not the other, or is not the conservative end of a
   clean PASS row the record actually holds; a table whose two index axes are
   not the coverage report's, each axis to its own; a coverage report that is
@@ -180,12 +181,11 @@ rule that must catch it:
   (when the PDK is installed), with their tabs, comments, ``memory()``
   groups, omitted semicolons and multi-row values;
 * OpenSTA (``views/check_liberty_sta.py``, when ``openroad`` and the PDK are
-  installed) reads a view, uses its numbers, and refuses a changed number, a
-  changed ``Q`` transition (the slew OpenSTA propagates to the output port
-  is read against the table) or a pin missing from the Liberty but present
-  in the LEF; it uses the rising-``D`` hold number of ``arc_d_zero`` in write
-  mode, and at a corner that lists the deck's tables as unmeasured it reports
-  no check for them.
+  installed) reads a view, lists the arcs and values of its coverage entry,
+  and refuses a changed number, a changed ``Q`` transition (the slew OpenSTA
+  propagates to the output port is read against the table) or a pin missing
+  from the Liberty but present in the LEF; at a corner that lists the
+  ``arc_d_zero`` tables as unmeasured it lists no arc for them.
 
 Run: python3 scripts/ci/test_gen_liberty.py   (or via `npm run test`)
 """
@@ -340,8 +340,8 @@ TT_RISE_EDITED = [TT_RISE[0], str(Decimal(TT_RISE[1]) + Decimal("0.001"))]
 TT_CELL_RISE_EDITED = values(TT_RISE_EDITED)
 FOUNDRY_LIBS = Path.home() / ".ciel/gf180mcuD/libs.ref/gf180mcu_fd_ip_sram/lib"
 try:
-    HAS_STA = bool(shutil.which("openroad")) and st.tech_lef(None).is_file()
-except SystemExit:
+    HAS_STA = bool(shutil.which("openroad")) and st.tech_lef().is_file()
+except (OSError, ValueError, KeyError, subprocess.CalledProcessError):
     HAS_STA = False
 
 # views/sram_256x32.lef's SIZE 676.530 BY 611.625 um: the macro's 3.6 um margin
@@ -625,12 +625,6 @@ class Scratch(unittest.TestCase):
 
 def coverage(out: Path) -> dict:
     return json.loads((out / gl.COVERAGE_REPORT).read_text())
-
-
-def table_key(table: dict) -> tuple:
-    """The Liberty key of one coverage table: the pin, timing type, `when`
-    and table name the checker indexes a file's tables by (#2677)."""
-    return (table["pin"], table["timing_type"], table["when"], table["table"])
 
 
 def parsed_records(*paths: Path) -> tuple[cl.RecordTables, ...]:
@@ -2417,20 +2411,15 @@ class GeneratorTest(Scratch):
             [(group, list(edges.items())) for group, edges in cl.CONSTRAINT_DECKS.items()],
         )
         # The OpenSTA reader names the same tables (#2677): the setup and
-        # hold tables its scenes read are the mapping's, and the two it
-        # reads only where measured are the `arc_d_zero` ones, so an arc
-        # added to one list and not the other fails here.
-        probed = [
-            check
-            for _name, _analysis, checks in st.SCENES
-            for check in checks
-            if check.key is not None and check.key[1] in cl.ARC_CELLS
-        ]
+        # hold tables it holds a coverage entry to are the mapping's, and
+        # the two it allows only where measured are the `arc_d_zero` ones,
+        # so an arc added to one list and not the other fails here.
         self.assertEqual(
-            {check.key for check in probed},
+            {key for key in st.REQUIRED_TABLES | st.D_ZERO if key[1] in cl.ARC_CELLS},
             {(*group, table) for group, edges in cl.CONSTRAINT_DECKS.items() for table in edges},
         )
-        self.assertEqual({check.key for check in probed if check.optional}, set(cl.D_ZERO_TABLES))
+        self.assertEqual(st.D_ZERO, set(cl.D_ZERO_TABLES))
+        self.assertFalse(st.REQUIRED_TABLES & st.D_ZERO)
         self.assertEqual(
             groups["Q"],
             {
@@ -3788,23 +3777,16 @@ class CheckerTest(GeneratedViews):
         )
 
     def test_the_required_tables_are_the_opensta_checks_own(self):
-        """#2677: the tables a view must carry are the Liberty keys of the
-        checks ``views/check_liberty_sta.py`` reads, less its two optional
-        ones -- one set, bound by the checker, not a list of its own -- and
-        every committed view carries each of them."""
-        expected = {
-            check.key
-            for _, _, checks in st.SCENES
-            for check in checks
-            if check.key is not None and not check.optional
-        }
+        """#2677: the tables a view must carry are the set
+        ``views/check_liberty_sta.py`` holds each coverage entry to -- one
+        set, bound by the checker, not a list of its own -- and every
+        committed view carries those 26 and no other but the two of
+        `arc_d_zero`."""
         self.assertIs(cl.REQUIRED_TABLES, st.REQUIRED_TABLES)
-        self.assertEqual(cl.REQUIRED_TABLES, expected)
-        self.assertEqual((len(expected), sum(len(c[2]) for c in st.SCENES)), (26, 41))
+        self.assertEqual(len(st.REQUIRED_TABLES), 26)
         for entry in coverage(ROOT / "views")["shipped"]:
-            self.assertLessEqual(
-                expected, {table_key(t) for t in entry["tables"]}, entry["corner_id"]
-            )
+            tables = {st.table_key(t) for t in entry["tables"]}
+            self.assertEqual(tables - st.D_ZERO, st.REQUIRED_TABLES, entry["corner_id"])
 
     def test_a_table_missing_from_the_view_and_its_coverage_together_is_rejected(self):
         """#2677: write-mode `CEN` setup dropped from the view and from its
@@ -3815,22 +3797,22 @@ class CheckerTest(GeneratedViews):
         condition and the edge."""
         key = ("CEN", "setup_rising", "!GWEN", "fall_constraint")
         entry = copy.deepcopy(self.entry)
-        self.assertEqual(sum(table_key(t) == key for t in entry["tables"]), 1)
-        entry["tables"] = [t for t in entry["tables"] if table_key(t) != key]
+        self.assertEqual(sum(st.table_key(t) == key for t in entry["tables"]), 1)
+        entry["tables"] = [t for t in entry["tables"] if st.table_key(t) != key]
         text = self.in_block(CEN_BLOCK, CEN_WRITE_SETUP, "")
         self.assertIn('when : "GWEN";\n        fall_constraint', text)
         self.assertEqual(self.errors_for(text, entry), [self.required_error(key)])
 
     def test_every_required_table_is_required_by_its_own_key(self):
-        """Each of the 26 tables the OpenSTA checks read, dropped from the
+        """Each of the 26 tables the OpenSTA checker requires, dropped from the
         view and from its coverage entry together, is refused by name and by
         nothing else: a pin's other tables, under another mode or edge,
         cannot stand in for it."""
         for key in sorted(cl.REQUIRED_TABLES):
             with self.subTest(key=key):
                 entry = copy.deepcopy(self.entry)
-                self.assertEqual(sum(table_key(t) == key for t in entry["tables"]), 1)
-                entry["tables"] = [t for t in entry["tables"] if table_key(t) != key]
+                self.assertEqual(sum(st.table_key(t) == key for t in entry["tables"]), 1)
+                entry["tables"] = [t for t in entry["tables"] if st.table_key(t) != key]
                 errors = self.errors_for(self.without_table(self.text, key), entry)
                 self.assertEqual(errors, [self.required_error(key)])
 
@@ -4513,6 +4495,42 @@ class CheckerTest(GeneratedViews):
                 self.assertEqual(
                     self.errors_for(self.text.replace(TEMPLATE, new)), expected
                 )
+        # An axis is a simple attribute. One in either other form the grammar
+        # has is refused beside the two sound ones, whose count and names it
+        # leaves alone, and does not stand in for one of them.
+        slew, load = (f"{n} : {v}" for n, v in AXES)
+        for name, old, new, expected in (
+            ("a third axis as a complex attribute", "  }\n",
+             f"    variable_3 ({SLEW_AXIS});\n  }}\n",
+             [slew, load, f"variable_3 ({SLEW_AXIS})"]),
+            ("a third axis of two values", "  }\n",
+             f"    variable_3 ({SLEW_AXIS}, {LOAD_AXIS});\n  }}\n",
+             [slew, load, f"variable_3 ({SLEW_AXIS}, {LOAD_AXIS})"]),
+            ("a third axis as a group", "  }\n",
+             f"    variable_3 ({SLEW_AXIS}) {{ }}\n  }}\n",
+             [slew, load, f"variable_3 ({SLEW_AXIS})"]),
+            ("the load as a complex attribute", f"{load};",
+             f"variable_2 ({LOAD_AXIS});", [slew, f"variable_2 ({LOAD_AXIS})"]),
+        ):  # fmt: skip
+            with self.subTest(name):
+                self.assertEqual(TEMPLATE.count(old), 1)
+                self.assertEqual(
+                    self.errors_for(
+                        self.text.replace(TEMPLATE, TEMPLATE.replace(old, new))
+                    ),
+                    [
+                        f"{where}: lu_table_template clk_to_q states {expected}, "
+                        f"expected {[slew, load]}"
+                    ],
+                )
+        with self.subTest("its own index_1 and index_2"):  # complex, and no axis
+            own = '    index_1 ("0.080");\n    index_2 ("0.020, 0.100");\n  }\n'
+            self.assertEqual(
+                self.errors_for(
+                    self.text.replace(TEMPLATE, TEMPLATE.replace("  }\n", own))
+                ),
+                [],
+            )
         # A later line does not stand in for an earlier one of its name: the
         # load first stated as `variable_1` is refused by this rule too, not
         # only as a repeated attribute.
@@ -4524,6 +4542,29 @@ class CheckerTest(GeneratedViews):
                 refused(*twice),
             ],
         )
+
+    def test_a_template_without_a_name_is_rejected(self):
+        """An unnamed template and a table that names none are both `()`, and
+        matched each other (#2719). The declaration is refused, and is no
+        template its tables can fit, blank names included."""
+        self.assertEqual(self.text.count("(clk_to_q)"), 5)  # it and its four tables
+        tables = ["cell_fall", "cell_rise", "fall_transition", "rise_transition"]
+        unnamed = "a lu_table_template has no name"
+        for arg in ("()", '("")', '(" ")'):
+            with self.subTest(arg):
+                errors = [
+                    e.split("): ", 1)[1]
+                    for e in self.errors_for(self.text.replace("(clk_to_q)", arg))
+                ]
+                self.assertEqual(errors.count(unnamed), 1)
+                self.assertEqual(
+                    sorted(e.split(" (")[0] for e in errors if " do not fit " in e),
+                    tables,
+                )
+            with self.subTest(arg, beside="a sound one"):
+                spare = TEMPLATE.replace("(clk_to_q)", arg)
+                errors = self.errors_for(self.text.replace(TEMPLATE, TEMPLATE + spare))
+                self.assertEqual([e.split("): ", 1)[1] for e in errors], [unnamed])
 
     def repeated(self, text: str) -> list[str]:
         return cl.repeated_attributes(cl.parse_liberty(text, "t")[0])
@@ -5778,16 +5819,14 @@ class OpenStaTest(Scratch):
         out = self.gen()
         rc, said = self.sta(out, self.slow_view(out)[0])
         self.assertEqual((rc, said.count("PASS: ss_125C_2v97")), (0, 1), said)
-        self.assertIn(
-            "beside the macro LEF (no pin mismatch, no error, no warning) and used the views' numbers "
-            "in 41 timing checks, the propagated Q slew included",
-            said,
-        )
+        # 394 arcs and slews at each of the two loads: every bit of every bus.
+        self.assertEqual(said.splitlines()[-1], "PASS: 0 of 1 views failed; compared 788 values with OpenSTA")
 
     def test_each_changed_number_fails_its_own_check(self):
         """A `Q` slew, the `CLK` high width and the rising-`D` hold of
-        `arc_d_zero` (issue #840), all edited in one view: OpenSTA uses each
-        edited number, and no other check fails."""
+        `arc_d_zero` (issue #840), the slew alone and then all three edited
+        in one view: OpenSTA lists each edited number, and nothing else
+        differs."""
         out = self.gen()
         report, lib = self.slow_view(out)
         text = lib.read_text()
@@ -5795,6 +5834,7 @@ class OpenStaTest(Scratch):
         hold = bracket_ends(deck_cells(D_ZERO, "arc_d_zero", SLOW)[HOLD])[1]
         later = str(Decimal(hold) + Decimal("0.10"))
         rising_hold = "rise_constraint (scalar) {\n          "
+        edited = []
         for pin, old, new in (
             (("    bus (Q)", "\n  }\n"), values(rise), values(["0.500", rise[1]])),
             (CLK_BLOCK, values(["10.00"]), values(["6.00"])),
@@ -5804,27 +5844,41 @@ class OpenStaTest(Scratch):
             block = text[start : text.index(pin[1], start)]
             self.assertEqual(block.count(old), 1, old)
             text = text.replace(block, block.replace(old, new))
+            edited.append(text)
+        # With the slew alone edited, it is the first line: OpenSTA lists the
+        # slew it propagates to each of the 32 output ports at that load.
+        lib.write_text(edited[0])
+        rc, said = self.sta(out, report)
+        self.assertEqual(
+            (rc, said.splitlines()[1], said.splitlines()[21]),
+            (
+                1,
+                f"  CLK -> Q[0] slew ^ at 0.020 pF: OpenSTA has 0.5000, the report {Decimal(rise[0]):.4f}",
+                f"  and {32 - 20} more",
+            ),
+            said,
+        )
         lib.write_text(text)
         rc, said = self.sta(out, report)
         self.assertEqual(rc, 1, said)
-        # Everything the checker printed after the corner's own line: the
-        # three edited numbers, then its count of them.
+        # The width is listed at both loads, the hold on 32 bits at both and
+        # the slew on 32 bits at one. The checker prints the first 20.
+        lines = said.splitlines()
         self.assertEqual(
-            said.splitlines()[1:],
+            lines[1:3],
             [
-                f"FAIL: ss_125C_2v97: read: Q rise slew at 20 fF: OpenSTA used 0.5000, the view states {rise[0]}",
-                "FAIL: ss_125C_2v97: read: CLK high width: OpenSTA used 6.0000, the view states 10.00",
-                "FAIL: ss_125C_2v97: write: D hold rise, where measured: "
-                f"OpenSTA used {Decimal(later):.4f}, the view states {hold}",
-                "FAIL: 3 OpenSTA check(s) failed over 1 corner(s)",
+                "  CLK -> CLK width ^ -> v at 0.020 pF: OpenSTA has 6.0000, the report 10.0000",
+                "  CLK -> D[0] hold !CEN*!GWEN ^ -> ^ at 0.020 pF: "
+                f"OpenSTA has {Decimal(later):.4f}, the report {Decimal(hold):.4f}",
             ],
         )
+        self.assertEqual(lines[21], f"  and {2 + 64 + 32 - 20} more")
 
     def test_opensta_reports_no_check_where_the_d_zero_tables_are_unmeasured(self):
         """At a corner whose `arc_d_zero` row is not a clean PASS the view
         carries neither table, and OpenSTA reports no check for those two
-        edges (issue #840). `test_check_liberty_sta.py` holds the coverage
-        entry to listing both as unmeasured."""
+        edges (issue #840). `check_liberty.py` holds the coverage entry to
+        listing both as unmeasured."""
         out = self.gen(d_zero=self.d_zero_without(SLOW))
         report = self.slow_view(out)[0]
         (entry,) = report["shipped"]
@@ -5841,7 +5895,7 @@ class OpenStaTest(Scratch):
         rc, said = self.sta(out, report)
         self.assertEqual(rc, 1, said)
         self.assertIn(
-            "ss_125C_2v97: [WARNING ORD-2001] LEF macro sram_256x32 pin WEN[0] missing from liberty cell.",
+            "  [WARNING ORD-2001] LEF macro sram_256x32 pin WEN[0] missing from liberty cell.",
             said,
         )
 

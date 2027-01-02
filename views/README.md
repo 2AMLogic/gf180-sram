@@ -254,9 +254,9 @@ vectors. Timing and behaviour on other vectors are outside that comparison.
    `views/check_liberty_klt.py` checks the klt report against the committed
    JSON and runs the two negative controls described below. Finally,
    `views/check_liberty_sta.py` reads each view in OpenSTA beside the macro
-   LEF and requires OpenSTA to use the view's own numbers in its setup, hold,
-   CLK-to-Q and pulse-width checks; it needs `openroad` on `PATH` and the
-   PDK's tech LEF, and `SKIP_LIBERTY_STA=1` skips it.
+   LEF and requires the setup, hold, CLK-to-Q and pulse-width arcs and the
+   `Q` slews OpenSTA lists to equal the coverage report's; it needs `openroad`
+   on `PATH` and the PDK's tech LEF, and `SKIP_LIBERTY_STA=1` skips it.
 8. The routed wrapper: `views/route/check_route.py` reads the committed
    routed DEF and reports of `route/` and requires them to describe the LEF
    and GDS checked above (PDK-free; the same command runs in CI as `npm run
@@ -670,7 +670,9 @@ values; neither is inferred from the other.
 **Using a view.** `CEN` and `GWEN` select the arc. `set_case_analysis 0 CEN`
 with `set_case_analysis 1 GWEN` (read) or `0 GWEN` (write) resolves every
 `when`. What OpenSTA then does, read from its own reports on these files
-(`views/check_liberty_sta.py`, OpenROAD 26Q3-1510):
+(`views/check_liberty_sta.py` as it was at `ce54676e`, which timed each mode;
+today's script compares the arcs OpenSTA lists and sets no mode; OpenROAD
+26Q3-1510):
 
 * A negative setup is honoured as measured: with `D` setup `-0.40` the
   data required time is 0.40 ns *after* the clock edge.
@@ -759,12 +761,11 @@ which this guide links to rather than repeats.
    wrong library name, corner or operating conditions, departs from the 109-pin
    interface or the model's directions, has a `when` or `related_pin` naming no
    pin, an unknown timing type or attribute, a repeated table, a table
-   template whose `variable_1` and `variable_2` are not the slew and the load
-   (#2719), a table whose values do not fit its template, or lacks a required
-   table. The required
-   tables are the OpenSTA checker's own (`REQUIRED_TABLES`, the Liberty key
-   of each of its 41 checks that reads a table, less the two `arc_d_zero`
-   tables a corner may list as unmeasured: 26 keys), each held by pin,
+   template that has no name or whose `variable_1` and `variable_2` are not
+   the slew and the load and its only axes (#2719), a table whose
+   values do not fit its template, or lacks a required table. The required
+   tables are the OpenSTA checker's own (`REQUIRED_TABLES`: 26 keys, without
+   the two `arc_d_zero` tables a corner may list as unmeasured), each held by pin,
    timing type, `when` and table name, so a view and a coverage report that
    omit write-mode `CEN` setup together are refused and the read-mode table
    cannot stand in for it (#2677). It then holds every table to the coverage report, every
@@ -792,19 +793,14 @@ which this guide links to rather than repeats.
    these on a fault that changes one thing.
 2. `views/check_liberty_sta.py` (`views/verify.sh` step 7) is the second,
    independent read #200's acceptance criteria name, "a parser such as
-   OpenSTA read": OpenROAD's OpenSTA reads each view beside the committed
-   macro LEF and fails on a session that exits unsuccessfully, on a pin in
-   one and not the other, on any error and on any warning (the `STA-1210`
-   that a view without `Q` transitions raised is no longer expected); it
-   then must use the view's own numbers in 41 checks per corner -- `A`,
-   `CEN`, `GWEN`, `D` and `WEN` setup and hold in the mode each was
-   measured, `Q` rise and fall at both loads, the `Q` slew OpenSTA
-   propagates to the output port for a rise and for a fall at both loads,
-   the high and low pulse widths -- and must report none where the record
-   has no arc. The falling-`D` setup and rising-`D` hold checks follow each
-   corner's own coverage entry: OpenSTA must use the table's number in write
-   mode where the corner carries it, must report no check where the corner
-   lists it as `unmeasured`, and must report neither in read mode.
+   OpenSTA read". OpenROAD's OpenSTA reads each view beside the committed
+   macro LEF and lists every timing arc and `Q` slew at both output loads.
+   That list must equal the corner's coverage entry: the same arcs on every
+   bit, under the same `when`, with the same values to four digits. A missing
+   arc, an extra one, any error and any warning (so also a pin in only one of
+   LEF and Liberty) fail. So does an entry whose tables are not the macro's:
+   the 26 every view has and the two of `arc_d_zero` where a corner carries
+   them.
 3. `klt liberty check` parses the files, checks each library name against
    its filename, checks timing table dimensions and numeric values, and
    compares the expanded bus bits, scalar pins and supply pins with the

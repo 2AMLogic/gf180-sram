@@ -81,7 +81,12 @@ def parse_lef(text: str, *, number: Callable = float, skip_obs: bool = False) ->
     leaves ``"obs"`` empty: the obstructions are 99% of the file, and neither
     the route check nor the Liberty generator uses them. An ``OBS`` must still
     be a closed block of ``LAYER``, ``RECT`` and ``POLYGON`` statements in a
-    ``MACRO``. Only their layers and coordinates go unread."""
+    ``MACRO``. Only their layers and coordinates go unread.
+
+    ``VERSION``, ``BUSBITCHARS``, ``DIVIDERCHAR`` and ``SYMMETRY`` are not kept,
+    but their arguments are checked like any other. One that lacks its ``;``
+    runs on through the next statement, which would otherwise go unread: a
+    hidden ``ORIGIN`` reads as the default one."""
     macros: list[dict] = []
     stack: list[tuple] = []  # the open blocks, as (keyword, name, block)
     for words in _statements(text, skip_obs):
@@ -151,6 +156,11 @@ def parse_lef(text: str, *, number: Callable = float, skip_obs: bool = False) ->
                     if not value.isupper():  # "USE power" must not pass a check that looks for POWER
                         raise ValueError("expected a keyword in upper case")
                 block[keyword.lower()] = value
+            elif keyword == "SYMMETRY":
+                if not args or set(args) - {"X", "Y", "R90"}:
+                    raise ValueError("expected only X, Y and R90")
+            elif len(args) != 1:  # VERSION, BUSBITCHARS and DIVIDERCHAR
+                raise ValueError("expected one value")
         except (ValueError, ArithmeticError) as exc:
             raise LefError(f"cannot read '{' '.join(words)}' ({exc or type(exc).__name__})") from exc
     if stack:

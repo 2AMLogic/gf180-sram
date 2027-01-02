@@ -21,15 +21,16 @@ delivered Liberty back with its own parser of the Liberty grammar and fails on
   ``variable_1`` and the output load as ``variable_2`` (issue #2719): each
   declaration is read by attribute name, so the two lines may come in
   either order, and the axes under each other's number, a ``variable_3``
-  or a faulty declaration ahead of a sound one of the same name all fail;
+  in any statement form, a faulty declaration ahead of a sound one of the
+  same name or a declaration without a name all fail;
 * a ``timing()`` group of unknown type, whose ``related_pin`` or ``when``
   names no pin, that carries two tables of one kind, a table whose values are
   not numbers or whose shape disagrees with its template, or an attribute
   this checker does not know;
-* a required timing table the file lacks (issue #2677): every table the
-  OpenSTA checker's scenes read -- clock-to-Q delay and transition on ``Q``,
-  setup and hold on ``A`` / ``D`` / ``CEN`` / ``GWEN`` / ``WEN``, and the
-  minimum ``CLK`` pulse width -- each under its own pin, timing type,
+* a required timing table the file lacks (issue #2677): every table in the
+  OpenSTA checker's ``REQUIRED_TABLES`` -- clock-to-Q delay and transition on
+  ``Q``, setup and hold on ``A`` / ``D`` / ``CEN`` / ``GWEN`` / ``WEN``, and
+  the minimum ``CLK`` pulse width -- each under its own pin, timing type,
   ``when`` and edge, so a read-mode table cannot stand in for a missing
   write-mode one;
 * a value the coverage report does not trace to a record row. Every table in
@@ -134,10 +135,10 @@ TABLES = (
 # The axes of a two-axis table, by the number of the attribute that states
 # each (issue #2719): `index_1` is the input slew and `index_2` the output
 # load because the template says so under these names, on whichever line.
-TEMPLATE_VARIABLES = {
-    "variable_1": "input_net_transition",
-    "variable_2": "total_output_net_capacitance",
-}
+TEMPLATE_VARIABLES = [
+    "variable_1 : input_net_transition",
+    "variable_2 : total_output_net_capacitance",
+]
 # Input pin capacitance (issue #1014): every input pin and bus must carry all
 # three, each equal to what the sim/pin-cap record gives; no output may.
 CAP_ATTRS = ("capacitance", "rise_capacitance", "fall_capacitance")
@@ -863,14 +864,21 @@ def check_lib(
         )
     templates = set()
     for t in lib.sub("lu_table_template"):
-        templates.add(t.arg)
-        variables = [(n, v) for n, v in t.attrs if n.startswith("variable_")]
-        # Two attributes that are the mapping: neither one stated twice, nor
-        # a third, nor the two axes under each other's number.
-        if len(variables) != len(TEMPLATE_VARIABLES) or dict(variables) != TEMPLATE_VARIABLES:
+        # A table cannot name an unnamed template: `()` is no reference.
+        if t.arg and t.arg.strip():
+            templates.add(t.arg)
+        else:
+            errors.append(f"{where}: a lu_table_template has no name")
+        # Every `variable_*` statement, as the grammar writes it: an axis in
+        # the form of a complex attribute or a group is not one of the two.
+        variables = [
+            *(f"{n} : {v}" for n, v in t.attrs if n.startswith("variable_")),
+            *(f"{n} ({', '.join(a)})" for n, a in t.calls if n.startswith("variable_")),
+            *(shown_group(g) for g in t.groups if g.name.startswith("variable_")),
+        ]
+        if sorted(variables) != TEMPLATE_VARIABLES:
             errors.append(
-                f"{where}: lu_table_template {t.arg} states {[f'{n} : {v}' for n, v in variables]}, "
-                f"expected {[f'{n} : {v}' for n, v in TEMPLATE_VARIABLES.items()]}"
+                f"{where}: lu_table_template {t.arg} states {variables}, expected {TEMPLATE_VARIABLES}"
             )
     cells = lib.sub("cell")
     if len(cells) != 1 or cells[0].arg != MACRO:

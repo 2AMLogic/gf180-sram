@@ -26,8 +26,7 @@ the wrong bits. The 8 ns / 6 ns clock passes at 26 corners and fails at
 
 **The Liberty views do not use the nine failing pairs.** They state 8 / 6 ns
 at eight of those corners and 10 / 6 ns at `ss/2.970V/125C`
-([decision record](../../spec/clock-pulse-bound-decision.md), "Amendment
-2026-12-29").
+([decision record, section 2](../../spec/clock-pulse-bound-decision.md#2-the-two-widths-applied-together)).
 
 There is no 27-corner record for the pair variants at the 20 fF stand-in, so
 whether the same pairs fail there is not known. `phase` and `idle` have none

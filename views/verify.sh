@@ -182,7 +182,7 @@ hr "7. Liberty timing views: regenerate (twice), check with klt, and read in Ope
 # back with its own Liberty parser (also in CI: npm run test:liberty).
 # klt reads the same files beside the macro LEF and must reject both controls.
 # OpenSTA reads each view
-# beside the macro LEF and must use the view's numbers in its timing checks
+# beside the macro LEF and must list the coverage report's arcs and values
 # (needs openroad on PATH and the PDK's tech LEF; SKIP_LIBERTY_STA=1 skips).
 python3 views/check_liberty.py --fresh
 python3 views/check_liberty_klt.py
