@@ -177,12 +177,11 @@ rule that must catch it:
   (when the PDK is installed), with their tabs, comments, ``memory()``
   groups, omitted semicolons and multi-row values;
 * OpenSTA (``views/check_liberty_sta.py``, when ``openroad`` and the PDK are
-  installed) reads a view, uses its numbers, and refuses a changed number, a
-  changed ``Q`` transition (the slew OpenSTA propagates to the output port
-  is read against the table) or a pin missing from the Liberty but present
-  in the LEF; it uses the rising-``D`` hold number of ``arc_d_zero`` in write
-  mode, and at a corner that lists the deck's tables as unmeasured it reports
-  no check for them.
+  installed) reads a view, lists the arcs and values of its coverage entry,
+  and refuses a changed number, a changed ``Q`` transition (the slew OpenSTA
+  propagates to the output port is read against the table) or a pin missing
+  from the Liberty but present in the LEF; at a corner that lists the
+  ``arc_d_zero`` tables as unmeasured it lists no arc for them.
 
 Run: python3 scripts/ci/test_gen_liberty.py   (or via `npm run test`)
 """
@@ -337,8 +336,8 @@ TT_RISE_EDITED = [TT_RISE[0], str(Decimal(TT_RISE[1]) + Decimal("0.001"))]
 TT_CELL_RISE_EDITED = values(TT_RISE_EDITED)
 FOUNDRY_LIBS = Path.home() / ".ciel/gf180mcuD/libs.ref/gf180mcu_fd_ip_sram/lib"
 try:
-    HAS_STA = bool(shutil.which("openroad")) and st.tech_lef(None).is_file()
-except SystemExit:
+    HAS_STA = bool(shutil.which("openroad")) and st.tech_lef().is_file()
+except (OSError, ValueError, KeyError, subprocess.CalledProcessError):
     HAS_STA = False
 
 # views/sram_256x32.lef's SIZE 676.530 BY 611.625 um: the macro's 3.6 um margin
@@ -2379,20 +2378,15 @@ class GeneratorTest(Scratch):
             [(group, list(edges.items())) for group, edges in cl.CONSTRAINT_DECKS.items()],
         )
         # The OpenSTA reader names the same tables (#2677): the setup and
-        # hold tables its scenes read are the mapping's, and the two it
-        # reads only where measured are the `arc_d_zero` ones, so an arc
-        # added to one list and not the other fails here.
-        probed = [
-            check
-            for _name, _analysis, checks in st.SCENES
-            for check in checks
-            if check.key is not None and check.key[1] in cl.ARC_CELLS
-        ]
+        # hold tables it holds a coverage entry to are the mapping's, and
+        # the two it allows only where measured are the `arc_d_zero` ones,
+        # so an arc added to one list and not the other fails here.
         self.assertEqual(
-            {check.key for check in probed},
+            {key for key in st.REQUIRED_TABLES | st.D_ZERO if key[1] in cl.ARC_CELLS},
             {(*group, table) for group, edges in cl.CONSTRAINT_DECKS.items() for table in edges},
         )
-        self.assertEqual({check.key for check in probed if check.optional}, set(cl.D_ZERO_TABLES))
+        self.assertEqual(st.D_ZERO, set(cl.D_ZERO_TABLES))
+        self.assertFalse(st.REQUIRED_TABLES & st.D_ZERO)
         self.assertEqual(
             groups["Q"],
             {
@@ -5543,16 +5537,14 @@ class OpenStaTest(Scratch):
         out = self.gen()
         rc, said = self.sta(out, self.slow_view(out)[0])
         self.assertEqual((rc, said.count("PASS: ss_125C_2v97")), (0, 1), said)
-        self.assertIn(
-            "beside the macro LEF (no pin mismatch, no error, no warning) and used the views' numbers "
-            "in 41 timing checks, the propagated Q slew included",
-            said,
-        )
+        # 394 arcs and slews at each of the two loads: every bit of every bus.
+        self.assertEqual(said.splitlines()[-1], "PASS: 0 of 1 views failed; compared 788 values with OpenSTA")
 
     def test_each_changed_number_fails_its_own_check(self):
         """A `Q` slew, the `CLK` high width and the rising-`D` hold of
-        `arc_d_zero` (issue #840), all edited in one view: OpenSTA uses each
-        edited number, and no other check fails."""
+        `arc_d_zero` (issue #840), the slew alone and then all three edited
+        in one view: OpenSTA lists each edited number, and nothing else
+        differs."""
         out = self.gen()
         report, lib = self.slow_view(out)
         text = lib.read_text()
@@ -5560,6 +5552,7 @@ class OpenStaTest(Scratch):
         hold = bracket_ends(deck_cells(D_ZERO, "arc_d_zero", SLOW)[HOLD])[1]
         later = str(Decimal(hold) + Decimal("0.10"))
         rising_hold = "rise_constraint (scalar) {\n          "
+        edited = []
         for pin, old, new in (
             (("    bus (Q)", "\n  }\n"), values(rise), values(["0.500", rise[1]])),
             (CLK_BLOCK, values(["10.00"]), values(["6.00"])),
@@ -5569,27 +5562,41 @@ class OpenStaTest(Scratch):
             block = text[start : text.index(pin[1], start)]
             self.assertEqual(block.count(old), 1, old)
             text = text.replace(block, block.replace(old, new))
+            edited.append(text)
+        # With the slew alone edited, it is the first line: OpenSTA lists the
+        # slew it propagates to each of the 32 output ports at that load.
+        lib.write_text(edited[0])
+        rc, said = self.sta(out, report)
+        self.assertEqual(
+            (rc, said.splitlines()[1], said.splitlines()[21]),
+            (
+                1,
+                f"  CLK -> Q[0] slew ^ at 0.020 pF: OpenSTA has 0.5000, the report {Decimal(rise[0]):.4f}",
+                f"  and {32 - 20} more",
+            ),
+            said,
+        )
         lib.write_text(text)
         rc, said = self.sta(out, report)
         self.assertEqual(rc, 1, said)
-        # Everything the checker printed after the corner's own line: the
-        # three edited numbers, then its count of them.
+        # The width is listed at both loads, the hold on 32 bits at both and
+        # the slew on 32 bits at one. The checker prints the first 20.
+        lines = said.splitlines()
         self.assertEqual(
-            said.splitlines()[1:],
+            lines[1:3],
             [
-                f"FAIL: ss_125C_2v97: read: Q rise slew at 20 fF: OpenSTA used 0.5000, the view states {rise[0]}",
-                "FAIL: ss_125C_2v97: read: CLK high width: OpenSTA used 6.0000, the view states 10.00",
-                "FAIL: ss_125C_2v97: write: D hold rise, where measured: "
-                f"OpenSTA used {Decimal(later):.4f}, the view states {hold}",
-                "FAIL: 3 OpenSTA check(s) failed over 1 corner(s)",
+                "  CLK -> CLK width ^ -> v at 0.020 pF: OpenSTA has 6.0000, the report 10.0000",
+                "  CLK -> D[0] hold !CEN*!GWEN ^ -> ^ at 0.020 pF: "
+                f"OpenSTA has {Decimal(later):.4f}, the report {Decimal(hold):.4f}",
             ],
         )
+        self.assertEqual(lines[21], f"  and {2 + 64 + 32 - 20} more")
 
     def test_opensta_reports_no_check_where_the_d_zero_tables_are_unmeasured(self):
         """At a corner whose `arc_d_zero` row is not a clean PASS the view
         carries neither table, and OpenSTA reports no check for those two
-        edges (issue #840). `test_check_liberty_sta.py` holds the coverage
-        entry to listing both as unmeasured."""
+        edges (issue #840). `check_liberty.py` holds the coverage entry to
+        listing both as unmeasured."""
         out = self.gen(d_zero=self.d_zero_without(SLOW))
         report = self.slow_view(out)[0]
         (entry,) = report["shipped"]
@@ -5606,7 +5613,7 @@ class OpenStaTest(Scratch):
         rc, said = self.sta(out, report)
         self.assertEqual(rc, 1, said)
         self.assertIn(
-            "ss_125C_2v97: [WARNING ORD-2001] LEF macro sram_256x32 pin WEN[0] missing from liberty cell.",
+            "  [WARNING ORD-2001] LEF macro sram_256x32 pin WEN[0] missing from liberty cell.",
             said,
         )
 
