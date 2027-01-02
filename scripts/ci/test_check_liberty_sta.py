@@ -12,14 +12,15 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "views"))
 import check_liberty_sta as sta  # noqa: E402
+from fixture_dir import exec_capable_dir  # noqa: E402
 
 PORTS = (("CEN", None), ("CLK", None), ("D", 1), ("Q", 0))
 ENTRY = {"liberty_corner": "slow", "file": "liberty/a view$x.lib", "tables": [
@@ -138,35 +139,35 @@ class CheckLibertySta(unittest.TestCase):
 
     def test_every_view_is_read_from_the_given_directory(self):
         """A stand-in prints the view it is given, so each view is a transcript."""
-        with tempfile.TemporaryDirectory() as scratch:
-            work = Path(scratch)
-            (work / "openroad").write_text(f"#!{sys.executable}\n" + (
-                "import os, sys\nassert os.path.isfile(sys.argv[-1]) and os.path.isfile(os.environ['OPENROAD_BENCH'])\n"
-                "assert os.environ['OPENROAD_MACRO_LEF'] == os.path.join(os.getcwd(), 'views/sram_256x32.lef')\n"
-                "print(open(os.environ['OPENROAD_LIBERTY']).read())\n"))
-            (work / "openroad").chmod(0o755)
-            (work / "a view$x.lib").write_text(GOOD)
-            (work / "other.lib").write_text(GOOD.replace("DONE", ""))
-            (work / "renamed.lib").write_text(GOOD.replace("CLK -> ", "CEN -> "))
-            for files, status, last in (
-                (["a view$x.lib"], 0, "PASS: 0 of 1 views failed; compared 22 values with OpenSTA"),
-                (["other.lib", "a view$x.lib"], 1, "FAIL: 1 of 2 views failed; compared 44 values with OpenSTA"),
-                (["missing.lib"], 1, "FAIL: 1 of 1 views failed; compared 22 values with OpenSTA"),
-                (["renamed.lib"], 1, "FAIL: 1 of 1 views failed; compared 22 values with OpenSTA"),
+        work = exec_capable_dir("test_check_liberty_sta", "liberty-sta-test.", "views/check_liberty_sta.py")
+        self.addCleanup(shutil.rmtree, work, True)
+        (work / "openroad").write_text(f"#!{sys.executable}\n" + (
+            "import os, sys\nassert os.path.isfile(sys.argv[-1]) and os.path.isfile(os.environ['OPENROAD_BENCH'])\n"
+            "assert os.environ['OPENROAD_MACRO_LEF'] == os.path.join(os.getcwd(), 'views/sram_256x32.lef')\n"
+            "print(open(os.environ['OPENROAD_LIBERTY']).read())\n"))
+        (work / "openroad").chmod(0o755)
+        (work / "a view$x.lib").write_text(GOOD)
+        (work / "other.lib").write_text(GOOD.replace("DONE", ""))
+        (work / "renamed.lib").write_text(GOOD.replace("CLK -> ", "CEN -> "))
+        for files, status, last in (
+            (["a view$x.lib"], 0, "PASS: 0 of 1 views failed; compared 22 values with OpenSTA"),
+            (["other.lib", "a view$x.lib"], 1, "FAIL: 1 of 2 views failed; compared 44 values with OpenSTA"),
+            (["missing.lib"], 1, "FAIL: 1 of 1 views failed; compared 22 values with OpenSTA"),
+            (["renamed.lib"], 1, "FAIL: 1 of 1 views failed; compared 22 values with OpenSTA"),
+        ):
+            (work / "coverage.json").write_text(json.dumps({"shipped": [{**ENTRY, "file": f"liberty/{f}"} for f in files]}))
+            said = io.StringIO()
+            with (
+                self.subTest(files=files),
+                mock.patch.dict(os.environ, PATH=str(work)),  # no other openroad can be found
+                mock.patch.object(sta, "tech_lef", lambda: Path("tech.lef")),
+                contextlib.chdir(work),  # the session still runs in the repository, which holds the macro LEF
+                contextlib.redirect_stdout(said),
             ):
-                (work / "coverage.json").write_text(json.dumps({"shipped": [{**ENTRY, "file": f"liberty/{f}"} for f in files]}))
-                said = io.StringIO()
-                with (
-                    self.subTest(files=files),
-                    mock.patch.dict(os.environ, PATH=f"{scratch}:{os.environ['PATH']}"),
-                    mock.patch.object(sta, "tech_lef", lambda: Path("tech.lef")),
-                    contextlib.chdir(scratch),  # the session still runs in the repository, which holds the macro LEF
-                    contextlib.redirect_stdout(said),
-                ):
-                    self.assertEqual(sta.main(["--lib-dir", scratch, "--coverage", str(work / "coverage.json")]), status)
-                    self.assertEqual(said.getvalue().splitlines()[-1], last)
-            # Its 18 arcs are each missing under one name and extra under the other. The first 20 are printed.
-            self.assertEqual(said.getvalue().splitlines()[21:], ["  and 16 more", last])
+                self.assertEqual(sta.main(["--lib-dir", str(work), "--coverage", str(work / "coverage.json")]), status)
+                self.assertEqual(said.getvalue().splitlines()[-1], last)
+        # Its 18 arcs are each missing under one name and extra under the other. The first 20 are printed.
+        self.assertEqual(said.getvalue().splitlines()[21:], ["  and 16 more", last])
 
     def test_what_openroad_said_is_printed_in_full_ahead_of_the_first_20_differences(self):
         warned = "".join(f"[WARNING ORD-2001] pin D[{n}]\n" for n in range(30)) + GOOD.replace("CLK -> ", "CEN -> ")
