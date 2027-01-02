@@ -717,7 +717,12 @@ pin while `CLK` is high therefore overstates that path's delay). `CLK` carries
 the larger of its two input states. A bus carries its largest bit; the
 generator refuses a record whose stated bit spread exceeds 1 %.
 `check_liberty.py` fails a view whose input pin lacks a value or differs from
-the record.
+the record. The record states each load once (#2712): a pin with two rows in
+the wire table, or a corner with two rows in either device-load table the
+values are summed from, stops the generator before it writes anything and
+fails the checker's own read of the record, whichever row comes last. Both
+used to keep the last wire row of a pin, so a second `CLK` row changed that
+pin's load in all 27 views and the changed views passed.
 
 **Clock period** (issue #1027). **No view states `min_period`**: the records
 support no minimum at any corner, because shorter combinations of the two

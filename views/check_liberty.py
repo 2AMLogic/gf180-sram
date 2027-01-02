@@ -52,6 +52,11 @@ delivered Liberty back with its own parser of the Liberty grammar and fails on
   name and of no other (#2681): a row whose ``variant`` is not the tag of
   those widths at the layout-derived load, for any pair and either verdict,
   fails the read of the record;
+* an input pin or bus that does not carry the three capacitances the
+  ``sim/pin-cap`` record gives it at the view's corner, or an output that
+  carries one (issue #1014). The record states each load once (#2712): a
+  pin with two rows in its wire table, or a corner with two rows in either
+  device-load table, fails the read of the record, whichever row is last;
 * coverage that is not the ratified matrix, each corner exactly once, shipped
   with a file or omitted for a reason that quotes the cells of its own row;
 * a shipped corner that does not account for the two ``arc_d_zero`` tables
@@ -138,6 +143,9 @@ PIN_ATTRS = ("direction", "bus_type", "timing", "clock", *CAP_ATTRS)
 CAP_LOW_SECTION = "Device load, CLK low (master latch transparent) (fF)"
 CAP_CLK_SECTION = "Device load of `CLK` (fF)"
 CAP_WIRE_SECTION = "Wire capacitance, from the macro layout (fF, nominal extraction, the same at every corner)"
+# The record's three tables those values are read from, each by its row
+# label: one row per label, or the record is not read (#2712).
+CAP_SECTIONS = (CAP_LOW_SECTION, CAP_CLK_SECTION, CAP_WIRE_SECTION)
 CLKQ_HEAD = [
     "Corner",
     "words",
@@ -502,7 +510,11 @@ def record_tables(text: str) -> RecordTables:
     read). One table is active at a time: every heading ends it -- a ``###`` /
     ``####`` heading opens the next, a ``#`` / ``##`` heading opens none, so
     the lines after it belong to no section -- and a line that is not a
-    table row ends it once its header is read."""
+    table row ends it once its header is read. A table keeps the last row of
+    a label, but the three of :data:`CAP_SECTIONS` may state a label once,
+    bare or in backticks: a second row there would be the load of that pin,
+    or of that corner, in place of the first, so it fails the read in either
+    order and whatever it states (#2712)."""
     out = RecordTables()
     table = None
     for line in text.splitlines():
@@ -521,7 +533,10 @@ def record_tables(text: str) -> RecordTables:
             if table["head"] is None:
                 table["head"] = cells
             elif not all(re.fullmatch(r":?-+:?", c) for c in cells):
-                table["rows"][cells[0].strip("`")] = cells
+                label = cells[0].strip("`")
+                if name in CAP_SECTIONS and label in table["rows"]:
+                    raise LibertyError(f"{name}: row {label} appears twice")
+                table["rows"][label] = cells
         elif table["head"] is not None:
             table = None
     return out
@@ -1422,7 +1437,7 @@ def cap_columns(tables: dict[str, dict]) -> dict[str, dict[str, dict[str, str]]]
     left out, for :func:`cap_values` to miss pin by pin."""
     return {
         section: {label: dict(zip(tables[section]["head"], row)) for label, row in tables[section]["rows"].items()}
-        for section in (CAP_LOW_SECTION, CAP_CLK_SECTION, CAP_WIRE_SECTION)
+        for section in CAP_SECTIONS
         if section in tables
     }
 
@@ -1650,7 +1665,10 @@ def validate_selected(
         that resolve to one path read the one parse and its one set of row
         verdicts."""
         if path not in parsed:
-            parsed[path] = record_tables(path.read_text())
+            try:
+                parsed[path] = record_tables(path.read_text())
+            except LibertyError as exc:
+                raise LibertyError(f"{path.name}: {exc}") from None
         return parsed[path]
 
     try:

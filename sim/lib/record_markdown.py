@@ -49,9 +49,23 @@ minimum: the whole cell is the width in whole ns, then optionally the record's
 the Liberty generator, ``sim/clk-pattern/pattern.py`` and
 ``sim/write-pulse/writepulse.py``. The write bench used to match only the
 start of the cell, so ``6 ns (OPEN)`` gave it a 6 ns clock from a record the
-other two refused. Only the syntax is shared: the write bench needs the high
-minimum alone, the clock-pattern bench takes a sentinel on either axis as no
-pair, and the Liberty generator holds each width to its map and floor marker.
+other two refused. Which cells a reader takes stays its own: the write bench
+needs the high minimum alone, and the clock-pattern bench takes a sentinel on
+either axis as no pair.
+
+:func:`pulse_minimum` holds a stated minimum to the pass/fail map beside it,
+for the same three readers (#2701). The Liberty generator held that check
+alone; the two benches converted the width cell and dropped the map. In a
+copy of the layout-load record with the ``ss/2.970V/25C`` high minimum
+changed from ``8 ns`` to ``6 ns`` under its map of ``6:F 8:P``, the generator
+refused the row, the clock-pattern bench read 6 / 4 ns and the write bench
+offered 6 ns high / 10 ns low, a clock the sweep records as failing, to both
+write benches, their graders and the Monte Carlo staging. The rule is the
+sweep's own (``sim/min-clock-pulse/README.md``, "Grading"): the minimum is
+the first passing width above the last failing one, so a pass recorded below
+it does not refuse the row. The Liberty generator asks for a monotonic map
+and refuses that too, as it did before. ``views/check_liberty.py`` keeps its
+own reading of the maps, for the reason above.
 
 :func:`pulse_corner_rows` is the join of that table's rows to the ratified
 corners that the two benches share (#2590): one row per corner, checked over
@@ -154,6 +168,9 @@ PULSE_HEAD = [
 # record's floor marker. The sweep's sentinels (`OPEN`, `>= <max grid> ns`)
 # state none.
 PULSE_MIN = re.compile(r"^(\d+) ns( \(grid floor\))?$")
+# The map beside it: every swept width with its verdict, PASS or FAIL. The
+# sweep gives an axis with an unmeasured width a sentinel, not a minimum.
+PULSE_MAP = re.compile(r"^(?:\d+:[PF] )*\d+:[PF]$")
 CLKQ_HEAD = [
     "Corner",
     "words",
@@ -230,6 +247,53 @@ def pulse_result_rows(text: str, label: str) -> list[list[str]]:
     if rows[0] != PULSE_HEAD:
         raise RecordError(f"{where}: header is {rows[0]}, expected {PULSE_HEAD}")
     return rows[1:]
+
+
+def pulse_minimum(
+    width_cell: str, map_cell: str, where: str, axis: str, *, monotonic: bool = False
+) -> tuple[int, bool] | None:
+    """The minimum one axis of a ``Result`` row states, held to that axis's
+    own pass/fail map: ``(width in ns, whether it is at the grid floor)``.
+    None when `width_cell` states no minimum (:data:`PULSE_MIN`); whether
+    that is a sentinel or a refusal is the reader's to say, and the map of
+    such a cell is not read.
+
+    `map_cell` is the map as written, with or without its backticks. No width
+    may be recorded both passing and failing, the stated width must be the
+    first recorded passing above the last recorded failing, and the cell
+    carries the ``(grid floor)`` marker exactly when its width is the
+    smallest the map records. A pass recorded below the minimum is the
+    sweep's to note, not to smooth, so such a row is read; with `monotonic`
+    it is refused like any other width the map does not bear out.
+
+    Raise :class:`RecordError` otherwise, naming `where` (the record and the
+    row's corner) and `axis` (``high`` or ``low``)."""
+    m = PULSE_MIN.fullmatch(width_cell)
+    if not m:
+        return None
+    map_text = map_cell.strip("`")
+    if not PULSE_MAP.fullmatch(map_text):
+        raise RecordError(
+            f"{where}: cannot read the {axis} width: {width_cell!r} / {map_text!r}"
+        )
+    width = int(m.group(1))
+    points = [point.split(":") for point in map_text.split()]
+    passed = {int(w) for w, verdict in points if verdict == "P"}
+    failed = {int(w) for w, verdict in points if verdict == "F"}
+    above = [w for w in passed if w > max(failed, default=-1)]
+    if (
+        passed & failed
+        or not above
+        or min(above) != width
+        or (monotonic and min(passed) != width)
+    ):
+        raise RecordError(
+            f"{where}: {axis} width {width_cell!r} does not follow from its map {map_text!r}"
+        )
+    at_floor = m.group(2) is not None
+    if at_floor != (width == min(passed | failed)):
+        raise RecordError(f"{where}: {axis} width {width_cell!r} misstates the grid floor")
+    return width, at_floor
 
 
 def pulse_corner_rows(rows, label: str, corners) -> list[tuple[str, list[str]]]:
