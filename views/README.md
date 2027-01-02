@@ -778,20 +778,24 @@ which this guide links to rather than repeats.
    parser reads the foundry's 60 `gf180mcu_fd_ip_sram` files, with their tabs,
    `memory()` groups, omitted semicolons and multi-row values -- and fails on a
    file that is not ASCII, does not parse, repeats an attribute, carries the
-   wrong library name, corner or operating conditions, departs from the 109-pin
-   interface or the model's directions, has a `when` or `related_pin` naming no
-   pin, an unknown timing type or attribute, a repeated table, a table
-   template that has no name or whose `variable_1` and `variable_2` are not
-   the slew and the load and its only axes (#2719), a table whose
-   values do not fit its template, or lacks a required table. The required
+   wrong library name, corner or operating conditions, or departs from the
+   109-pin interface or the model's directions. Every timing group must
+   declare `CLK` as its `related_pin`. The checker rejects unknown timing
+   attributes, repeated tables and values that do not fit the template.
+   Each template must have a name and exactly two axes, `variable_1` for
+   slew and `variable_2` for load (#2719). The required
    tables are the OpenSTA checker's own (`REQUIRED_TABLES`: 26 keys, without
    the two `arc_d_zero` tables a corner may list as unmeasured), each held by pin,
    timing type, `when` and table name, so a view and a coverage report that
    omit write-mode `CEN` setup together are refused and the read-mode table
-   cannot stand in for it (#2677). It then holds every table to the coverage report, every
-   coverage entry to the corner's own row of the record it cites, and the
-   number in the file to the conservative end of that cell, re-read
-   independently. A setup table is held to the row's `T_su` cell and a hold
+   cannot stand in for it (#2677). The checker allows only those 26 keys
+   and the two `arc_d_zero` keys. It rejects a write-mode table on `Q` even
+   if the coverage report lists it too. It also rejects a read arc timed
+   from `CEN` because every arc must reference `CLK` (#2718). It then holds
+   every table to the coverage report, every coverage entry to the corner's
+   own row of the record it cites, and the number in the file to the
+   conservative end of that cell, re-read independently.
+   A setup table is held to the row's `T_su` cell and a hold
    table to its `T_h` cell: the table's own timing type picks the cell and
    the sweep the entry must name, so a citation that calls itself the other
    sweep cannot put a setup bracket in a hold table (#2636). Which deck's

@@ -23,16 +23,21 @@ delivered Liberty back with its own parser of the Liberty grammar and fails on
   either order, and the axes under each other's number, a ``variable_3``
   in any statement form, a faulty declaration ahead of a sound one of the
   same name or a declaration without a name all fail;
-* a ``timing()`` group of unknown type, whose ``related_pin`` or ``when``
-  names no pin, that carries two tables of one kind, a table whose values are
-  not numbers or whose shape disagrees with its template, or an attribute
-  this checker does not know;
+* a ``timing()`` group whose ``related_pin`` is missing or differs from
+  ``CLK`` (issue #2718). Every arc of the macro is timed from its clock,
+  including the read arc on ``Q``;
+* a ``timing()`` group with no table, two tables of one kind, a table whose
+  values are not numbers or whose shape disagrees with its template, or an
+  attribute this checker does not know;
 * a required timing table the file lacks (issue #2677): every table in the
   OpenSTA checker's ``REQUIRED_TABLES`` -- clock-to-Q delay and transition on
   ``Q``, setup and hold on ``A`` / ``D`` / ``CEN`` / ``GWEN`` / ``WEN``, and
   the minimum ``CLK`` pulse width -- each under its own pin, timing type,
   ``when`` and edge, so a read-mode table cannot stand in for a missing
   write-mode one;
+* a timing table outside that set and the two optional ``arc_d_zero`` tables
+  (issue #2718). For example, a write leaves ``Q`` unchanged, so a write-mode
+  table on ``Q`` fails even if the coverage report lists it too;
 * a value the coverage report does not trace to a record row. Every table in
   the file must be one entry of the report (same pin, type, ``when`` and
   table, each index axis and the numbers). The cited cell must belong to that
@@ -132,16 +137,7 @@ SCHEMA = "gf180-sram/liberty-coverage/2"
 GENERATOR = HERE / "gen_liberty.py"
 MODEL = ROOT / "views" / "sram_256x32.v"
 DECISION = ROOT / "spec" / "macro-interface-decision.md"
-TIMING_TYPES = ("setup_rising", "hold_rising", "rising_edge", "min_pulse_width")
 TIMING_ATTRS = ("related_pin", "timing_type", "timing_sense", "when")
-TABLES = (
-    "rise_constraint",
-    "fall_constraint",
-    "cell_rise",
-    "cell_fall",
-    "rise_transition",
-    "fall_transition",
-)
 # The axes of a two-axis table, by the number of the attribute that states
 # each (issue #2719): `index_1` is the input slew and `index_2` the output
 # load because the template says so under these names, on whichever line.
@@ -1014,32 +1010,18 @@ def check_lib(
                 t.attr("when"),
                 t.attr("timing_sense"),
             )
-            if kind not in TIMING_TYPES:
+            # Every arc is timed from the clock (#2718): a pin the cell
+            # declares is not enough.
+            if related != "CLK":
                 errors.append(
-                    f"{where}: {name} timing_type {kind!r} is not one of {TIMING_TYPES}"
-                )
-                continue
-            if related not in owners:
-                errors.append(
-                    f"{where}: {name} {kind} related_pin {related!r} names no pin"
-                )
-            if when is not None and (
-                set(re.findall(r"[A-Za-z_]\w*", when)) - owners.keys()
-                or not re.fullmatch(r"[\w!&|^() 01]+", when)
-            ):
-                errors.append(
-                    f"{where}: {name} {kind} when {when!r} is not a boolean expression over declared pins"
+                    f"{where}: {name} {kind} related_pin {related!r} is not CLK"
                 )
             if sense is not None and (kind != "rising_edge" or sense != "non_unate"):
                 errors.append(
                     f"{where}: {name} {kind} timing_sense {sense!r} is not allowed"
                 )
             tables = t.groups
-            if (
-                not tables
-                or any(s.name not in TABLES for s in tables)
-                or len({s.name for s in tables}) != len(tables)
-            ):
+            if not tables or len({s.name for s in tables}) != len(tables):
                 errors.append(
                     f"{where}: {name} {kind} timing carries tables {[s.name for s in tables]}"
                 )
@@ -1088,7 +1070,7 @@ def check_lib(
     want = {
         (t["pin"], t["timing_type"], t["when"], t["table"]): t for t in entry["tables"]
     }
-    for key in sorted(set(found) | set(want)):
+    for key in sorted(set(found) | set(want), key=str):
         if key not in found:
             errors.append(
                 f"{where}: {key[3]} of {key[0]} {key[1]} ({key[2]!r}) is in the coverage report but not in the file"
@@ -1096,6 +1078,14 @@ def check_lib(
         elif key not in want:
             errors.append(
                 f"{where}: {key[3]} of {key[0]} {key[1]} ({key[2]!r}) is in the file but not in the coverage report"
+            )
+        elif key not in REQUIRED_TABLES and key not in D_ZERO_TABLES:
+            # The two outputs agreeing on a table does not make it one the
+            # macro has (#2718): the keys are the whole statement of which
+            # timing types, conditions and table names a view may carry.
+            errors.append(
+                f"{where}: {key[3]} of {key[0]} {key[1]} ({key[2]!r}) is in the file and the coverage report, "
+                "but no deck measured that table"
             )
         else:
             t = want[key]
