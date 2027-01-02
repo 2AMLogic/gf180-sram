@@ -102,7 +102,10 @@ rule that must catch it:
   attributes), carries the wrong library name, corner, operating
   conditions, pins, directions, ``when``, timing type, table shape or a
   repeated table, or declares a pin, bus or pg_pin of one name twice (#2674);
-  a value that differs from the coverage
+  a table template that does not state the slew as ``variable_1`` and the
+  load as ``variable_2``, read by attribute name in every declaration, so
+  the two lines pass in either order and the axes under each other's number
+  do not (#2719); a value that differs from the coverage
   report, is in one but not the other, or is not the conservative end of a
   clean PASS row the record actually holds; a table whose two index axes are
   not the coverage report's, each axis to its own; a coverage report that is
@@ -713,6 +716,25 @@ WEN_BLOCK = ("    bus (WEN)", "    bus (Q)")
 CEN_BLOCK = ("    pin (CEN)", "    pin (GWEN)")
 Q_BLOCK = ("    bus (Q)", "    pg_pin (VDD)")
 VDD_BLOCK = ("    pg_pin (VDD)", "    pg_pin (VSS)")
+SLEW_AXIS, LOAD_AXIS = "input_net_transition", "total_output_net_capacitance"
+
+
+def template(*variables: tuple[str, str], name: str = "clk_to_q") -> str:
+    """One `lu_table_template` group stating `variables` in the order given."""
+    lines = "".join(f"    {n} : {v};\n" for n, v in variables)
+    return f"  lu_table_template ({name}) {{\n{lines}  }}\n"
+
+
+def stated(*variables: tuple[str, str]) -> str:
+    """The attributes of a template as the checker's diagnostic quotes them."""
+    return str([f"{n} : {v}" for n, v in variables])
+
+
+# The template every view carries, and the same axes under each other's
+# number (#2719).
+AXES = (("variable_1", SLEW_AXIS), ("variable_2", LOAD_AXIS))
+AXES_EXCHANGED = (("variable_2", SLEW_AXIS), ("variable_1", LOAD_AXIS))
+TEMPLATE = template(*AXES)
 D_HOLD = 'timing_type : hold_rising;\n        when : "!CEN & !GWEN";\n        fall_constraint'
 WEN_HOLD = 'timing_type : hold_rising;\n        when : "!CEN & !GWEN";\n        rise_constraint'
 # `CEN`'s write-mode setup group whole (#2677): the one `setup_rising` group
@@ -4386,6 +4408,121 @@ class CheckerTest(GeneratedViews):
             vdd,
             vdd * 2,
             declared.format("VDD", "pg_pin (VDD)", "pg_pin (VDD)"),
+        )
+
+    def test_a_template_is_read_by_attribute_name_in_either_line_order(self):
+        """A table's `index_1` is the input slew and its `index_2` the output
+        load because the template states them as `variable_1` and
+        `variable_2` (#2719). The two are read by attribute name, so the
+        lines pass in either order -- OpenSTA reads both orders alike, and
+        the checker used to refuse the second -- and so does a template of
+        another name that its tables follow. A table must still name a
+        template the library declares."""
+        self.assertEqual(self.text.count(TEMPLATE), 1)
+        reordered = template(*reversed(AXES))
+        renamed = self.text.replace("(clk_to_q)", "(q_by_load)")
+        self.assertEqual(renamed.count("(q_by_load)"), 5)  # it and its four tables
+        accepted = {
+            "as generated": self.text,
+            "the two lines in the other order": self.text.replace(TEMPLATE, reordered),
+            "renamed with its tables": renamed,
+            "renamed and in the other order": renamed.replace(
+                template(*AXES, name="q_by_load"),
+                template(*reversed(AXES), name="q_by_load"),
+            ),
+            "a second template no table names": self.text.replace(
+                TEMPLATE, TEMPLATE + template(*reversed(AXES), name="spare")
+            ),
+        }
+        self.assertEqual(len(set(accepted.values())), len(accepted))  # five files
+        for name, text in accepted.items():
+            with self.subTest(name):
+                self.assertEqual(self.errors_for(text), [])
+        self.fault(
+            "a table of a template the library does not declare",
+            "cell_rise (clk_to_q)",
+            "cell_rise (q_by_load)",
+            f"cell_rise (q_by_load) values ['{', '.join(TT_RISE)}'] do not fit q_by_load",
+            block=Q_BLOCK,
+        )
+        with self.subTest("the template renamed without its tables"):
+            errors = self.errors_for(
+                self.text.replace(TEMPLATE, template(*AXES, name="q_by_load"))
+            )
+            self.assertEqual(
+                sorted(
+                    e.split(": ", 1)[1].split(" (")[0]
+                    for e in errors
+                    if e.endswith("do not fit clk_to_q")
+                ),
+                ["cell_fall", "cell_rise", "fall_transition", "rise_transition"],
+            )
+
+    def test_a_template_with_an_axis_under_another_number_is_rejected(self):
+        """The two axes under each other's number -- the one slew is then
+        read as the only load, and OpenSTA reports one `Q` delay at 20 and
+        at 100 fF -- passed while the checker compared the values in line
+        order and dropped their names (#2719), and so did the load as
+        `variable_3`. Each is refused, with a missing, repeated, extra or
+        misnamed axis, in one diagnostic quoting the attributes as stated.
+        Every declaration is read: a faulty template is refused ahead of a
+        sound one of its own name, which used to stand in for it, as well as
+        behind it, and under a name no table follows."""
+        where = f"{self.path.name} ({self.entry['corner_id']})"
+
+        def refused(*variables: tuple[str, str], name: str = "clk_to_q") -> str:
+            return (
+                f"{where}: lu_table_template {name} states {stated(*variables)}, "
+                "expected ['variable_1 : input_net_transition', "
+                "'variable_2 : total_output_net_capacitance']"
+            )
+
+        v1, v2, v3 = "variable_1", "variable_2", "variable_3"
+        for name, variables in {
+            "the two numbers exchanged": AXES_EXCHANGED,
+            "the two values exchanged": ((v1, LOAD_AXIS), (v2, SLEW_AXIS)),
+            "the load as variable_3": ((v1, SLEW_AXIS), (v3, LOAD_AXIS)),
+            "the slew as variable_0": (("variable_0", SLEW_AXIS), (v2, LOAD_AXIS)),
+            "both one number up": ((v2, SLEW_AXIS), (v3, LOAD_AXIS)),
+            "no number": (("variable_", SLEW_AXIS), (v2, LOAD_AXIS)),
+            "the slew alone": ((v1, SLEW_AXIS),),
+            "the load alone": ((v2, LOAD_AXIS),),
+            "no axis": (),
+            "a third axis": (*AXES, (v3, LOAD_AXIS)),
+            "the load on both": ((v1, LOAD_AXIS), (v2, LOAD_AXIS)),
+            "another slew": ((v1, "input_transition_time"), (v2, LOAD_AXIS)),
+            "another load": ((v1, SLEW_AXIS), (v2, "total_output_net_capacitances")),
+        }.items():
+            with self.subTest(name):
+                self.assertEqual(
+                    self.errors_for(self.text.replace(TEMPLATE, template(*variables))),
+                    [refused(*variables)],
+                )
+        faulty = template(*AXES_EXCHANGED)
+        spare = template(*AXES_EXCHANGED, name="spare")
+        named = refused(*AXES_EXCHANGED)
+        named_spare = refused(*AXES_EXCHANGED, name="spare")
+        for name, new, expected in (
+            ("ahead of a sound one of its name", faulty + TEMPLATE, [named]),
+            ("behind a sound one of its name", TEMPLATE + faulty, [named]),
+            ("on both sides of a sound one", faulty + TEMPLATE + faulty, [named] * 2),
+            ("ahead, under a name no table follows", spare + TEMPLATE, [named_spare]),
+            ("behind, under a name no table follows", TEMPLATE + spare, [named_spare]),
+        ):
+            with self.subTest(name):
+                self.assertEqual(
+                    self.errors_for(self.text.replace(TEMPLATE, new)), expected
+                )
+        # A later line does not stand in for an earlier one of its name: the
+        # load first stated as `variable_1` is refused by this rule too, not
+        # only as a repeated attribute.
+        twice = ((v1, LOAD_AXIS), *AXES)
+        self.assertCountEqual(
+            self.errors_for(self.text.replace(TEMPLATE, template(*twice))),
+            [
+                f"{where}: library ({self.path.stem}) / lu_table_template (clk_to_q) repeats variable_1",
+                refused(*twice),
+            ],
         )
 
     def repeated(self, text: str) -> list[str]:

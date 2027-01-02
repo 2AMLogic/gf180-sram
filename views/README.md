@@ -623,7 +623,13 @@ thresholds, which the header sets) and two `Q` loads (20 and 100 fF per
 bit) were measured, so `cell_rise`, `cell_fall`, `rise_transition` and
 `fall_transition` are one-row, two-column tables and every constraint is a
 scalar. The header comment of each file says so and the checker holds the
-files to it. The generator keeps that ramp once (`INPUT_RAMP_NS`) and writes
+files to it. Which index is which is the table template's statement, and the
+checker reads it by attribute name (#2719): `variable_1` must be
+`input_net_transition` and `variable_2` `total_output_net_capacitance`, in
+every `lu_table_template` the file declares and on whichever line. With the
+two numbers exchanged the one slew is read as the only load, and OpenSTA
+then reports the same `Q` delay at 20 and at 100 fF. The generator keeps
+that ramp once (`INPUT_RAMP_NS`) and writes
 the header's ramp and slew, the tables' slew index and the coverage report's
 `input_slew_ns` from it, and it is the ramp every record must state;
 `scripts/ci/test_gen_liberty.py` holds each header's slew to the records'
@@ -752,8 +758,10 @@ which this guide links to rather than repeats.
    file that is not ASCII, does not parse, repeats an attribute, carries the
    wrong library name, corner or operating conditions, departs from the 109-pin
    interface or the model's directions, has a `when` or `related_pin` naming no
-   pin, an unknown timing type or attribute, a repeated table, a table whose
-   values do not fit its template, or lacks a required table. The required
+   pin, an unknown timing type or attribute, a repeated table, a table
+   template whose `variable_1` and `variable_2` are not the slew and the load
+   (#2719), a table whose values do not fit its template, or lacks a required
+   table. The required
    tables are the OpenSTA checker's own (`REQUIRED_TABLES`, the Liberty key
    of each of its 41 checks that reads a table, less the two `arc_d_zero`
    tables a corner may list as unmeasured: 26 keys), each held by pin,
